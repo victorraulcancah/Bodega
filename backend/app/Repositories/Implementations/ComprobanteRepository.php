@@ -16,7 +16,7 @@ class ComprobanteRepository implements ComprobanteRepositoryInterface
         return Comprobante::query()
             // El XML y el CDR pesan: no se traen en los listados.
             ->select(array_diff(
-                (new Comprobante)->getConnection()->getSchemaBuilder()->getColumnListing('comprobantes'),
+                ['id', 'created_at', 'updated_at', ...(new Comprobante)->getFillable()],
                 ['xml', 'cdr'],
             ))
             ->with('afectado:id,empresa_id,serie,numero,tipo_doc')
