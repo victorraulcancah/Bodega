@@ -1,5 +1,5 @@
-import { Input, Select } from '../../components/ui'
-import type { DatosSuscripcion } from './types'
+import { Input, Select } from '@/components/ui'
+import type { DatosSuscripcion } from '@/types/empresa'
 
 const PERIODOS = [
   { meses: 1, label: '1 mes' },

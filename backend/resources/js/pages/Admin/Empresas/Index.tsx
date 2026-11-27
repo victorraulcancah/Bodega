@@ -11,17 +11,18 @@ import {
   Plus,
   TriangleAlert,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { Alert, Badge, Button, ListPage, RowAction, StatCard } from '../../components/ui'
-import type { ConsultaTabla, DataTableColumn } from '../../components/ui'
-import { ApiError } from '../../lib/apiClient'
-import { fechaCorta } from '../../lib/fechas'
-import { EmpresaModal } from './EmpresaModal'
-import { empresasApi } from './empresasApi'
-import { RenovarModal } from './RenovarModal'
-import { SITUACIONES, textoVencimiento } from './situacion'
-import type { Empresa, ResumenEmpresas, Situacion } from './types'
-import { useCambiarEstado } from './useCambiarEstado'
+import { Head, router } from '@inertiajs/react'
+import { Alert, Badge, Button, ListPage, RowAction, StatCard } from '@/components/ui'
+import type { ConsultaTabla, DataTableColumn } from '@/components/ui'
+import { ApiError } from '@/lib/apiClient'
+import { fechaCorta } from '@/lib/fechas'
+import { EmpresaModal } from '@/components/admin/empresas/EmpresaModal'
+import { AdminLayout } from '@/components/layout/AdminLayout'
+import { empresasApi } from '@/lib/empresasApi'
+import { RenovarModal } from '@/components/admin/empresas/RenovarModal'
+import { SITUACIONES, textoVencimiento } from '@/lib/situacion'
+import type { Empresa, ResumenEmpresas, Situacion } from '@/types/empresa'
+import { useCambiarEstado } from '@/hooks/useCambiarEstado'
 
 const COLUMNAS: DataTableColumn<Empresa>[] = (
   [
@@ -73,8 +74,19 @@ const COLUMNAS: DataTableColumn<Empresa>[] = (
   ...columna,
 }))
 
-export function EmpresasPage() {
-  const navigate = useNavigate()
+const verDetalle = (empresa: Empresa) => router.visit(`/admin/empresas/${empresa.id}`)
+
+export default function EmpresasIndex() {
+  return (
+    <AdminLayout>
+      <Head title="Empresas" />
+      <ListadoEmpresas />
+    </AdminLayout>
+  )
+}
+
+/** Va dentro del layout para que sus avisos y modales hereden sus estilos. */
+function ListadoEmpresas() {
   const [consulta, setConsulta] = useState<ConsultaTabla | null>(null)
   const [version, setVersion] = useState(0)
   const [empresas, setEmpresas] = useState<Empresa[]>([])
@@ -167,11 +179,11 @@ export function EmpresasPage() {
       searchPlaceholder="Buscar por nombre o RUC"
       empty="No hay empresas para mostrar."
       cardIcon={Building2}
-      onRowClick={(e) => navigate(`/empresas/${e.id}`)}
+      onRowClick={verDetalle}
       actionsWidth={170}
       rowActions={(e) => (
         <>
-          <RowAction label="Ver detalle" tone="view" onClick={() => navigate(`/empresas/${e.id}`)}>
+          <RowAction label="Ver detalle" tone="view" onClick={() => verDetalle(e)}>
             <Eye />
           </RowAction>
           <RowAction label="Renovar alquiler" tone="success" onClick={() => setPorRenovar(e)}>

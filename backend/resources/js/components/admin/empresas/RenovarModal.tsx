@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Alert, Button, Modal, useToast } from '../../components/ui'
-import { fechaCorta } from '../../lib/fechas'
-import { useEnvio } from '../../lib/useEnvio'
+import { Alert, Button, Modal, useToast } from '@/components/ui'
+import { fechaCorta } from '@/lib/fechas'
+import { useEnvio } from '@/hooks/useEnvio'
 import { CamposSuscripcion, SUSCRIPCION_VACIA } from './CamposSuscripcion'
-import { empresasApi } from './empresasApi'
-import type { Empresa } from './types'
+import { empresasApi } from '@/lib/empresasApi'
+import type { Empresa } from '@/types/empresa'
 
 export interface RenovarModalProps {
   empresa: Empresa

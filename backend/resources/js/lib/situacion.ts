@@ -1,5 +1,5 @@
-import type { BadgeTone } from '../../components/ui'
-import type { Empresa, Situacion } from './types'
+import type { BadgeTone } from '@/components/ui'
+import type { Empresa, Situacion } from '@/types/empresa'
 
 export const SITUACIONES: Record<Situacion, { label: string; tono: BadgeTone }> = {
   vigente: { label: 'Vigente', tono: 'success' },

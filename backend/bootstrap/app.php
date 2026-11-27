@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\VerificarAcceso;
 use App\Http\Middleware\VerificarRol;
 use Illuminate\Foundation\Application;
@@ -20,8 +21,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'rol' => VerificarRol::class,
         ]);
 
-        // Es solo API: sin sesión se responde 401, no hay página de login.
-        $middleware->redirectGuestsTo(fn () => null);
+        $middleware->web(append: [HandleInertiaRequests::class]);
+
+        // El panel usa la API con la sesión del navegador (cookie); la app móvil, con token.
+        $middleware->statefulApi();
+
+        // Sin sesión: la API responde 401 y las pantallas llevan al login.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');
+        $middleware->redirectUsersTo('/admin');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

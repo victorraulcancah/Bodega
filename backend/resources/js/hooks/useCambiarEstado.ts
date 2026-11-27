@@ -1,7 +1,7 @@
-import { useConfirmacion, useToast } from '../../components/ui'
-import { ApiError } from '../../lib/apiClient'
-import { empresasApi } from './empresasApi'
-import type { Empresa } from './types'
+import { useConfirmacion, useToast } from '@/components/ui'
+import { ApiError } from '@/lib/apiClient'
+import { empresasApi } from '@/lib/empresasApi'
+import type { Empresa } from '@/types/empresa'
 
 /** Suspender o activar una empresa, con confirmación. Hay que pintar el `dialogo` que devuelve. */
 export function useCambiarEstado(alCambiar: () => void) {

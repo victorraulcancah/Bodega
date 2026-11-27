@@ -19,6 +19,7 @@ class LoginRequest extends FormRequest
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
             'dispositivo' => ['nullable', 'string', 'max:100'],
+            'recordar' => ['nullable', 'boolean'],
         ];
     }
 }

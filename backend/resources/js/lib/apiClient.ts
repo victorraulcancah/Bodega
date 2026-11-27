@@ -1,5 +1,4 @@
 import { API_BASE_URL } from './const_glob'
-import { clearSession, getToken } from './authStorage'
 
 /** Error de la API con la forma que devuelve Laravel. */
 export class ApiError extends Error {
@@ -25,90 +24,78 @@ interface ApiErrorBody {
 }
 
 /*
- * Sesión que dejó de valer: token borrado (401) o acceso retirado (403 con código). Se resuelve aquí, una vez, porque
- * puede ocurrir en cualquier llamada. Se recarga a la raíz y, sin sesión, la app muestra el login.
+ * El panel usa la sesión del navegador (cookie de Sanctum): no se guardan tokens. Laravel exige devolver en una
+ * cabecera el token CSRF que él mismo deja en la cookie XSRF-TOKEN.
  */
-let sesionTerminada = false
-
-function terminarSesion() {
-  // Una sola vez: una pantalla dispara varias llamadas y todas fallan.
-  if (sesionTerminada) return
-  sesionTerminada = true
-
-  clearSession()
-  window.location.assign('/')
+function cabeceras(): Headers {
+  const headers = new Headers({ Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' })
+  const csrf = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1]
+  if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf))
+  return headers
 }
 
-async function comoError(response: Response, conToken: boolean): Promise<ApiError> {
+async function comoError(response: Response): Promise<ApiError> {
   const cuerpo = (await response.json().catch(() => ({}))) as ApiErrorBody
 
-  // Solo si la llamada llevaba token: un login fallido no es una sesión vencida.
-  if (conToken && (response.status === 401 || (response.status === 403 && cuerpo.codigo))) {
-    terminarSesion()
+  // Sesión vencida: se resuelve aquí porque puede ocurrir en cualquier llamada.
+  if ((response.status === 401 || response.status === 419) && window.location.pathname !== '/login') {
+    window.location.assign('/login')
   }
 
   const mensaje =
-    response.status === 429
-      ? 'Demasiados intentos. Espera un minuto y vuelve a probar.'
-      : response.status >= 500
-        ? 'El servidor tuvo un problema. Inténtalo de nuevo.'
-        : (cuerpo.message ?? `Error ${response.status}`)
+    response.status === 419
+      ? 'La página caducó. Recárgala e inténtalo de nuevo.'
+      : response.status === 429
+        ? 'Demasiados intentos. Espera un minuto y vuelve a probar.'
+        : response.status >= 500
+          ? 'El servidor tuvo un problema. Inténtalo de nuevo.'
+          : (cuerpo.message ?? `Error ${response.status}`)
 
   return new ApiError(mensaje, response.status, cuerpo.errors ?? {}, cuerpo.codigo)
 }
 
 async function pedir(path: string, init: RequestInit): Promise<Response> {
+  let response: Response
   try {
-    return await fetch(`${API_BASE_URL}${path}`, init)
+    response = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: 'same-origin' })
   } catch (e) {
     // Una petición cancelada a propósito no es un fallo de conexión.
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError('No pudimos conectar con el servidor. Revisa tu conexión.', 0)
   }
+
+  if (!response.ok) throw await comoError(response)
+
+  return response
 }
 
-export interface RequestOptions extends Omit<RequestInit, 'body'> {
+export interface RequestOptions extends Omit<RequestInit, 'body' | 'headers'> {
   body?: unknown
-  /** Adjunta el token guardado en la cabecera Authorization. Por defecto true. */
-  auth?: boolean
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, auth = true, headers, ...rest } = options
+  const { body, ...rest } = options
 
-  const finalHeaders = new Headers(headers)
-  finalHeaders.set('Accept', 'application/json')
-  if (body !== undefined) finalHeaders.set('Content-Type', 'application/json')
-
-  const token = auth ? getToken() : null
-  if (token) finalHeaders.set('Authorization', `Bearer ${token}`)
+  const headers = cabeceras()
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
 
   const response = await pedir(path, {
     ...rest,
-    headers: finalHeaders,
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-
-  if (!response.ok) throw await comoError(response, Boolean(token))
 
   // 204 (por ejemplo al cerrar sesión) llega sin cuerpo.
   const raw = await response.text()
   return (raw ? JSON.parse(raw) : null) as T
 }
 
-/**
- * Baja un archivo protegido de la API. Un `<a href>` no manda el token, así que se trae y se entrega desde memoria.
- */
+/** Baja un archivo protegido de la API y lo entrega desde memoria. */
 export async function obtenerArchivo(
   path: string,
   nombrePorDefecto: string,
 ): Promise<{ blob: Blob; nombre: string }> {
-  const headers = new Headers({ Accept: 'application/json' })
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-
-  const response = await pedir(path, { headers })
-  if (!response.ok) throw await comoError(response, Boolean(token))
+  const response = await pedir(path, { headers: cabeceras() })
 
   const disposicion = response.headers.get('Content-Disposition') ?? ''
   const nombre = /filename="?([^";]+)"?/i.exec(disposicion)?.[1] ?? nombrePorDefecto

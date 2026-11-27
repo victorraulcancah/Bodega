@@ -1,4 +1,4 @@
-import { api } from '../../lib/apiClient'
+import { api } from '@/lib/apiClient'
 import type {
   DatosAlta,
   DatosEmpresa,
@@ -8,7 +8,7 @@ import type {
   ResumenEmpresas,
   Situacion,
   Suscripcion,
-} from './types'
+} from '@/types/empresa'
 
 const BASE = '/admin/empresas'
 

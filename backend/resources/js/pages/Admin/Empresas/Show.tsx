@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Building2, CalendarDays, CalendarPlus, Pause, Pencil, Play, Wallet } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { Alert, Badge, Button, Card, FilaStats, PageHeader, StatCard, SysDataTable } from '../../components/ui'
-import type { DataTableColumn } from '../../components/ui'
-import { ApiError } from '../../lib/apiClient'
-import { fechaCorta } from '../../lib/fechas'
-import { EmpresaModal } from './EmpresaModal'
-import { empresasApi } from './empresasApi'
-import { RenovarModal } from './RenovarModal'
-import { SITUACIONES, textoVencimiento } from './situacion'
-import type { Empresa, Suscripcion } from './types'
-import { useCambiarEstado } from './useCambiarEstado'
+import { Head, router } from '@inertiajs/react'
+import { Alert, Badge, Button, Card, FilaStats, PageHeader, StatCard, SysDataTable } from '@/components/ui'
+import type { DataTableColumn } from '@/components/ui'
+import { ApiError } from '@/lib/apiClient'
+import { fechaCorta } from '@/lib/fechas'
+import { EmpresaModal } from '@/components/admin/empresas/EmpresaModal'
+import { AdminLayout } from '@/components/layout/AdminLayout'
+import { empresasApi } from '@/lib/empresasApi'
+import { RenovarModal } from '@/components/admin/empresas/RenovarModal'
+import { SITUACIONES, textoVencimiento } from '@/lib/situacion'
+import type { Empresa, Suscripcion } from '@/types/empresa'
+import { useCambiarEstado } from '@/hooks/useCambiarEstado'
 
 const soles = (n: number) => `S/ ${n.toFixed(2)}`
 
@@ -21,9 +22,17 @@ const COLUMNAS: DataTableColumn<Suscripcion>[] = [
   { key: 'observacion', label: 'Observación', render: (s) => s.observacion ?? '—' },
 ]
 
-export function EmpresaDetallePage() {
-  const id = Number(useParams().id)
-  const navigate = useNavigate()
+export default function EmpresaShow({ empresaId }: { empresaId: number }) {
+  return (
+    <AdminLayout>
+      <Head title="Empresa" />
+      {/* La clave reinicia el estado al pasar de una empresa a otra. */}
+      <DetalleEmpresa key={empresaId} id={empresaId} />
+    </AdminLayout>
+  )
+}
+
+function DetalleEmpresa({ id }: { id: number }) {
   const [empresa, setEmpresa] = useState<Empresa | null>(null)
   const [historial, setHistorial] = useState<Suscripcion[]>([])
   const [error, setError] = useState('')
@@ -63,7 +72,7 @@ export function EmpresaDetallePage() {
   }, [id, version])
 
   const volver = (
-    <Button variant="secondary" size="sm" onClick={() => navigate('/')}>
+    <Button variant="secondary" size="sm" onClick={() => router.visit('/admin')}>
       <ArrowLeft size={16} />
       Empresas
     </Button>

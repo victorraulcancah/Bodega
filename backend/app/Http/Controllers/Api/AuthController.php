@@ -19,17 +19,23 @@ class AuthController extends Controller
         private readonly EmpresaRepositoryInterface $empresas,
     ) {}
 
+    /**
+     * Desde el panel web abre una sesión por cookie. Desde la app móvil u otro
+     * cliente (sin sesión) devuelve un token.
+     */
     public function login(LoginRequest $request): JsonResponse
     {
-        $sesion = $this->auth->iniciarSesion(
-            $request->validated('email'),
-            $request->validated('password'),
-            $request->validated('dispositivo') ?? 'api',
-        );
+        $usuario = $this->auth->autenticar($request->validated('email'), $request->validated('password'));
+
+        if ($request->hasSession()) {
+            $this->auth->iniciarSesionWeb($usuario, $request->boolean('recordar'), $request->session());
+
+            return response()->json(['usuario' => $this->presentar($usuario)]);
+        }
 
         return response()->json([
-            'token' => $sesion['token'],
-            'usuario' => $this->presentar($sesion['usuario']),
+            'token' => $this->auth->crearToken($usuario, $request->validated('dispositivo') ?? 'api'),
+            'usuario' => $this->presentar($usuario),
         ]);
     }
 
@@ -40,7 +46,7 @@ class AuthController extends Controller
 
     public function logout(Request $request): Response
     {
-        $this->auth->cerrarSesion($request->user());
+        $this->auth->cerrarSesion($request->user(), $request->hasSession() ? $request->session() : null);
 
         return response()->noContent();
     }

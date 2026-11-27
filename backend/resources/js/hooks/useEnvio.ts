@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError } from './apiClient'
+import { ApiError } from '@/lib/apiClient'
 
 /**
  * Estado de un formulario que se envía a la API: cargando, error general y errores por campo.

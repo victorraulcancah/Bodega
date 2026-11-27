@@ -3,17 +3,34 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
-        "dev": "vite"
+        "build": "node scripts/copiar-worker-pdf.mjs && vite build",
+        "dev": "node scripts/copiar-worker-pdf.mjs && vite",
+        "typecheck": "tsc --noEmit",
+        "lint": "oxlint resources/js"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
+        "@types/node": "^24.13.3",
+        "@types/react": "^19.2.18",
+        "@types/react-dom": "^19.2.4",
+        "@vitejs/plugin-react": "^6.1.0",
         "concurrently": "^10.0.3",
         "laravel-vite-plugin": "^3.1",
+        "oxlint": "^1.79.0",
         "tailwindcss": "^4.0.0",
+        "typescript": "~6.0.2",
         "vite": "^8.0.0"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "@inertiajs/react": "^3.7.1",
+        "lucide-react": "^1.38.0",
+        "pdfjs-dist": "^6.3.289",
+        "react": "^19.2.8",
+        "react-dom": "^19.2.8",
+        "react-icons": "^5.7.0",
+        "xlsx": "^0.18.5"
     }
 }

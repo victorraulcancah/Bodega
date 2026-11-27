@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
 import { cn } from './cn'
 
 /**
@@ -37,11 +36,6 @@ const DURACION: Record<Tono, number> = { error: 6000, exito: 3000 }
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [avisos, setAvisos] = useState<Aviso[]>([])
   const siguiente = useRef(0)
-  const location = useLocation()
-
-  // El acento del modulo en el que se esta: /fact/notaventa -> fact. El aviso
-  // cuelga fuera del layout, asi que no hereda su data-sys y se lo pone solo.
-  const sys = location.pathname.split('/')[1] || 'brand'
 
   const cerrar = useCallback((id: number) => {
     setAvisos((prev) => prev.filter((a) => a.id !== id))
@@ -69,7 +63,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div
-        data-sys={sys}
         className="pointer-events-none fixed top-20 right-4 z-[200] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
       >
         {avisos.map((a) => (
