@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Providers;
+
+use App\Repositories\Implementations\EmpresaRepository;
+use App\Repositories\Implementations\SuscripcionRepository;
+use App\Repositories\Implementations\UserRepository;
+use App\Repositories\Interfaces\EmpresaRepositoryInterface;
+use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
+use App\Repositories\Interfaces\UserRepositoryInterface;
+use App\Services\Implementations\Acceso\EmpresaActiva;
+use App\Services\Implementations\Acceso\SuscripcionVigente;
+use App\Services\Implementations\Acceso\UsuarioActivo;
+use App\Services\Implementations\AuthService;
+use App\Services\Implementations\EmpresaService;
+use App\Services\Implementations\SuscripcionService;
+use App\Services\Implementations\UserService;
+use App\Services\Implementations\VerificadorAcceso;
+use App\Services\Interfaces\AuthServiceInterface;
+use App\Services\Interfaces\EmpresaServiceInterface;
+use App\Services\Interfaces\ReglaAccesoInterface;
+use App\Services\Interfaces\SuscripcionServiceInterface;
+use App\Services\Interfaces\UserServiceInterface;
+use App\Services\Interfaces\VerificadorAccesoInterface;
+use Illuminate\Support\ServiceProvider;
+
+class RepositoryServiceProvider extends ServiceProvider
+{
+    /**
+     * Interfaz => implementación. Agrega aquí cada par nuevo.
+     *
+     * @var array<class-string, class-string>
+     */
+    public array $bindings = [
+        // Repositorios
+        UserRepositoryInterface::class => UserRepository::class,
+        EmpresaRepositoryInterface::class => EmpresaRepository::class,
+        SuscripcionRepositoryInterface::class => SuscripcionRepository::class,
+
+        // Servicios
+        UserServiceInterface::class => UserService::class,
+        AuthServiceInterface::class => AuthService::class,
+        EmpresaServiceInterface::class => EmpresaService::class,
+        SuscripcionServiceInterface::class => SuscripcionService::class,
+        VerificadorAccesoInterface::class => VerificadorAcceso::class,
+    ];
+
+    /** Se evalúan en este orden. */
+    private const REGLAS_ACCESO = [
+        UsuarioActivo::class,
+        EmpresaActiva::class,
+        SuscripcionVigente::class,
+    ];
+
+    public function register(): void
+    {
+        $this->app->tag(self::REGLAS_ACCESO, 'reglas.acceso');
+
+        $this->app->when(VerificadorAcceso::class)
+            ->needs(ReglaAccesoInterface::class)
+            ->giveTagged('reglas.acceso');
+    }
+}

@@ -33,6 +33,14 @@ class UserFactory extends Factory
         ];
     }
 
+    public function superAdmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'rol' => 'superadmin',
+            'empresa_id' => null,
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */
