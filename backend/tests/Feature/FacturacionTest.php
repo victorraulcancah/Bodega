@@ -1,0 +1,361 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\EstadoSunat;
+use App\Events\ComprobanteActualizado;
+use App\Models\Comprobante;
+use App\Models\ConfiguracionSunat;
+use App\Models\Empresa;
+use App\Models\User;
+use App\Services\Facturacion\GreenterSunatGateway;
+use App\Services\Facturacion\RespuestaSunat;
+use App\Services\Interfaces\SunatGatewayInterface;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Tests\TestCase;
+
+/** Firma de verdad; lo único simulado es la entrega a SUNAT. */
+class SunatSimulado extends GreenterSunatGateway
+{
+    public EstadoSunat $estado = EstadoSunat::Aceptado;
+
+    /** @var array<int, string> */
+    public array $enviados = [];
+
+    public function enviar(string $nombreArchivo, string $xml, Empresa $empresa, ConfiguracionSunat $config): RespuestaSunat
+    {
+        $this->enviados[] = $nombreArchivo;
+
+        return new RespuestaSunat(
+            $this->estado,
+            $this->estado === EstadoSunat::Aceptado ? '0' : '2000',
+            "Respuesta simulada: {$this->estado->value}",
+            [],
+            $this->estado === EstadoSunat::Error ? null : base64_encode('zip-simulado'),
+        );
+    }
+}
+
+class FacturacionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private SunatSimulado $sunat;
+
+    private User $dueno;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Event::fake([ComprobanteActualizado::class]);
+        $this->sunat = new SunatSimulado;
+        $this->app->instance(SunatGatewayInterface::class, $this->sunat);
+        $this->dueno = $this->crearDueno('20000000001');
+        $this->como($this->dueno);
+    }
+
+    private function crearDueno(string $ruc): User
+    {
+        $empresa = Empresa::factory()->conAlquiler()->create(['ruc' => $ruc]);
+
+        return User::factory()->create(['empresa_id' => $empresa->id, 'rol' => 'dueno']);
+    }
+
+    private function como(User $usuario): static
+    {
+        return $this->olvidarSesion()->actingAs($usuario->fresh(), 'api');
+    }
+
+    /** @return array<string, mixed> */
+    private function datosSunat(array $cambios = []): array
+    {
+        return [
+            'razon_social' => 'EMPRESA DE PRUEBA SAC', 'direccion' => 'Av. Siempre Viva 123', 'ubigeo' => '150101',
+            'departamento' => 'Lima', 'provincia' => 'Lima', 'distrito' => 'Lima',
+            'usuario_sol' => 'MODDATOS', 'clave_sol' => 'moddatos', 'entorno' => 'beta',
+            'certificado' => UploadedFile::fake()->createWithContent(
+                'certificado.pem',
+                file_get_contents(base_path('tests/fixtures/certificado-de-prueba.pem')),
+            ),
+            ...$cambios,
+        ];
+    }
+
+    private function configurar(): void
+    {
+        $this->post('/api/facturacion/configuracion', $this->datosSunat(), ['Accept' => 'application/json'])->assertOk();
+    }
+
+    /** @return array<string, mixed> */
+    private function boleta(array $cambios = []): array
+    {
+        return [
+            'tipo' => 'boleta',
+            'detalles' => [['descripcion' => 'Arroz 5 kg', 'cantidad' => 2, 'precio' => 50]],
+            ...$cambios,
+        ];
+    }
+
+    private function factura(array $cambios = []): array
+    {
+        return $this->boleta([
+            'tipo' => 'factura',
+            'cliente' => ['num_doc' => '20123456789', 'nombre' => 'CLIENTE SAC'],
+            ...$cambios,
+        ]);
+    }
+
+    public function test_el_dueno_sube_su_certificado_y_los_secretos_quedan_cifrados(): void
+    {
+        $this->post('/api/facturacion/configuracion', $this->datosSunat(), ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.certificado.titular', 'EMPRESA DE PRUEBA SAC')
+            ->assertJsonPath('advertencias', [])
+            ->assertJsonMissingPath('data.clave_sol')
+            ->assertDontSee('PRIVATE KEY');
+
+        $fila = DB::table('configuraciones_sunat')->first();
+        $this->assertStringNotContainsString('PRIVATE KEY', $fila->certificado);
+        $this->assertStringNotContainsString('moddatos', $fila->clave_sol);
+
+        $this->getJson('/api/facturacion/series')->assertOk()->assertJsonCount(6, 'data');
+
+        // Después se puede cambiar un dato sin volver a subir nada.
+        $sinSecretos = collect($this->datosSunat(['razon_social' => 'NUEVO NOMBRE SAC']))
+            ->except(['certificado', 'usuario_sol', 'clave_sol'])->all();
+        $this->postJson('/api/facturacion/configuracion', $sinSecretos)
+            ->assertOk()
+            ->assertJsonPath('data.usuario_sol', 'MODDATOS');
+    }
+
+    public function test_rechaza_un_archivo_que_no_es_certificado(): void
+    {
+        $datos = $this->datosSunat(['certificado' => UploadedFile::fake()->createWithContent('x.pem', 'hola')]);
+
+        $this->post('/api/facturacion/configuracion', $datos, ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('certificado');
+    }
+
+    public function test_un_vendedor_emite_pero_no_toca_la_configuracion(): void
+    {
+        $this->configurar();
+        $vendedor = User::factory()->create(['empresa_id' => $this->dueno->empresa_id, 'rol' => 'vendedor']);
+        $this->como($vendedor);
+
+        $this->getJson('/api/facturacion/configuracion')->assertForbidden();
+        $this->postJson('/api/comprobantes', $this->boleta())->assertCreated();
+    }
+
+    public function test_sin_configurar_no_se_puede_emitir(): void
+    {
+        $this->postJson('/api/comprobantes', $this->boleta())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('configuracion');
+    }
+
+    public function test_emite_una_boleta_numerada_firmada_y_aceptada(): void
+    {
+        $this->configurar();
+
+        $id = $this->postJson('/api/comprobantes', $this->boleta())
+            ->assertCreated()
+            ->assertJsonPath('data.numero_completo', 'B001-1')
+            ->assertJsonPath('data.cliente.nombre', 'CLIENTES VARIOS')
+            ->assertJsonPath('data.totales.total', 100)
+            ->assertJsonPath('data.totales.gravadas', 84.75)
+            ->assertJsonPath('data.totales.igv', 15.25)
+            ->assertJsonPath('data.sunat.estado', 'aceptado')
+            ->json('data.id');
+
+        $comprobante = Comprobante::findOrFail($id);
+        $this->assertStringContainsString('<ds:SignatureValue>', $comprobante->xml);
+        $this->assertStringContainsString('B001-1', $comprobante->xml);
+        $this->assertNotEmpty($comprobante->hash);
+        $this->assertSame(['20000000001-03-B001-1'], $this->sunat->enviados);
+        Event::assertDispatched(ComprobanteActualizado::class);
+
+        $this->postJson('/api/comprobantes', $this->boleta())->assertJsonPath('data.numero_completo', 'B001-2');
+    }
+
+    public function test_reintentar_con_la_misma_referencia_no_duplica(): void
+    {
+        $this->configurar();
+        $datos = $this->boleta(['referencia_externa' => 'venta-001']);
+
+        $primero = $this->postJson('/api/comprobantes', $datos)->assertCreated()->json('data.id');
+        $this->postJson('/api/comprobantes', $datos)->assertOk()->assertJsonPath('data.id', $primero);
+
+        $this->assertDatabaseCount('comprobantes', 1);
+        $this->assertCount(1, $this->sunat->enviados);
+    }
+
+    public function test_reglas_del_cliente(): void
+    {
+        $this->configurar();
+
+        $this->postJson('/api/comprobantes', $this->boleta(['tipo' => 'factura']))
+            ->assertStatus(422)->assertJsonValidationErrors('cliente.num_doc');
+
+        $grande = ['detalles' => [['descripcion' => 'Compra grande', 'cantidad' => 1, 'precio' => 700]]];
+        $this->postJson('/api/comprobantes', $this->boleta($grande))
+            ->assertStatus(422)->assertJsonValidationErrors('cliente.num_doc');
+
+        $this->postJson('/api/comprobantes', $this->boleta([...$grande, 'cliente' => ['num_doc' => '45678912', 'nombre' => 'Ana']]))
+            ->assertCreated();
+
+        // Un rechazo por datos no gasta numeración.
+        $this->assertDatabaseHas('series', ['serie' => 'F001', 'ultimo_numero' => 0]);
+    }
+
+    public function test_calcula_exoneradas_y_gratuitas(): void
+    {
+        $this->configurar();
+
+        $this->postJson('/api/comprobantes', $this->factura(['detalles' => [
+            ['descripcion' => 'Gravado', 'cantidad' => 3, 'precio' => 3.5],
+            ['descripcion' => 'Exonerado', 'cantidad' => 1, 'precio' => 10, 'tipo_igv' => 'exonerado'],
+            ['descripcion' => 'Regalo', 'cantidad' => 1, 'afectacion' => '15', 'valor_gratuito' => 5],
+        ]]))
+            ->assertCreated()
+            ->assertJsonPath('data.totales.total', 20.5)
+            ->assertJsonPath('data.totales.gravadas', 8.9)
+            ->assertJsonPath('data.totales.igv', 1.6)
+            ->assertJsonPath('data.totales.exoneradas', 10)
+            ->assertJsonPath('data.totales.gratuitas', 5);
+    }
+
+    public function test_venta_al_credito_exige_cuotas_que_sumen_el_total(): void
+    {
+        $this->configurar();
+        $fecha = today()->addDays(15)->toDateString();
+
+        $this->postJson('/api/comprobantes', $this->factura(['forma_pago' => 'credito', 'cuotas' => [['fecha' => $fecha, 'monto' => 90]]]))
+            ->assertStatus(422)->assertJsonValidationErrors('cuotas');
+
+        $this->postJson('/api/comprobantes', $this->factura(['forma_pago' => 'credito', 'cuotas' => [['fecha' => $fecha, 'monto' => 100]]]))
+            ->assertCreated()->assertJsonPath('data.forma_pago', 'credito');
+    }
+
+    public function test_nota_de_credito_anula_y_no_supera_el_saldo(): void
+    {
+        $this->configurar();
+        $boleta = $this->postJson('/api/comprobantes', $this->boleta())->json('data.id');
+
+        $this->postJson('/api/notas', ['tipo' => 'nota_credito', 'comprobante_id' => $boleta, 'motivo_codigo' => '01'])
+            ->assertCreated()
+            ->assertJsonPath('data.numero_completo', 'BC01-1')
+            ->assertJsonPath('data.afectado.numero_completo', 'B001-1')
+            ->assertJsonPath('data.totales.total', 100)
+            ->assertJsonPath('data.sunat.estado', 'aceptado');
+
+        $this->postJson('/api/notas', ['tipo' => 'nota_credito', 'comprobante_id' => $boleta, 'motivo_codigo' => '01'])
+            ->assertStatus(422)->assertJsonValidationErrors('detalles');
+    }
+
+    public function test_nota_de_debito_sobre_factura(): void
+    {
+        $this->configurar();
+        $factura = $this->postJson('/api/comprobantes', $this->factura())->json('data.id');
+
+        $this->postJson('/api/notas', ['tipo' => 'nota_debito', 'comprobante_id' => $factura, 'motivo_codigo' => '01'])
+            ->assertStatus(422)->assertJsonValidationErrors('detalles');
+
+        $this->postJson('/api/notas', [
+            'tipo' => 'nota_debito', 'comprobante_id' => $factura, 'motivo_codigo' => '01',
+            'detalles' => [['descripcion' => 'Interés por mora', 'cantidad' => 1, 'precio' => 5]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.numero_completo', 'FD01-1')
+            ->assertJsonPath('data.totales.total', 5);
+    }
+
+    public function test_no_hay_notas_sobre_comprobantes_rechazados(): void
+    {
+        $this->configurar();
+        $this->sunat->estado = EstadoSunat::Rechazado;
+        $boleta = $this->postJson('/api/comprobantes', $this->boleta())
+            ->assertJsonPath('data.sunat.estado', 'rechazado')->json('data.id');
+
+        $this->postJson('/api/notas', ['tipo' => 'nota_credito', 'comprobante_id' => $boleta, 'motivo_codigo' => '01'])
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante_id');
+    }
+
+    public function test_si_sunat_falla_se_puede_reenviar_una_vez_aceptado_ya_no(): void
+    {
+        $this->configurar();
+        $this->sunat->estado = EstadoSunat::Error;
+        $id = $this->postJson('/api/comprobantes', $this->boleta())
+            ->assertCreated()->assertJsonPath('data.sunat.estado', 'error')->json('data.id');
+
+        $this->getJson("/api/comprobantes/{$id}/cdr")->assertNotFound();
+
+        $this->sunat->estado = EstadoSunat::Aceptado;
+        $this->postJson("/api/comprobantes/{$id}/enviar")->assertOk()->assertJsonPath('data.sunat.estado', 'aceptado');
+        $this->postJson("/api/comprobantes/{$id}/enviar")->assertStatus(422);
+    }
+
+    public function test_descarga_ticket_a4_xml_y_cdr(): void
+    {
+        $this->configurar();
+        $id = $this->postJson('/api/comprobantes', $this->factura())->json('data.id');
+
+        foreach (['ticket', 'a4'] as $formato) {
+            $pdf = $this->get("/api/comprobantes/{$id}/pdf?formato={$formato}")
+                ->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+
+            $this->assertStringStartsWith('%PDF', $pdf);
+            $this->assertSame(1, preg_match_all('/\/Type\s*\/Page[^s]/', $pdf), "El {$formato} debe ocupar una página.");
+        }
+
+        $this->get("/api/comprobantes/{$id}/xml")->assertOk()->assertSee('<ds:Signature', false);
+        $this->get("/api/comprobantes/{$id}/cdr")->assertOk()->assertHeader('Content-Type', 'application/zip');
+        $this->getJson('/api/comprobantes?buscar=F001&tipo=factura')->assertOk()->assertJsonCount(1, 'data');
+    }
+
+    public function test_otra_empresa_no_ve_ni_usa_comprobantes_ajenos(): void
+    {
+        $this->configurar();
+        $ajeno = $this->postJson('/api/comprobantes', $this->boleta())->json('data.id');
+
+        $this->como($this->crearDueno('20999999999'));
+        $this->configurar();
+
+        $this->getJson('/api/comprobantes')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson("/api/comprobantes/{$ajeno}")->assertNotFound();
+        $this->get("/api/comprobantes/{$ajeno}/pdf")->assertNotFound();
+        $this->postJson('/api/notas', ['tipo' => 'nota_credito', 'comprobante_id' => $ajeno, 'motivo_codigo' => '01'])
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante_id');
+        // Su numeración es independiente.
+        $this->postJson('/api/comprobantes', $this->boleta())->assertJsonPath('data.numero_completo', 'B001-1');
+    }
+
+    public function test_la_serie_continua_donde_se_indique_y_no_retrocede(): void
+    {
+        $this->configurar();
+
+        $this->postJson('/api/facturacion/series', ['tipo' => 'boleta', 'serie' => 'b001', 'ultimo_numero' => 150])->assertOk();
+        $this->postJson('/api/comprobantes', $this->boleta())->assertJsonPath('data.numero_completo', 'B001-151');
+
+        $this->postJson('/api/facturacion/series', ['tipo' => 'boleta', 'serie' => 'B001', 'ultimo_numero' => 10])
+            ->assertStatus(422)->assertJsonValidationErrors('ultimo_numero');
+    }
+
+    public function test_cada_empresa_solo_puede_escuchar_su_canal(): void
+    {
+        config(['broadcasting.default' => 'reverb']);
+        require base_path('routes/channels.php');
+
+        $propio = "private-empresa.{$this->dueno->empresa_id}";
+        $ajeno = 'private-empresa.'.($this->dueno->empresa_id + 1);
+
+        $this->postJson('/api/broadcasting/auth', ['channel_name' => $propio, 'socket_id' => '1.1'])
+            ->assertOk()->assertJsonStructure(['auth']);
+        $this->postJson('/api/broadcasting/auth', ['channel_name' => $ajeno, 'socket_id' => '1.1'])
+            ->assertForbidden();
+    }
+}

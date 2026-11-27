@@ -21,14 +21,6 @@ class AccesoTest extends TestCase
         return $this->postJson('/api/auth/login', ['email' => $usuario->email, 'password' => $password]);
     }
 
-    private function conToken(string $token): static
-    {
-        // Cada petición debe autenticarse de nuevo, como en producción.
-        $this->app['auth']->forgetGuards();
-
-        return $this->withToken($token);
-    }
-
     public function test_un_dueno_con_alquiler_vigente_inicia_sesion(): void
     {
         $empresa = Empresa::factory()->conAlquiler()->create();
@@ -92,8 +84,34 @@ class AccesoTest extends TestCase
         $this->login($usuario)->assertForbidden()->assertJsonPath('codigo', 'usuario_inactivo');
     }
 
+    public function test_el_token_se_renueva_y_el_anterior_deja_de_servir(): void
+    {
+        $token = $this->login($this->duenoDe(Empresa::factory()->conAlquiler()->create()))->json('token');
+
+        // Ya expirado, pero dentro del plazo de renovación.
+        $this->travel(2)->hours();
+        $this->conToken($token)->getJson('/api/auth/me')->assertUnauthorized();
+
+        $nuevo = $this->conToken($token)->postJson('/api/auth/refresh')->assertOk()->json('token');
+
+        $this->conToken($nuevo)->getJson('/api/auth/me')->assertOk();
+        $this->conToken($token)->postJson('/api/auth/refresh')->assertUnauthorized();
+    }
+
+    public function test_una_empresa_vencida_no_puede_renovar_el_token(): void
+    {
+        $token = $this->login($this->duenoDe(Empresa::factory()->conAlquiler(-5, 0)->create()))->json('token');
+
+        $this->travel(1)->days();
+
+        $this->conToken($token)->postJson('/api/auth/refresh')
+            ->assertForbidden()
+            ->assertJsonPath('codigo', 'suscripcion_vencida');
+    }
+
     public function test_al_vencer_se_corta_una_sesion_abierta_y_aun_puede_salir(): void
     {
+        config(['jwt.ttl' => 60 * 24 * 10]);
         $empresa = Empresa::factory()->conAlquiler(-5, 2)->create();
         $token = $this->login($this->duenoDe($empresa))->json('token');
 
@@ -104,7 +122,7 @@ class AccesoTest extends TestCase
             ->assertJsonPath('codigo', 'suscripcion_vencida');
 
         $this->conToken($token)->postJson('/api/auth/logout')->assertNoContent();
-        $this->conToken($token)->postJson('/api/auth/logout')->assertUnauthorized();
+        $this->conToken($token)->postJson('/api/auth/refresh')->assertUnauthorized();
     }
 
     public function test_sin_sesion_responde_401_aunque_no_pida_json(): void

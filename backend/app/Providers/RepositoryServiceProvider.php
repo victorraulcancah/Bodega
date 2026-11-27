@@ -2,21 +2,37 @@
 
 namespace App\Providers;
 
+use App\Repositories\Implementations\ComprobanteRepository;
+use App\Repositories\Implementations\ConfiguracionSunatRepository;
 use App\Repositories\Implementations\EmpresaRepository;
+use App\Repositories\Implementations\SerieRepository;
 use App\Repositories\Implementations\SuscripcionRepository;
 use App\Repositories\Implementations\UserRepository;
+use App\Repositories\Interfaces\ComprobanteRepositoryInterface;
+use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
+use App\Repositories\Interfaces\SerieRepositoryInterface;
 use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use App\Services\Implementations\Acceso\EmpresaActiva;
 use App\Services\Implementations\Acceso\SuscripcionVigente;
 use App\Services\Implementations\Acceso\UsuarioActivo;
+use App\Services\Facturacion\GeneradorPdfDompdf;
+use App\Services\Facturacion\GreenterSunatGateway;
 use App\Services\Implementations\AuthService;
+use App\Services\Implementations\ComprobanteService;
+use App\Services\Implementations\ConfiguracionSunatService;
+use App\Services\Implementations\NotificadorEnVivo;
 use App\Services\Implementations\EmpresaService;
 use App\Services\Implementations\SuscripcionService;
 use App\Services\Implementations\UserService;
 use App\Services\Implementations\VerificadorAcceso;
 use App\Services\Interfaces\AuthServiceInterface;
+use App\Services\Interfaces\ComprobanteServiceInterface;
+use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
+use App\Services\Interfaces\GeneradorPdfInterface;
+use App\Services\Interfaces\NotificadorInterface;
+use App\Services\Interfaces\SunatGatewayInterface;
 use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\ReglaAccesoInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
@@ -36,6 +52,9 @@ class RepositoryServiceProvider extends ServiceProvider
         UserRepositoryInterface::class => UserRepository::class,
         EmpresaRepositoryInterface::class => EmpresaRepository::class,
         SuscripcionRepositoryInterface::class => SuscripcionRepository::class,
+        ConfiguracionSunatRepositoryInterface::class => ConfiguracionSunatRepository::class,
+        SerieRepositoryInterface::class => SerieRepository::class,
+        ComprobanteRepositoryInterface::class => ComprobanteRepository::class,
 
         // Servicios
         UserServiceInterface::class => UserService::class,
@@ -43,6 +62,13 @@ class RepositoryServiceProvider extends ServiceProvider
         EmpresaServiceInterface::class => EmpresaService::class,
         SuscripcionServiceInterface::class => SuscripcionService::class,
         VerificadorAccesoInterface::class => VerificadorAcceso::class,
+        NotificadorInterface::class => NotificadorEnVivo::class,
+
+        // Facturación
+        ConfiguracionSunatServiceInterface::class => ConfiguracionSunatService::class,
+        ComprobanteServiceInterface::class => ComprobanteService::class,
+        SunatGatewayInterface::class => GreenterSunatGateway::class,
+        GeneradorPdfInterface::class => GeneradorPdfDompdf::class,
     ];
 
     /** Se evalúan en este orden. */

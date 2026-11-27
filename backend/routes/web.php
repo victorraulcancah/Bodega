@@ -5,7 +5,7 @@ use Inertia\Inertia;
 
 /*
 | Rutas web: solo abren las pantallas (Inertia). Los datos, el inicio de sesión
-| y los cambios van por la API REST (routes/api.php).
+| y los cambios van por la API REST (routes/api.php). El JWT llega en la cookie.
 */
 
 Route::redirect('/', '/admin');

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Empresa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AdminEmpresasTest extends TestCase
@@ -17,7 +16,7 @@ class AdminEmpresasTest extends TestCase
         parent::setUp();
 
         $this->travelTo('2026-01-15 10:00:00');
-        Sanctum::actingAs(User::factory()->superAdmin()->create());
+        $this->actingAs(User::factory()->superAdmin()->create(), 'api');
     }
 
     /** @return array<string, mixed> */

@@ -6,6 +6,7 @@ use App\Models\Empresa;
 use App\Models\Suscripcion;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
 use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
+use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,6 +17,7 @@ class SuscripcionService implements SuscripcionServiceInterface
     public function __construct(
         private readonly SuscripcionRepositoryInterface $suscripciones,
         private readonly EmpresaRepositoryInterface $empresas,
+        private readonly NotificadorInterface $notificador,
     ) {}
 
     public function historial(Empresa $empresa): Collection
@@ -25,7 +27,7 @@ class SuscripcionService implements SuscripcionServiceInterface
 
     public function renovar(Empresa $empresa, array $data): Suscripcion
     {
-        return DB::transaction(function () use ($empresa, $data) {
+        $suscripcion = DB::transaction(function () use ($empresa, $data) {
             // Evita que dos renovaciones simultáneas generen periodos superpuestos.
             $this->empresas->bloquear($empresa);
 
@@ -41,5 +43,9 @@ class SuscripcionService implements SuscripcionServiceInterface
                 'observacion' => $data['observacion'] ?? null,
             ]);
         });
+
+        $this->notificador->empresaActualizada($empresa);
+
+        return $suscripcion;
     }
 }

@@ -12,8 +12,8 @@ class PanelWebTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Con esta cabecera Sanctum trata la petición como hecha desde el panel. */
-    private const DESDE_EL_PANEL = ['Referer' => 'http://localhost'];
+    /** La cabecera que el panel añade a todas sus peticiones. */
+    private const DESDE_EL_PANEL = ['X-Requested-With' => 'XMLHttpRequest'];
 
     protected function setUp(): void
     {
@@ -23,6 +23,18 @@ class PanelWebTest extends TestCase
         $this->withoutVite();
     }
 
+    private function iniciarSesion(User $usuario, bool $recordar = false)
+    {
+        return $this->postJson('/api/auth/login', [
+            'email' => $usuario->email, 'password' => 'password', 'panel' => true, 'recordar' => $recordar,
+        ], self::DESDE_EL_PANEL);
+    }
+
+    private function conCookie(string $token): static
+    {
+        return $this->olvidarSesion()->withCredentials()->withUnencryptedCookie('token', $token);
+    }
+
     public function test_sin_sesion_el_panel_lleva_al_login(): void
     {
         $this->get('/')->assertRedirect('/admin');
@@ -30,54 +42,80 @@ class PanelWebTest extends TestCase
         $this->get('/login')->assertInertia(fn (AssertableInertia $pagina) => $pagina->component('Auth/Login'));
     }
 
-    public function test_el_superadministrador_entra_con_sesion_y_sin_token(): void
+    public function test_el_panel_recibe_el_token_solo_en_una_cookie_protegida(): void
     {
         $admin = User::factory()->superAdmin()->create();
 
-        $this->postJson('/api/auth/login', ['email' => $admin->email, 'password' => 'password'], self::DESDE_EL_PANEL)
-            ->assertOk()
-            ->assertJsonMissingPath('token');
+        $respuesta = $this->iniciarSesion($admin)->assertOk()->assertJsonMissingPath('token');
+        $cookie = $respuesta->getCookie('token', false);
 
-        $this->assertAuthenticatedAs($admin, 'web');
-        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertSame('strict', $cookie->getSameSite());
+        $this->assertSame(0, $cookie->getExpiresTime(), 'Sin "recordar" dura lo que el navegador.');
 
-        $this->get('/admin')
+        $this->conCookie($cookie->getValue())->get('/admin')
             ->assertInertia(fn (AssertableInertia $pagina) => $pagina->component('Admin/Empresas/Index'));
-        $this->get('/admin/empresas/7')
-            ->assertInertia(fn (AssertableInertia $pagina) => $pagina
-                ->component('Admin/Empresas/Show')
-                ->where('empresaId', 7));
-        $this->get('/login')->assertRedirect('/admin');
+        $this->conCookie($cookie->getValue())->get('/admin/empresas/7')
+            ->assertInertia(fn (AssertableInertia $pagina) => $pagina->where('empresaId', 7));
+        $this->conCookie($cookie->getValue())->get('/login')->assertRedirect('/admin');
+        $this->conCookie($cookie->getValue())->getJson('/api/admin/empresas')->assertOk();
+    }
+
+    public function test_recordar_se_conserva_al_renovar(): void
+    {
+        $cookie = $this->iniciarSesion(User::factory()->superAdmin()->create(), true)->getCookie('token', false);
+        $this->assertGreaterThan(now()->addDays(10)->timestamp, $cookie->getExpiresTime());
+
+        $nueva = $this->conCookie($cookie->getValue())
+            ->postJson('/api/auth/refresh', [], self::DESDE_EL_PANEL)
+            ->assertOk()
+            ->assertJsonMissingPath('token')
+            ->getCookie('token', false);
+
+        $this->assertNotSame($cookie->getValue(), $nueva->getValue());
+        $this->assertGreaterThan(now()->addDays(10)->timestamp, $nueva->getExpiresTime());
+    }
+
+    public function test_con_cookie_un_cambio_sin_la_cabecera_del_panel_se_rechaza(): void
+    {
+        $token = $this->iniciarSesion(User::factory()->superAdmin()->create())->getCookie('token', false)->getValue();
+        $empresa = Empresa::factory()->create();
+
+        $this->conCookie($token)
+            ->patchJson("/api/admin/empresas/{$empresa->id}/estado", ['estado' => 'suspendida'])
+            ->assertForbidden();
+
+        $this->conCookie($token)
+            ->patchJson("/api/admin/empresas/{$empresa->id}/estado", ['estado' => 'suspendida'], self::DESDE_EL_PANEL)
+            ->assertOk();
     }
 
     public function test_cierra_la_sesion_del_panel(): void
     {
-        $admin = User::factory()->superAdmin()->create();
+        $token = $this->iniciarSesion(User::factory()->superAdmin()->create())->getCookie('token', false)->getValue();
 
-        $this->actingAs($admin, 'web')
-            ->postJson('/api/auth/logout', [], self::DESDE_EL_PANEL)
-            ->assertNoContent();
+        $this->conCookie($token)->postJson('/api/auth/logout', [], self::DESDE_EL_PANEL)
+            ->assertNoContent()
+            ->assertCookieExpired('token');
 
-        $this->assertGuest('web');
+        $this->conCookie($token)->getJson('/api/auth/me')->assertUnauthorized();
+        $this->conCookie($token)->postJson('/api/auth/refresh', [], self::DESDE_EL_PANEL)->assertUnauthorized();
     }
 
-    public function test_un_dueno_no_puede_iniciar_sesion_en_el_panel(): void
+    public function test_un_dueno_no_puede_entrar_al_panel(): void
     {
         $empresa = Empresa::factory()->conAlquiler()->create();
         $dueno = User::factory()->create(['empresa_id' => $empresa->id, 'rol' => 'dueno']);
 
-        $this->postJson('/api/auth/login', ['email' => $dueno->email, 'password' => 'password'], self::DESDE_EL_PANEL)
-            ->assertForbidden()
-            ->assertJsonPath('codigo', 'solo_administrador');
+        $this->iniciarSesion($dueno)->assertForbidden()->assertJsonPath('codigo', 'solo_administrador');
 
-        $this->assertGuest('web');
+        $this->olvidarSesion()->actingAs($dueno, 'api')->get('/admin')->assertForbidden();
     }
 
-    public function test_un_dueno_con_sesion_no_abre_las_pantallas_del_panel(): void
+    public function test_el_token_no_se_acepta_en_la_direccion(): void
     {
-        $empresa = Empresa::factory()->conAlquiler()->create();
-        $dueno = User::factory()->create(['empresa_id' => $empresa->id, 'rol' => 'dueno']);
+        $token = $this->iniciarSesion(User::factory()->superAdmin()->create())->getCookie('token', false)->getValue();
 
-        $this->actingAs($dueno, 'web')->get('/admin')->assertForbidden();
+        $this->olvidarSesion()->getJson("/api/auth/me?token={$token}")->assertUnauthorized();
     }
 }

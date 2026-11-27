@@ -8,6 +8,7 @@ use App\Models\Empresa;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use App\Services\Interfaces\EmpresaServiceInterface;
+use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -19,6 +20,7 @@ class EmpresaService implements EmpresaServiceInterface
         private readonly EmpresaRepositoryInterface $empresas,
         private readonly UserRepositoryInterface $usuarios,
         private readonly SuscripcionServiceInterface $suscripciones,
+        private readonly NotificadorInterface $notificador,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -63,6 +65,9 @@ class EmpresaService implements EmpresaServiceInterface
 
     public function cambiarEstado(Empresa $empresa, EstadoEmpresa $estado): Empresa
     {
-        return $this->detalle($this->empresas->update($empresa, ['estado' => $estado]));
+        $this->empresas->update($empresa, ['estado' => $estado]);
+        $this->notificador->empresaActualizada($empresa);
+
+        return $this->detalle($empresa);
     }
 }
