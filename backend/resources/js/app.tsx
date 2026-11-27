@@ -8,7 +8,7 @@ createInertiaApp({
   title: (titulo) => (titulo ? `${titulo} · Bodega` : 'Bodega'),
   // Carga diferida: cada página es un archivo aparte.
   resolve: (nombre) => {
-    const paginas = import.meta.glob<{ default: ResolvedComponent }>('./pages/**/*.tsx')
+    const paginas = import.meta.glob<ResolvedComponent>('./pages/**/*.tsx', { import: 'default' })
     const pagina = paginas[`./pages/${nombre}.tsx`]
     if (!pagina) throw new Error(`Página "${nombre}" no encontrada en ./pages/${nombre}.tsx`)
     return pagina()

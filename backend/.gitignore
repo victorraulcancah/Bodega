@@ -25,3 +25,6 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Lo genera npm run build / dev (scripts/copiar-worker-pdf.mjs)
+/public/pdf.worker.min.js
