@@ -13,16 +13,44 @@ const _documento = Color(0xFFDC2626); // PDF, anulaciones
 /// alcanza con editar esta lista: la barra y "Más" se arman solas.
 const modulosApp = <AppModulo>[
   AppModulo(
+    slug: 'dashboard',
+    titulo: 'Dashboard',
+    corto: 'Inicio',
+    icono: Icons.dashboard_outlined,
+    iconoActivo: Icons.dashboard,
+    // Atajos a lo que más se usa.
+    acciones: [
+      AccionModulo('Nueva nota de venta', Icons.sticky_note_2, _crear),
+      AccionModulo('Nueva boleta', Icons.receipt_long, _consultar),
+      AccionModulo('Registrar compra', Icons.add_shopping_cart, _mover),
+      AccionModulo('Nuevo producto', Icons.add, _salida),
+    ],
+  ),
+  AppModulo(
     slug: 'ventas',
     titulo: 'Ventas',
     icono: Icons.point_of_sale_outlined,
     iconoActivo: Icons.point_of_sale,
     acciones: [
+      // Venta interna: no se envía a SUNAT.
+      AccionModulo('Nueva nota de venta', Icons.sticky_note_2, _crear),
       AccionModulo('Nueva boleta', Icons.receipt_long, _crear),
       AccionModulo('Nueva factura', Icons.description, _crear),
       AccionModulo('Escanear producto', Icons.qr_code_scanner, _consultar),
       AccionModulo('Nota de crédito', Icons.remove_circle_outline, _documento),
       AccionModulo('Nota de débito', Icons.add_circle_outline, _salida),
+    ],
+  ),
+  AppModulo(
+    slug: 'compras',
+    titulo: 'Compras',
+    icono: Icons.shopping_cart_outlined,
+    iconoActivo: Icons.shopping_cart,
+    acciones: [
+      AccionModulo('Registrar compra', Icons.add_shopping_cart, _crear),
+      AccionModulo('Escanear producto', Icons.qr_code_scanner, _consultar),
+      AccionModulo('Nuevo proveedor', Icons.add_business, _mover),
+      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
     ],
   ),
   AppModulo(
@@ -98,6 +126,18 @@ const modulosApp = <AppModulo>[
       AccionModulo('Nueva deuda', Icons.note_add, _mover),
       AccionModulo('Estado de cuenta', Icons.summarize, _consultar),
       AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
+    ],
+  ),
+  AppModulo(
+    slug: 'ganancias',
+    titulo: 'Ganancias',
+    icono: Icons.trending_up_outlined,
+    iconoActivo: Icons.trending_up,
+    acciones: [
+      AccionModulo('Filtrar fechas', Icons.date_range, _mover),
+      AccionModulo('Ver por producto', Icons.bar_chart, _consultar),
+      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
+      AccionModulo('Exportar Excel', Icons.table_view, _crear),
     ],
   ),
   AppModulo(

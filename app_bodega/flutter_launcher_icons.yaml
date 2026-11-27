@@ -1,0 +1,25 @@
+# Genera los íconos de la app: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  min_sdk_android: 21
+  image_path: assets/logo/icono.png
+  image_path_android: assets/logo/icono_android.png
+  remove_alpha_ios: true
+
+  # Android 8 o superior: fondo y dibujo separados.
+  adaptive_icon_background: "#064E3B"
+  adaptive_icon_foreground: assets/logo/icono_frente.png
+  adaptive_icon_foreground_inset: 0
+  # Android 13: ícono temático con los colores del teléfono.
+  adaptive_icon_monochrome: assets/logo/icono_mono.png
+
+  web:
+    generate: true
+    image_path: assets/logo/icono.png
+    background_color: "#064E3B"
+    theme_color: "#059669"
+  windows:
+    generate: true
+    image_path: assets/logo/icono_android.png
+    icon_size: 256

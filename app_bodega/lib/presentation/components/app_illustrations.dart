@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 
 /// Qué ilustración dibujar.
@@ -51,10 +52,7 @@ class AppIllustration extends StatelessWidget {
     );
 
     final art = ExcludeSemantics(
-      child: CustomPaint(
-        size: Size(width, width * _h / _w),
-        painter: painter,
-      ),
+      child: CustomPaint(size: Size(width, width * _h / _w), painter: painter),
     );
 
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return art;
@@ -62,7 +60,8 @@ class AppIllustration extends StatelessWidget {
       tween: Tween(begin: 0.9, end: 1),
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeOutBack,
-      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
       child: art,
     );
   }
@@ -143,9 +142,17 @@ class _IllustrationPainter extends CustomPainter {
       canvas.drawLine(Offset(47, y), Offset(x2, y), _stroke(line, 3.5));
     }
     // Lupa.
-    canvas.drawCircle(const Offset(92, 68), 16, _fill(surface.withValues(alpha: 0.9)));
+    canvas.drawCircle(
+      const Offset(92, 68),
+      16,
+      _fill(surface.withValues(alpha: 0.9)),
+    );
     canvas.drawCircle(const Offset(92, 68), 16, _stroke(accent, 4.5));
-    canvas.drawLine(const Offset(104, 80), const Offset(118, 94), _stroke(accent, 6));
+    canvas.drawLine(
+      const Offset(104, 80),
+      const Offset(118, 94),
+      _stroke(accent, 6),
+    );
     canvas.drawArc(
       Rect.fromCircle(center: const Offset(92, 68), radius: 9),
       math.pi * 1.1,
@@ -165,8 +172,16 @@ class _IllustrationPainter extends CustomPainter {
       ..addOval(Rect.fromCircle(center: const Offset(98, 58), radius: 13));
     _solid(canvas, cloud, stroke: 2.5);
     // Tachado: primero un trazo del color de la pantalla (deja un hueco) y encima el acento.
-    canvas.drawLine(const Offset(42, 24), const Offset(102, 92), _stroke(page, 11));
-    canvas.drawLine(const Offset(42, 24), const Offset(102, 92), _stroke(accent, 5));
+    canvas.drawLine(
+      const Offset(42, 24),
+      const Offset(102, 92),
+      _stroke(page, 11),
+    );
+    canvas.drawLine(
+      const Offset(42, 24),
+      const Offset(102, 92),
+      _stroke(accent, 5),
+    );
     _sparkle(canvas, const Offset(24, 36), 4);
     canvas.drawCircle(const Offset(116, 32), 2.5, _fill(accent));
   }
@@ -202,7 +217,11 @@ class _IllustrationPainter extends CustomPainter {
     final front = RRect.fromLTRBR(34, 48, 106, 90, const Radius.circular(8));
     canvas.drawRRect(front, _fill(surface));
     canvas.drawRRect(front, _stroke(ink, 2.5));
-    canvas.drawLine(const Offset(54, 64), const Offset(86, 64), _stroke(line, 3.5));
+    canvas.drawLine(
+      const Offset(54, 64),
+      const Offset(86, 64),
+      _stroke(line, 3.5),
+    );
     final flaps = Path()
       ..moveTo(34, 48)
       ..lineTo(46, 28)
@@ -213,7 +232,11 @@ class _IllustrationPainter extends CustomPainter {
     canvas.drawPath(flaps, _stroke(ink, 2.5));
     _sparkle(canvas, const Offset(24, 32), 4);
     canvas.drawCircle(const Offset(116, 28), 2.5, _fill(accent));
-    canvas.drawCircle(const Offset(110, 66), 1.8, _fill(accent.withValues(alpha: 0.6)));
+    canvas.drawCircle(
+      const Offset(110, 66),
+      1.8,
+      _fill(accent.withValues(alpha: 0.6)),
+    );
   }
 
   @override

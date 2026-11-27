@@ -1,0 +1,156 @@
+/// La unidad en la que se cuenta el stock de un producto: la más pequeña que se
+/// vende. Los sacos, cajas o fardos son [Presentacion]es sobre ella.
+enum UnidadBase {
+  unidad('Unidad', 'und', 'NIU', false),
+  kilogramo('Kilo', 'kg', 'KGM', true),
+  litro('Litro', 'L', 'LTR', true),
+  metro('Metro', 'm', 'MTR', true);
+
+  const UnidadBase(
+    this.nombre,
+    this.simbolo,
+    this.codigoSunat,
+    this.fraccionable,
+  );
+
+  final String nombre;
+  final String simbolo;
+
+  /// Código de unidad para boletas y facturas.
+  final String codigoSunat;
+
+  /// Si se puede vender en decimales (1.250 kg).
+  final bool fraccionable;
+}
+
+/// Los empaques más comunes, con su código SUNAT.
+enum TipoEmpaque {
+  saco('Saco', 'SA'),
+  arroba('Arroba', 'NIU'),
+  caja('Caja', 'BX'),
+  fardo('Fardo', 'BE'),
+  paquete('Paquete', 'PK'),
+  display('Display', 'NIU'),
+  sixPack('Six pack', 'PK'),
+  docena('Docena', 'DZN'),
+  otro('Otro', 'NIU');
+
+  const TipoEmpaque(this.nombre, this.codigoSunat);
+
+  final String nombre;
+  final String codigoSunat;
+}
+
+/// Una forma de comprar o vender el producto: "Saco 50 kg", "Caja x 48".
+class Presentacion {
+  final int id;
+  final String nombre;
+  final String codigoSunat;
+
+  /// Cuántas unidades base contiene. 50 para un saco de 50 kg.
+  final double factor;
+
+  final bool seCompra;
+  final bool seVende;
+  final double precioVenta;
+  final String? codigoBarras;
+
+  const Presentacion({
+    required this.id,
+    required this.nombre,
+    required this.factor,
+    this.codigoSunat = 'NIU',
+    this.seCompra = false,
+    this.seVende = true,
+    this.precioVenta = 0,
+    this.codigoBarras,
+  });
+
+  /// La presentación de la propia unidad base ("Kilo", "Unidad").
+  bool get esBase => factor == 1;
+}
+
+class Producto {
+  /// 0 mientras no se haya guardado.
+  final int id;
+  final String nombre;
+  final String? marca;
+  final String? submarca;
+  final String categoria;
+  final String? subcategoria;
+  final UnidadBase unidadBase;
+  final List<Presentacion> presentaciones;
+
+  /// Existencias, siempre en la unidad base.
+  final double stock;
+
+  /// Costo promedio ponderado de una unidad base.
+  final double costoPromedio;
+
+  const Producto({
+    required this.nombre,
+    required this.categoria,
+    required this.unidadBase,
+    required this.presentaciones,
+    this.id = 0,
+    this.marca,
+    this.submarca,
+    this.subcategoria,
+    this.stock = 0,
+    this.costoPromedio = 0,
+  });
+
+  Producto copyWith({int? id, double? stock, double? costoPromedio}) =>
+      Producto(
+        id: id ?? this.id,
+        nombre: nombre,
+        marca: marca,
+        submarca: submarca,
+        categoria: categoria,
+        subcategoria: subcategoria,
+        unidadBase: unidadBase,
+        presentaciones: presentaciones,
+        stock: stock ?? this.stock,
+        costoPromedio: costoPromedio ?? this.costoPromedio,
+      );
+}
+
+/// Una marca con sus submarcas, o una categoría con sus subcategorías.
+class Clasificacion {
+  final String nombre;
+  final List<String> hijas;
+
+  const Clasificacion(this.nombre, [this.hijas = const []]);
+}
+
+enum TipoMovimiento { compra, venta }
+
+/// Una línea del kardex.
+class Movimiento {
+  final TipoMovimiento tipo;
+  final DateTime fecha;
+  final String presentacion;
+  final double cantidad;
+
+  /// Cuánto entró o salió, en unidades base.
+  final double unidadesBase;
+
+  /// Lo pagado en la compra o cobrado en la venta.
+  final double importe;
+
+  /// Solo en las ventas: cobrado menos costo.
+  final double? ganancia;
+
+  final double stockResultante;
+
+  const Movimiento({
+    required this.tipo,
+    required this.fecha,
+    required this.presentacion,
+    required this.cantidad,
+    required this.unidadesBase,
+    required this.importe,
+    required this.stockResultante,
+    this.ganancia,
+  });
+}

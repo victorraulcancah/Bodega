@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <title>Bodega</title>
+  <rect width="240" height="240" rx="54" fill="#064E3B"/>
+  <rect x="73" y="90" width="24" height="40" rx="7" fill="#FCD34D"/>
+  <rect x="108" y="68" width="24" height="62" rx="7" fill="#FCD34D"/>
+  <rect x="143" y="46" width="24" height="84" rx="7" fill="#FCD34D"/>
+  <path d="M58 128H182L169 185Q166 196 155 196H85Q74 196 71 185Z" fill="#FFFFFF"/>
+  <rect x="44" y="116" width="152" height="22" rx="11" fill="#FFFFFF"/>
+  <rect x="87" y="150" width="10" height="30" rx="5" fill="#064E3B"/>
+  <rect x="115" y="150" width="10" height="30" rx="5" fill="#064E3B"/>
+  <rect x="143" y="150" width="10" height="30" rx="5" fill="#064E3B"/>
+</svg>

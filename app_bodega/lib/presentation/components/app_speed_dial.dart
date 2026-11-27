@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 
 class AppSpeedDialAction {
@@ -81,12 +83,16 @@ class _AppSpeedDialState extends State<AppSpeedDial>
   @override
   void initState() {
     super.initState();
-    _snap = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 180),
-    )..addListener(() {
-        if (_snapAnimation != null) setState(() => _offset = _snapAnimation!.value);
-      });
+    _snap =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 180),
+        )..addListener(() {
+          final animacion = _snapAnimation;
+          if (animacion != null) {
+            setState(() => _offset = animacion.value);
+          }
+        });
   }
 
   @override
@@ -103,15 +109,19 @@ class _AppSpeedDialState extends State<AppSpeedDial>
   void _drag(double deltaY) {
     _snap.stop();
     setState(
-      () => _offset = (_offset - deltaY / _step).clamp(0.0, _maxOffset).toDouble(),
+      () => _offset = (_offset - deltaY / _step)
+          .clamp(0.0, _maxOffset)
+          .toDouble(),
     );
   }
 
   /// Al soltar, la rueda se acomoda en la acción más cercana.
   void _settle() {
     final target = _offset.roundToDouble().clamp(0.0, _maxOffset).toDouble();
-    _snapAnimation = Tween<double>(begin: _offset, end: target)
-        .animate(CurvedAnimation(parent: _snap, curve: Curves.easeOut));
+    _snapAnimation = Tween<double>(
+      begin: _offset,
+      end: target,
+    ).animate(CurvedAnimation(parent: _snap, curve: Curves.easeOut));
     _snap
       ..reset()
       ..forward();
@@ -134,7 +144,11 @@ class _AppSpeedDialState extends State<AppSpeedDial>
   }
 
   /// Botón redondo con ícono y, debajo, el nombre.
-  Widget _roundButton(BuildContext context, IconData icon, VoidCallback onPressed) {
+  Widget _roundButton(
+    BuildContext context,
+    IconData icon,
+    VoidCallback onPressed,
+  ) {
     return Material(
       color: AppTheme.strongFill(Theme.of(context).brightness),
       elevation: 6,
@@ -183,7 +197,8 @@ class _AppSpeedDialState extends State<AppSpeedDial>
     if (overshoot >= 1) return const [];
     final opacity = 1 - overshoot;
 
-    final height = _radiusY * (1 - slot / (_visible - 1 == 0 ? 1 : _visible - 1));
+    final height =
+        _radiusY * (1 - slot / (_visible - 1 == 0 ? 1 : _visible - 1));
     final ratio = (height / _radiusY).clamp(-1.0, 1.0);
     final dx = -_radiusX * math.sqrt(1 - ratio * ratio);
     final c = center + Offset(dx, -height);
@@ -222,11 +237,14 @@ class _AppSpeedDialState extends State<AppSpeedDial>
           child: Align(
             alignment: Alignment.centerRight,
             child: Material(
-              color: scheme.surfaceContainerHighest,
-              elevation: 2,
-              borderRadius: BorderRadius.circular(8),
+              color: scheme.surfaceContainerLowest,
+              elevation: 3,
+              borderRadius: BorderRadius.circular(12),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 child: Text(
                   a.label,
                   style: theme.textTheme.labelLarge?.copyWith(
@@ -244,8 +262,14 @@ class _AppSpeedDialState extends State<AppSpeedDial>
 
   Widget _overlay(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final rect = _buttonRect() ??
-        Rect.fromLTWH(size.width - 16 - _size, size.height - 16 - _size, _size, _size);
+    final rect =
+        _buttonRect() ??
+        Rect.fromLTWH(
+          size.width - 16 - _size,
+          size.height - 16 - _size,
+          _size,
+          _size,
+        );
     final animate = !MediaQuery.disableAnimationsOf(context);
 
     return TweenAnimationBuilder<double>(
@@ -308,7 +332,8 @@ class _AppSpeedDialState extends State<AppSpeedDial>
       final only = widget.actions.single;
       return FloatingActionButton.extended(
         heroTag: null,
-        backgroundColor: only.color ?? AppTheme.strongFill(Theme.of(context).brightness),
+        backgroundColor:
+            only.color ?? AppTheme.strongFill(Theme.of(context).brightness),
         foregroundColor: Colors.white,
         onPressed: only.onPressed,
         icon: Icon(only.icon),

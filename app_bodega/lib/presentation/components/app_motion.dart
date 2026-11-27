@@ -133,11 +133,16 @@ class AppFadeSwitcher extends StatelessWidget {
 class AppCountUpScope extends InheritedWidget {
   final bool fromZero;
 
-  const AppCountUpScope({super.key, required this.fromZero, required super.child});
+  const AppCountUpScope({
+    super.key,
+    required this.fromZero,
+    required super.child,
+  });
 
   /// `true` si no hay un [AppCountUpScope] encima.
   static bool fromZeroOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppCountUpScope>()?.fromZero ?? true;
+      context.dependOnInheritedWidgetOfExactType<AppCountUpScope>()?.fromZero ??
+      true;
 
   @override
   bool updateShouldNotify(AppCountUpScope old) => fromZero != old.fromZero;

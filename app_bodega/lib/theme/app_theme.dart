@@ -1,37 +1,37 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
-/// Tema Material 3 de Bodega: esquemas claro y oscuro con el azul de la marca (el
-/// mismo del panel web). El resto de la app usa roles de color (`colorScheme`).
+/// Tema Material 3 de Bodega: verde esmeralda, esquemas claro y oscuro. La app
+/// usa roles de color (`colorScheme`): para cambiar de marca alcanza con editar
+/// las constantes de aquí.
 class AppTheme {
-  /// Color de acción. Cámbialo aquí y cambia en toda la app.
-  static const Color primary = Color(0xFF2563EB);
+  /// Color de la marca y de las acciones.
+  static const Color primary = Color(0xFF059669);
 
-  /// Fondo de los botones rellenos: el mismo azul, más profundo, para que el
-  /// texto blanco tenga buen contraste.
-  static const Color primaryButton = Color(0xFF1D4ED8);
+  /// El mismo verde, más profundo, para fondos con texto blanco.
+  static const Color primaryButton = Color(0xFF047857);
 
-  /// Azul pizarra de la navegación (igual en claro y oscuro).
-  static const Color brandDark = Color(0xFF0F172A);
-  static const Color brandDarkAlt = Color(0xFF1E293B);
+  /// Verdes oscuros de la cabecera y los dibujos.
+  static const Color brandDark = Color(0xFF064E3B);
+  static const Color brandDarkAlt = Color(0xFF065F46);
 
-  /// Navegación (barra inferior y riel): el azul pizarra de la marca, con
-  /// íconos apagados y el destino activo en blanco sobre una píldora más clara.
-  static const Color navIndicator = Color(0xFF334155);
-  static const Color navMuted = Color(0xFF94A3B8);
+  /// Texto del destino activo de la navegación en modo oscuro.
+  static const Color primaryLight = Color(0xFF34D399);
 
-  /// Relleno de los botones y marcas "fuertes" (acción principal de un modal o
-  /// encabezado, número de tarjeta): azul pizarra; en oscuro se aclara.
+  /// Relleno de los botones y marcas "fuertes" (el botón "Acciones", las
+  /// barras de las gráficas).
   static Color strongFill(Brightness brightness) =>
-      brightness == Brightness.dark ? const Color(0xFF475569) : brandDark;
+      brightness == Brightness.dark ? primary : primaryButton;
 
-  static const double radius = 14;
+  static const double radius = 16;
 
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
     final isLight = brightness == Brightness.light;
+    Color tono(int claro, int oscuro) => Color(isLight ? claro : oscuro);
+
     final scheme =
         ColorScheme.fromSeed(
           seedColor: primary,
@@ -39,41 +39,31 @@ class AppTheme {
         ).copyWith(
           primary: primary,
           onPrimary: Colors.white,
-          // Superficies en grises neutros: el color queda solo para las acciones.
-          surface: isLight ? const Color(0xFFF4F4F5) : const Color(0xFF18181B),
-          onSurface: isLight
-              ? const Color(0xFF18181B)
-              : const Color(0xFFFAFAFA),
-          onSurfaceVariant: isLight
-              ? const Color(0xFF52525B)
-              : const Color(0xFFA1A1AA),
-          surfaceContainerLowest: isLight
-              ? const Color(0xFFFFFFFF)
-              : const Color(0xFF0F0F11),
-          surfaceContainerLow: isLight
-              ? const Color(0xFFF4F4F5)
-              : const Color(0xFF1F1F23),
-          surfaceContainer: isLight
-              ? const Color(0xFFEDEDEF)
-              : const Color(0xFF27272A),
-          surfaceContainerHigh: isLight
-              ? const Color(0xFFE4E4E7)
-              : const Color(0xFF2E2E32),
-          surfaceContainerHighest: isLight
-              ? const Color(0xFFD4D4D8)
-              : const Color(0xFF3F3F46),
-          outline: isLight ? const Color(0xFF71717A) : const Color(0xFF71717A),
-          outlineVariant: isLight
-              ? const Color(0xFFD4D4D8)
-              : const Color(0xFF3F3F46),
-          secondaryContainer: isLight
-              ? const Color(0xFFE4E4E7)
-              : const Color(0xFF3F3F46),
-          onSecondaryContainer: isLight
-              ? const Color(0xFF18181B)
-              : const Color(0xFFFAFAFA),
+          primaryContainer: tono(0xFFD1FAE5, 0xFF065F46),
+          onPrimaryContainer: tono(0xFF064E3B, 0xFFD1FAE5),
+          secondaryContainer: tono(0xFFD1FAE5, 0xFF065F46),
+          onSecondaryContainer: tono(0xFF064E3B, 0xFFD1FAE5),
+          // Superficies casi neutras, con un leve tono verde.
+          surface: tono(0xFFF3F7F5, 0xFF0E1512),
+          onSurface: tono(0xFF10221C, 0xFFF0F7F4),
+          onSurfaceVariant: tono(0xFF5B6E67, 0xFF9DB2A9),
+          surfaceContainerLowest: tono(0xFFFFFFFF, 0xFF17211D),
+          surfaceContainerLow: tono(0xFFF3F7F5, 0xFF17211D),
+          surfaceContainer: tono(0xFFE9F0ED, 0xFF1E2A25),
+          surfaceContainerHigh: tono(0xFFE0EAE5, 0xFF26342E),
+          surfaceContainerHighest: tono(0xFFD3E0DA, 0xFF2F3F38),
+          outline: tono(0xFF6B7F77, 0xFF6B7F77),
+          outlineVariant: tono(0xFFDBE6E1, 0xFF2C3A34),
           surfaceTint: Colors.transparent,
         );
+
+    final destacado = isLight ? primaryButton : primaryLight;
+
+    TextStyle etiqueta(bool activa, double size) => TextStyle(
+      fontSize: size,
+      fontWeight: activa ? FontWeight.w700 : FontWeight.w500,
+      color: activa ? destacado : scheme.onSurfaceVariant,
+    );
 
     OutlineInputBorder border([
       Color color = Colors.transparent,
@@ -87,7 +77,8 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
-      // Transiciones entre pantallas: fundido con avance suave (Android) y deslizamiento nativo (iOS).
+      // Transiciones entre pantallas: fundido con avance suave (Android) y
+      // deslizamiento nativo (iOS).
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
@@ -96,7 +87,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
       appBarTheme: AppBarTheme(
@@ -106,7 +97,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHigh,
+        fillColor: scheme.surfaceContainer,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 18,
@@ -129,51 +120,32 @@ class AppTheme {
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: scheme.onSurfaceVariant,
-      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: primary),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: brandDark,
+        backgroundColor: scheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: navIndicator,
-        height: 72,
+        indicatorColor: primary,
+        height: 70,
         elevation: 0,
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
-            size: 24,
+            size: 23,
             color: states.contains(WidgetState.selected)
                 ? Colors.white
-                : navMuted,
+                : scheme.onSurfaceVariant,
           ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            // 11 sp para que "Documentos" quepa en una línea en pantallas de 360 dp.
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w600
-                : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? Colors.white
-                : navMuted,
-          ),
+          (states) => etiqueta(states.contains(WidgetState.selected), 11),
         ),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: brandDark,
-        indicatorColor: navIndicator,
+        backgroundColor: scheme.surfaceContainerLowest,
+        indicatorColor: primary,
         selectedIconTheme: const IconThemeData(color: Colors.white),
-        unselectedIconTheme: const IconThemeData(color: navMuted),
-        selectedLabelTextStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: Colors.white,
-        ),
-        unselectedLabelTextStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: navMuted,
-        ),
+        unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+        selectedLabelTextStyle: etiqueta(true, 12),
+        unselectedLabelTextStyle: etiqueta(false, 12),
       ),
       listTileTheme: const ListTileThemeData(
         contentPadding: EdgeInsets.symmetric(horizontal: 16),

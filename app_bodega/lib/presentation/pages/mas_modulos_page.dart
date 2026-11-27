@@ -25,71 +25,60 @@ class MasModulosPage extends StatelessWidget {
         Expanded(
           child: GridView.builder(
             padding: const EdgeInsets.all(16),
+            // Tres columnas en el celular: los módulos entran sin deslizar.
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 220,
+              maxCrossAxisExtent: 130,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.15,
+              childAspectRatio: 0.86,
             ),
             itemCount: modulos.length,
             itemBuilder: (context, i) {
               final m = modulos[i];
               final activo = m.slug == actual?.slug;
               return AppEntrance(
-                delay: Duration(milliseconds: 40 * i),
+                delay: Duration(milliseconds: 35 * i),
                 offset: 12,
                 child: AppPressScale(
                   scale: 0.96,
-                  child: Material(
-                    color: activo
-                        ? scheme.primary.withValues(alpha: 0.08)
-                        : scheme.surfaceContainerLowest,
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: activo ? scheme.primary : scheme.outlineVariant,
-                      ),
-                    ),
-                    child: InkWell(
-                      onTap: () => onSelect(m),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: scheme.primary.withValues(
-                                  alpha: activo ? 0.18 : 0.10,
-                                ),
-                              ),
-                              child: Icon(
-                                activo ? m.iconoActivo : m.icono,
-                                size: 26,
-                                color: scheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            // Dos líneas: "Cuentas por cobrar" no cabe en una.
-                            Flexible(
-                              child: Text(
-                                m.titulo,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.15,
-                                ),
-                              ),
-                            ),
-                          ],
+                  child: AppCard(
+                    onTap: () => onSelect(m),
+                    seleccionada: activo,
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: activo
+                                ? scheme.primary
+                                : scheme.primary.withValues(alpha: 0.12),
+                          ),
+                          child: Icon(
+                            activo ? m.iconoActivo : m.icono,
+                            size: 25,
+                            color: activo ? scheme.onPrimary : scheme.primary,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 8),
+                        // Dos líneas: "Cuentas por cobrar" no cabe en una.
+                        Flexible(
+                          child: Text(
+                            m.titulo,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

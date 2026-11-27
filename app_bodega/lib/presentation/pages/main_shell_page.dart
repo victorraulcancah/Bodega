@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../data/catalogo_demo.dart';
+import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
+import 'dashboard_page.dart';
 import 'mas_modulos_page.dart';
 import 'modulo_page.dart';
+import 'productos_page.dart';
 
 /// Cuántos lugares tiene la barra inferior del celular; si hay más módulos, el
 /// último es "Más".
@@ -17,13 +21,17 @@ const _maxEnBarra = 5;
 class MainShellPage extends StatefulWidget {
   final List<AppModulo> modulos;
 
-  const MainShellPage({super.key, this.modulos = modulosApp});
+  /// De dónde salen los productos. Sin uno, usa el de demostración.
+  final CatalogoRepository? catalogo;
+
+  const MainShellPage({super.key, this.modulos = modulosApp, this.catalogo});
 
   @override
   State<MainShellPage> createState() => _MainShellPageState();
 }
 
 class _MainShellPageState extends State<MainShellPage> {
+  late final CatalogoRepository _catalogo = widget.catalogo ?? CatalogoDemo();
   int _index = 0;
 
   /// Muestra la lista "Más" en vez de un módulo.
@@ -35,6 +43,19 @@ class _MainShellPageState extends State<MainShellPage> {
       _mostrandoMas = false;
     });
   }
+
+  void _abrirPorSlug(String slug) {
+    final index = widget.modulos.indexWhere((m) => m.slug == slug);
+    if (index >= 0) _abrir(index);
+  }
+
+  /// La pantalla de cada módulo. Los que aún no tienen la suya muestran la
+  /// genérica.
+  Widget _contenido(AppModulo modulo) => switch (modulo.slug) {
+    'dashboard' => DashboardPage(modulo: modulo, onAbrir: _abrirPorSlug),
+    'productos' => ProductosPage(modulo: modulo, catalogo: _catalogo),
+    _ => ModuloPage(modulo: modulo),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -80,8 +101,7 @@ class _MainShellPageState extends State<MainShellPage> {
                   actual: actual,
                   onSelect: (m) => _abrir(modulos.indexOf(m)),
                 )
-              // Aquí se enchufa la pantalla propia de cada módulo cuando exista.
-              : ModuloPage(modulo: actual),
+              : _contenido(actual),
         ),
       ),
     );

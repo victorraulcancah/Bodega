@@ -1,11 +1,11 @@
 {
-    "name": "app_bodega",
-    "short_name": "app_bodega",
+    "name": "Bodega",
+    "short_name": "Bodega",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#064E3B",
+    "theme_color": "#059669",
+    "description": "Gestiona tu bodega: ventas, compras, almacén y caja.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
