@@ -24,37 +24,48 @@ interface ApiErrorBody {
 }
 
 /*
- * El panel usa la sesión del navegador (cookie de Sanctum): no se guardan tokens. Laravel exige devolver en una
- * cabecera el token CSRF que él mismo deja en la cookie XSRF-TOKEN.
+ * El panel se identifica con un JWT que viaja en una cookie HttpOnly: aquí no se ve ni se guarda. X-Requested-With
+ * demuestra que la petición sale de esta página (la API la exige para aceptar cambios con la cookie).
  */
 function cabeceras(): Headers {
-  const headers = new Headers({ Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' })
-  const csrf = /(?:^|; )XSRF-TOKEN=([^;]*)/.exec(document.cookie)?.[1]
-  if (csrf) headers.set('X-XSRF-TOKEN', decodeURIComponent(csrf))
-  return headers
+  return new Headers({ Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' })
+}
+
+let renovacion: Promise<boolean> | null = null
+
+/**
+ * Cambia el token vencido por uno nuevo. Una sola vez a la vez: el token anterior deja de servir al renovarlo, así que
+ * dos renovaciones simultáneas se anularían entre sí.
+ */
+export function renovarSesion(): Promise<boolean> {
+  renovacion ??= fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    headers: cabeceras(),
+    credentials: 'same-origin',
+  })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      renovacion = null
+    })
+
+  return renovacion
 }
 
 async function comoError(response: Response): Promise<ApiError> {
   const cuerpo = (await response.json().catch(() => ({}))) as ApiErrorBody
 
-  // Sesión vencida: se resuelve aquí porque puede ocurrir en cualquier llamada.
-  if ((response.status === 401 || response.status === 419) && window.location.pathname !== '/login') {
-    window.location.assign('/login')
-  }
-
   const mensaje =
-    response.status === 419
-      ? 'La página caducó. Recárgala e inténtalo de nuevo.'
-      : response.status === 429
-        ? 'Demasiados intentos. Espera un minuto y vuelve a probar.'
-        : response.status >= 500
-          ? 'El servidor tuvo un problema. Inténtalo de nuevo.'
-          : (cuerpo.message ?? `Error ${response.status}`)
+    response.status === 429
+      ? 'Demasiados intentos. Espera un minuto y vuelve a probar.'
+      : response.status >= 500
+        ? 'El servidor tuvo un problema. Inténtalo de nuevo.'
+        : (cuerpo.message ?? `Error ${response.status}`)
 
   return new ApiError(mensaje, response.status, cuerpo.errors ?? {}, cuerpo.codigo)
 }
 
-async function pedir(path: string, init: RequestInit): Promise<Response> {
+async function pedir(path: string, init: RequestInit, reintentar = true): Promise<Response> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: 'same-origin' })
@@ -62,6 +73,12 @@ async function pedir(path: string, init: RequestInit): Promise<Response> {
     // Una petición cancelada a propósito no es un fallo de conexión.
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError('No pudimos conectar con el servidor. Revisa tu conexión.', 0)
+  }
+
+  // Token vencido: se renueva y se repite la petición. Si ya no se puede, al login.
+  if (response.status === 401 && !path.startsWith('/auth/log')) {
+    if (reintentar && (await renovarSesion())) return pedir(path, init, false)
+    if (window.location.pathname !== '/login') window.location.assign('/login')
   }
 
   if (!response.ok) throw await comoError(response)

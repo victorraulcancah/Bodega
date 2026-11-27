@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ProtegerCookie;
 use App\Http\Middleware\VerificarAcceso;
 use App\Http\Middleware\VerificarRol;
+use App\Support\CookieToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Autoriza los canales privados de tiempo real en /api/broadcasting/auth.
+    ->withBroadcasting(
+        __DIR__.'/../routes/channels.php',
+        ['prefix' => 'api', 'middleware' => ['api', 'auth:api', 'acceso.vigente']],
+    )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'acceso.vigente' => VerificarAcceso::class,
@@ -22,9 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [HandleInertiaRequests::class]);
+        $middleware->api(prepend: [ProtegerCookie::class]);
 
-        // El panel usa la API con la sesión del navegador (cookie); la app móvil, con token.
-        $middleware->statefulApi();
+        // El JWT ya va firmado: se lee tal cual, igual en pantallas y en la API.
+        $middleware->encryptCookies(except: [CookieToken::NOMBRE]);
 
         // Sin sesión: la API responde 401 y las pantallas llevan al login.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/login');

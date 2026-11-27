@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Head, router } from '@inertiajs/react'
 import { Lock, Mail } from 'lucide-react'
 import { Alert, Button, Card, Checkbox, Input, Logo } from '@/components/ui'
-import { ApiError } from '@/lib/apiClient'
+import { ApiError, renovarSesion } from '@/lib/apiClient'
 import { authApi } from '@/lib/authApi'
 
 export default function Login() {
@@ -12,6 +12,11 @@ export default function Login() {
   const [recordar, setRecordar] = useState(false)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+
+  // Con el token vencido pero aún renovable, se vuelve al panel sin pedir la contraseña.
+  useEffect(() => {
+    void renovarSesion().then((renovada) => renovada && router.visit('/admin'))
+  }, [])
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()

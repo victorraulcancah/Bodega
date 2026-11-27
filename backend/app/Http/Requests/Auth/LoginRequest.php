@@ -18,7 +18,7 @@ class LoginRequest extends FormRequest
         return [
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
-            'dispositivo' => ['nullable', 'string', 'max:100'],
+            'panel' => ['nullable', 'boolean'],
             'recordar' => ['nullable', 'boolean'],
         ];
     }

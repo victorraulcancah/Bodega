@@ -7,17 +7,18 @@ use App\Models\User;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use App\Services\Interfaces\AuthServiceInterface;
 use App\Services\Interfaces\VerificadorAccesoInterface;
-use Illuminate\Contracts\Session\Session;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
-use Laravel\Sanctum\PersonalAccessToken;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
+use PHPOpenSourceSaver\JWTAuth\JWTAuth;
 
 class AuthService implements AuthServiceInterface
 {
     public function __construct(
         private readonly UserRepositoryInterface $usuarios,
         private readonly VerificadorAccesoInterface $acceso,
+        private readonly JWTAuth $jwt,
     ) {}
 
     public function autenticar(string $email, string $password): User
@@ -35,7 +36,7 @@ class AuthService implements AuthServiceInterface
         return $usuario;
     }
 
-    public function iniciarSesionWeb(User $usuario, bool $recordar, Session $sesion): void
+    public function exigirAccesoAlPanel(User $usuario): void
     {
         if (! $usuario->esSuperAdmin()) {
             throw new AccesoDenegadoException(
@@ -43,31 +44,53 @@ class AuthService implements AuthServiceInterface
                 'Este panel es solo para el administrador. Ingresa desde la aplicación.',
             );
         }
-
-        Auth::guard('web')->login($usuario, $recordar);
-
-        // Evita que se reutilice un identificador de sesión anterior al login.
-        $sesion->regenerate();
     }
 
-    public function crearToken(User $usuario, string $dispositivo): string
+    public function emitirToken(User $usuario, bool $recordar = false): string
     {
-        return $usuario->createToken($dispositivo)->plainTextToken;
+        return $this->jwt->claims(['recordar' => $recordar])->fromUser($usuario);
     }
 
-    public function cerrarSesion(User $usuario, ?Session $sesion): void
+    public function renovarToken(): array
     {
-        $token = $usuario->currentAccessToken();
-
-        // Con token se revoca solo ese; con cookie se cierra la sesión del navegador.
-        if ($token instanceof PersonalAccessToken) {
-            $token->delete();
-
-            return;
+        try {
+            $token = $this->jwt->parseToken()->refresh();
+            $datos = $this->jwt->setToken($token)->getPayload();
+        } catch (JWTException) {
+            throw new AuthenticationException('La sesión terminó. Ingresa de nuevo.');
         }
 
-        Auth::guard('web')->logout();
-        $sesion?->invalidate();
-        $sesion?->regenerateToken();
+        $usuario = $this->usuarios->find((int) $datos->get('sub'));
+
+        if ($usuario === null) {
+            throw new AuthenticationException('La sesión terminó. Ingresa de nuevo.');
+        }
+
+        // Una empresa suspendida o vencida no puede alargar su acceso.
+        try {
+            $this->acceso->verificar($usuario);
+        } catch (AccesoDenegadoException $e) {
+            $this->jwt->setToken($token)->invalidate();
+
+            throw $e;
+        }
+
+        return ['usuario' => $usuario, 'token' => $token, 'recordar' => (bool) $datos->get('recordar')];
+    }
+
+    public function cerrarSesion(): void
+    {
+        $manager = $this->jwt->manager();
+
+        try {
+            $token = $this->jwt->parseToken()->getToken();
+            // Así también se anula un token expirado que aún podría renovarse.
+            $manager->setRefreshFlow(true)->invalidate($token);
+        } catch (JWTException) {
+            // Sin token o ya anulado: no queda nada que cerrar.
+        } finally {
+            $manager->setRefreshFlow(false);
+            $this->jwt->unsetToken();
+        }
     }
 }
