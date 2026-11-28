@@ -4,6 +4,8 @@ namespace App\Http\Requests\Ventas;
 
 class StoreVentaRequest extends CotizarVentaRequest
 {
+    use ReglasComprobanteVenta;
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
@@ -14,6 +16,8 @@ class StoreVentaRequest extends CotizarVentaRequest
             // El servicio exige lo que toque según el tipo de medio.
             'recibido' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'cliente' => ['nullable', 'string', 'max:150'],
+            // Sin esto queda como nota de venta.
+            ...$this->reglasComprobante('nullable'),
         ];
     }
 }

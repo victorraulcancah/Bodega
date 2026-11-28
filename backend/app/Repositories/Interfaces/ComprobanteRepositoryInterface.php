@@ -14,9 +14,12 @@ interface ComprobanteRepositoryInterface
 
     public function porReferencia(int $empresaId, string $referencia): ?Comprobante;
 
+    /** La boleta o factura que respalda esa venta; una rechazada no cuenta. */
+    public function vigenteDeVenta(int $ventaId): ?Comprobante;
+
     /**
-     * @param array<string, mixed> $cabecera
-     * @param array<int, array<string, mixed>> $lineas
+     * @param  array<string, mixed>  $cabecera
+     * @param  array<int, array<string, mixed>>  $lineas
      */
     public function crear(array $cabecera, array $lineas): Comprobante;
 

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'empresa_id', 'usuario_id', 'entorno', 'tipo_doc', 'serie', 'numero', 'fecha_emision', 'moneda',
+    'empresa_id', 'usuario_id', 'venta_id', 'entorno', 'tipo_doc', 'serie', 'numero', 'fecha_emision', 'moneda',
     'cliente_tipo_doc', 'cliente_num_doc', 'cliente_nombre', 'cliente_direccion',
     'op_gravadas', 'op_exoneradas', 'op_inafectas', 'op_gratuitas', 'igv_gratuitas', 'igv', 'total',
     'forma_pago', 'cuotas', 'afectado_id', 'motivo_codigo', 'motivo_descripcion', 'referencia_externa',

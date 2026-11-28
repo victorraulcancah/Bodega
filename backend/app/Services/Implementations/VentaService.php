@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Venta;
 use App\Repositories\Interfaces\CajaRepositoryInterface;
 use App\Repositories\Interfaces\VentaRepositoryInterface;
+use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\VentaServiceInterface;
@@ -32,6 +33,7 @@ class VentaService implements VentaServiceInterface
         private readonly NotificadorInterface $notificador,
         private readonly MedioPagoServiceInterface $mediosPago,
         private readonly CajaRepositoryInterface $cajas,
+        private readonly ComprobanteServiceInterface $comprobantes,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -67,8 +69,15 @@ class VentaService implements VentaServiceInterface
             return $existente;
         }
 
+        // Sin comprobante queda como nota de venta.
+        $pedido = $data['comprobante'] ?? null;
+
+        if ($pedido !== null && ! $usuario->puede('comprobantes.emitir')) {
+            throw ValidationException::withMessages(['comprobante' => 'No tienes permiso para emitir boletas ni facturas.']);
+        }
+
         try {
-            [$venta, $productos] = DB::transaction(function () use ($usuario, $data) {
+            [$venta, $productos, $comprobante] = DB::transaction(function () use ($usuario, $data, $pedido) {
                 $resultados = $this->calcular($usuario, $data['lineas'], true);
                 $total = $this->sumar($resultados, 'importe');
                 // El pago se revisa antes de guardar: si no alcanza, no cambia nada.
@@ -97,7 +106,11 @@ class VentaService implements VentaServiceInterface
                     'fecha' => $fecha,
                 ]));
 
-                return [$venta, $productos];
+                // Si no se puede emitir, la venta tampoco se guarda.
+                $comprobante = $pedido === null ? null
+                    : $this->comprobantes->registrarDeVenta($usuario, $venta, $pedido);
+
+                return [$venta, $productos, $comprobante];
             }, 3);
         } catch (UniqueConstraintViolationException $e) {
             // Dos reintentos a la vez con la misma referencia: gana el primero.
@@ -105,6 +118,11 @@ class VentaService implements VentaServiceInterface
         }
 
         $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+
+        // SUNAT se llama con todo guardado, sin mantener bloqueos abiertos.
+        if ($comprobante !== null) {
+            $this->comprobantes->intentarEnvio($comprobante);
+        }
 
         return $this->detalle($venta);
     }
@@ -167,7 +185,8 @@ class VentaService implements VentaServiceInterface
         }
 
         if ($medio->tipo === TipoPago::Credito) {
-            $cliente = trim((string) ($data['cliente'] ?? ''));
+            // En una factura fiada basta con la razón social.
+            $cliente = trim((string) ($data['cliente'] ?? $data['comprobante']['cliente']['nombre'] ?? ''));
 
             if ($cliente === '') {
                 throw ValidationException::withMessages(['cliente' => 'Escribe quién se lleva fiado.']);

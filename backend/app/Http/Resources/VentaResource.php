@@ -28,6 +28,18 @@ class VentaResource extends JsonResource
             'total' => $this->total,
             'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
+            // null: se quedó como nota de venta.
+            'comprobante' => $this->whenLoaded('comprobantes', function () {
+                $vigente = $this->comprobantes->last();
+
+                return $vigente === null ? null : [
+                    'id' => $vigente->id,
+                    'tipo' => $vigente->tipo_doc->clave(),
+                    'numero_completo' => $vigente->numeroCompleto(),
+                    'estado' => $vigente->estado->value,
+                    'mensaje' => $vigente->sunat_mensaje,
+                ];
+            }),
         ];
     }
 }

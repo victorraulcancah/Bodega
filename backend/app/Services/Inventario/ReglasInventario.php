@@ -46,6 +46,7 @@ class ReglasInventario
             importe: round($total, 2),
             stockResultante: $stock,
             costoPromedio: $producto->costo_promedio,
+            unidadSunat: $presentacion->codigo_sunat,
         );
     }
 
@@ -70,6 +71,7 @@ class ReglasInventario
             $cantidad,
             round($cantidad * $presentacion->factor, 3),
             round($cantidad * $precio, 2),
+            unidadSunat: $presentacion->codigo_sunat,
         );
     }
 
@@ -98,7 +100,17 @@ class ReglasInventario
             throw new ErrorInventario('Sale en S/ 0.00: vende un poco más.');
         }
 
-        return $this->sacar($producto, $suelta->nombre, $unidades, $unidades, round($importe, 2), true, $regla);
+        return $this->sacar(
+            $producto,
+            $suelta->nombre,
+            $unidades,
+            $unidades,
+            round($importe, 2),
+            suelto: true,
+            regla: $regla,
+            // Lo suelto se declara en la unidad que se pesó o midió.
+            unidadSunat: $producto->unidad_base->codigoSunat(),
+        );
     }
 
     /** La presentación con la que se vende suelto (el precio por kilo), si la hay. */
@@ -135,6 +147,7 @@ class ReglasInventario
         float $importe,
         bool $suelto = false,
         ?string $regla = null,
+        string $unidadSunat = 'NIU',
     ): ResultadoLinea {
         if ($salen > $producto->stock + self::TOLERANCIA) {
             $simbolo = $producto->unidad_base->simbolo();
@@ -158,6 +171,7 @@ class ReglasInventario
             ganancia: round($importe - $salen * $producto->costo_promedio, 2),
             suelto: $suelto,
             regla: $regla,
+            unidadSunat: $unidadSunat,
         );
     }
 

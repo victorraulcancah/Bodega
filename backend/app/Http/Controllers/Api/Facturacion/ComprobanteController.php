@@ -22,9 +22,11 @@ class ComprobanteController extends Controller
         private readonly ComprobanteServiceInterface $comprobantes,
     ) {}
 
-    public function catalogos(): JsonResponse
+    /** Los motivos de las notas y si la bodega ya puede emitir. */
+    public function catalogos(Request $request): JsonResponse
     {
         return response()->json(['data' => [
+            ...$this->comprobantes->situacion($request->user()->empresa),
             'motivos_credito' => config('facturacion.motivos_credito'),
             'motivos_debito' => config('facturacion.motivos_debito'),
             'boleta_exige_cliente_desde' => config('facturacion.boleta_exige_cliente_desde'),

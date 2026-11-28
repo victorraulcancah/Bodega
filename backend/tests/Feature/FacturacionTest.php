@@ -345,6 +345,174 @@ class FacturacionTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('ultimo_numero');
     }
 
+    public function test_cobrar_con_boleta_emite_y_queda_unida_a_la_venta(): void
+    {
+        $this->configurar();
+        [$arroz, $caja] = $this->catalogo();
+
+        $venta = $this->cobro([
+            ['presentacion_id' => $caja, 'cantidad' => 1],
+            ['producto_id' => $arroz, 'suelto' => ['modo' => 'medida', 'valor' => 0.25]],
+            ['producto_id' => $arroz, 'suelto' => ['modo' => 'monto', 'valor' => 2]],
+        ], ['referencia_externa' => 'app-1', 'comprobante' => ['tipo' => 'boleta']]);
+
+        $id = $this->postJson('/api/ventas', $venta)
+            ->assertCreated()
+            ->assertJsonPath('data.total', 37.2)
+            ->assertJsonPath('data.comprobante.numero_completo', 'B001-1')
+            ->assertJsonPath('data.comprobante.estado', 'aceptado')
+            ->json('data.comprobante.id');
+
+        // El comprobante declara exactamente lo que se cobró.
+        $this->getJson("/api/comprobantes/{$id}")
+            ->assertJsonPath('data.totales.total', 37.2)
+            ->assertJsonPath('data.cliente.nombre', 'CLIENTES VARIOS')
+            ->assertJsonPath('data.detalles.0.descripcion', 'Galleta - Caja x 48')
+            ->assertJsonPath('data.detalles.0.total', 34)
+            ->assertJsonPath('data.detalles.1.descripcion', 'Arroz a granel')
+            ->assertJsonPath('data.detalles.1.unidad', 'KGM')
+            ->assertJsonPath('data.detalles.1.cantidad', 0.25)
+            ->assertJsonPath('data.detalles.1.total', 1.2)
+            ->assertJsonPath('data.detalles.2.total', 2);
+
+        // El reintento devuelve lo mismo: ni otra venta ni otra boleta.
+        $this->postJson('/api/ventas', $venta)->assertOk()->assertJsonPath('data.comprobante.id', $id);
+        $this->assertDatabaseCount('ventas', 1);
+        $this->assertDatabaseCount('comprobantes', 1);
+        $this->getJson('/api/ventas')->assertJsonPath('data.0.comprobante.numero_completo', 'B001-1');
+    }
+
+    public function test_si_no_se_puede_emitir_tampoco_se_cobra(): void
+    {
+        [, $caja, $galleta] = $this->catalogo();
+        $lineas = [['presentacion_id' => $caja, 'cantidad' => 1]];
+
+        $this->getJson('/api/facturacion/catalogos')
+            ->assertJsonPath('data.disponible', false)
+            ->assertJsonPath('data.motivo', 'Primero configura tus datos de SUNAT.');
+        $this->postJson('/api/ventas', $this->cobro($lineas, ['comprobante' => ['tipo' => 'boleta']]))
+            ->assertStatus(422)->assertJsonValidationErrors('configuracion');
+
+        $this->configurar();
+        $this->getJson('/api/facturacion/catalogos')
+            ->assertJsonPath('data.disponible', true)
+            ->assertJsonPath('data.entorno', 'beta');
+        $this->postJson('/api/ventas', $this->cobro($lineas, ['comprobante' => ['tipo' => 'factura']]))
+            ->assertStatus(422)->assertJsonValidationErrors('cliente.num_doc');
+
+        // No quedó venta, ni salió stock, ni se gastó numeración.
+        $this->assertDatabaseCount('ventas', 0);
+        $this->assertDatabaseCount('comprobantes', 0);
+        $this->assertDatabaseHas('series', ['serie' => 'F001', 'ultimo_numero' => 0]);
+        $this->getJson("/api/productos/{$galleta}")->assertJsonPath('data.stock', 48);
+    }
+
+    public function test_una_nota_de_venta_se_puede_convertir_despues(): void
+    {
+        $this->configurar();
+        [, $caja] = $this->catalogo();
+        $venta = $this->postJson('/api/ventas', $this->cobro([['presentacion_id' => $caja, 'cantidad' => 1]]))
+            ->assertCreated()->assertJsonPath('data.comprobante', null)->json('data.id');
+        $ruta = "/api/ventas/{$venta}/comprobante";
+        $boleta = ['comprobante' => ['tipo' => 'boleta', 'cliente' => ['num_doc' => '45678912', 'nombre' => 'Ana']]];
+
+        // SUNAT la rechaza: se puede emitir otra.
+        $this->sunat->estado = EstadoSunat::Rechazado;
+        $this->postJson($ruta, $boleta)->assertOk()->assertJsonPath('data.comprobante.estado', 'rechazado');
+        $this->sunat->estado = EstadoSunat::Aceptado;
+        $this->postJson($ruta, $boleta)->assertOk()->assertJsonPath('data.comprobante.numero_completo', 'B001-2');
+
+        // Pedirla otra vez no duplica, y no puede tener además una factura.
+        $this->postJson($ruta, $boleta)->assertOk()->assertJsonPath('data.comprobante.numero_completo', 'B001-2');
+        $this->postJson($ruta, ['comprobante' => ['tipo' => 'factura']])
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante');
+        $this->assertDatabaseCount('comprobantes', 2);
+
+        // Otra bodega no la alcanza.
+        $this->como($this->crearDueno('20999999999'));
+        $this->postJson($ruta, $boleta)->assertNotFound();
+    }
+
+    public function test_la_factura_de_lo_fiado_pide_cuando_pagan(): void
+    {
+        $this->configurar();
+        [, $caja] = $this->catalogo();
+        $factura = ['tipo' => 'factura', 'cliente' => ['num_doc' => '20123456789', 'nombre' => 'CLIENTE SAC']];
+        $fiada = fn (array $comprobante) => $this->cobro(
+            [['presentacion_id' => $caja, 'cantidad' => 1]],
+            ['comprobante' => $comprobante],
+            'fiado',
+        );
+
+        $this->postJson('/api/ventas', $fiada($factura))
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante.vence');
+
+        $id = $this->postJson('/api/ventas', $fiada([...$factura, 'vence' => today()->addWeek()->toDateString()]))
+            ->assertCreated()
+            ->assertJsonPath('data.cliente', 'CLIENTE SAC')
+            ->json('data.comprobante.id');
+
+        $this->getJson("/api/comprobantes/{$id}")
+            ->assertJsonPath('data.forma_pago', 'credito')
+            ->assertJsonPath('data.cuotas.0.monto', 34);
+    }
+
+    public function test_sin_permiso_de_emitir_solo_hay_nota_de_venta(): void
+    {
+        $this->configurar();
+        [, $caja] = $this->catalogo();
+        $lineas = [['presentacion_id' => $caja, 'cantidad' => 1]];
+        $rol = $this->postJson('/api/roles', ['nombre' => 'Mostrador', 'permisos' => ['ventas.crear']])->json('data.id');
+        $pago = $this->cobro($lineas);
+
+        $this->como(User::factory()->create([
+            'empresa_id' => $this->dueno->empresa_id, 'rol' => 'vendedor', 'rol_id' => $rol,
+        ]));
+
+        $this->postJson('/api/ventas', [...$pago, 'comprobante' => ['tipo' => 'boleta']])
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante');
+        $venta = $this->postJson('/api/ventas', $pago)->assertCreated()->json('data.id');
+        $this->postJson("/api/ventas/{$venta}/comprobante", ['comprobante' => ['tipo' => 'boleta']])->assertForbidden();
+    }
+
+    /**
+     * Arroz a granel (con un saco comprado) y galletas (con una caja).
+     *
+     * @return array{int, int, int} id del arroz, de la caja de galletas y de las galletas
+     */
+    private function catalogo(): array
+    {
+        $categoria = $this->postJson('/api/clasificaciones', ['tipo' => 'categoria', 'nombre' => 'Abarrotes'])
+            ->json('data.id');
+        $crear = fn (string $nombre, string $unidad, array $presentaciones) => $this->postJson('/api/productos', [
+            'nombre' => $nombre, 'categoria_id' => $categoria, 'unidad_base' => $unidad,
+            'presentaciones' => array_map(fn (array $p) => [
+                'nombre' => $p[0], 'factor' => $p[1], 'precio_venta' => $p[2],
+                'se_compra' => $p[1] > 1, 'se_vende' => true,
+            ], $presentaciones),
+        ])->assertCreated()->json('data');
+
+        $arroz = $crear('Arroz a granel', 'kilogramo', [['Kilo', 1, 4.2], ['¼ kg', 0.25, 1.2], ['Saco 50 kg', 50, 185]]);
+        $galleta = $crear('Galleta', 'unidad', [['Unidad', 1, 0.8], ['Caja x 48', 48, 34]]);
+        $empaque = fn (array $producto, string $nombre) => collect($producto['presentaciones'])->firstWhere('nombre', $nombre)['id'];
+
+        $this->postJson('/api/compras', ['lineas' => [
+            ['presentacion_id' => $empaque($arroz, 'Saco 50 kg'), 'cantidad' => 1, 'costo_unitario' => 165],
+            ['presentacion_id' => $empaque($galleta, 'Caja x 48'), 'cantidad' => 1, 'costo_unitario' => 27],
+        ]])->assertCreated();
+
+        return [$arroz['id'], $empaque($galleta, 'Caja x 48'), $galleta['id']];
+    }
+
+    /** @return array<string, mixed> lo que manda la app al cobrar */
+    private function cobro(array $lineas, array $extra = [], string $medio = 'efectivo'): array
+    {
+        $id = collect($this->getJson('/api/medios-pago')->json('data'))
+            ->first(fn (array $m) => strcasecmp($m['nombre'], $medio) === 0)['id'];
+
+        return ['medio_pago_id' => $id, 'recibido' => 100, 'lineas' => $lineas, ...$extra];
+    }
+
     public function test_cada_empresa_solo_puede_escuchar_su_canal(): void
     {
         config(['broadcasting.default' => 'reverb']);

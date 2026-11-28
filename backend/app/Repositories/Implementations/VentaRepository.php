@@ -13,7 +13,7 @@ class VentaRepository implements VentaRepositoryInterface
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator
     {
         return $this->filtradas($filtros)
-            ->with('lineas.producto:id,unidad_base')
+            ->with(['lineas.producto:id,unidad_base', 'comprobantes'])
             ->latest('id')
             ->paginate($porPagina)
             ->withQueryString();
@@ -60,7 +60,7 @@ class VentaRepository implements VentaRepositoryInterface
 
     public function cargarDetalle(Venta $venta): Venta
     {
-        return $venta->load('lineas.producto:id,unidad_base');
+        return $venta->load(['lineas.producto:id,unidad_base', 'comprobantes']);
     }
 
     private function filtradas(array $filtros): Builder

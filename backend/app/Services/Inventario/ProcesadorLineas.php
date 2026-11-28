@@ -100,6 +100,7 @@ class ProcesadorLineas
             'producto_id' => $r->producto->id,
             'producto_nombre' => $r->producto->nombre,
             'presentacion_nombre' => $r->presentacion,
+            'codigo_sunat' => $r->unidadSunat,
             'cantidad' => $r->cantidad,
             'unidades_base' => $r->unidadesBase,
             'importe' => $r->importe,

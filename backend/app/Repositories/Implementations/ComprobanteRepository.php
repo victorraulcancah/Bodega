@@ -43,6 +43,14 @@ class ComprobanteRepository implements ComprobanteRepositoryInterface
         return Comprobante::where('empresa_id', $empresaId)->where('referencia_externa', $referencia)->first();
     }
 
+    public function vigenteDeVenta(int $ventaId): ?Comprobante
+    {
+        return Comprobante::where('venta_id', $ventaId)
+            ->where('estado', '!=', EstadoSunat::Rechazado->value)
+            ->latest('id')
+            ->first();
+    }
+
     public function crear(array $cabecera, array $lineas): Comprobante
     {
         $comprobante = Comprobante::create($cabecera);

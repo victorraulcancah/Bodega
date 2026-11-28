@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\Ventas;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ventas\CotizarVentaRequest;
+use App\Http\Requests\Ventas\EmitirDeVentaRequest;
 use App\Http\Requests\Ventas\StoreVentaRequest;
 use App\Http\Resources\CotizacionLineaResource;
 use App\Http\Resources\VentaResource;
 use App\Models\Venta;
+use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\VentaServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,6 +55,17 @@ class VentaController extends Controller
             'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
         ]]);
+    }
+
+    /** Boleta o factura de una venta que quedó como nota de venta. */
+    public function emitirComprobante(
+        EmitirDeVentaRequest $request,
+        Venta $venta,
+        ComprobanteServiceInterface $comprobantes,
+    ): VentaResource {
+        $comprobantes->emitirDeVenta($request->user(), $venta, $request->validated('comprobante'));
+
+        return new VentaResource($this->ventas->detalle($venta));
     }
 
     /** 201 si se cobró; 200 si la referencia ya existía. */

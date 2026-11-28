@@ -19,5 +19,7 @@ final class ResultadoLinea
         public readonly bool $suelto = false,
         /** Cómo se calculó el precio de lo suelto. */
         public readonly ?string $regla = null,
+        /** Código de unidad de SUNAT (NIU, KGM…). */
+        public readonly string $unidadSunat = 'NIU',
     ) {}
 }

@@ -48,10 +48,12 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
         ->middleware('permiso:comprobantes.ver,comprobantes.emitir');
 
     Route::controller(ComprobanteController::class)->prefix('comprobantes')->group(function () {
+        // Quien emite también imprime lo que acaba de emitir.
+        Route::get('{comprobante}/pdf', 'pdf')->middleware('permiso:comprobantes.ver,comprobantes.emitir');
+
         Route::middleware('permiso:comprobantes.ver')->group(function () {
             Route::get('/', 'index');
             Route::get('{comprobante}', 'show');
-            Route::get('{comprobante}/pdf', 'pdf');
             Route::get('{comprobante}/xml', 'xml');
             Route::get('{comprobante}/cdr', 'cdr');
         });
@@ -82,6 +84,8 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     });
 
     Route::controller(VentaController::class)->prefix('ventas')->group(function () {
+        Route::post('{venta}/comprobante', 'emitirComprobante')
+            ->middleware(['permiso:comprobantes.emitir', 'throttle:60,1']);
         Route::middleware('permiso:ventas.ver')->group(function () {
             Route::get('/', 'index');
             Route::get('{venta}', 'show');

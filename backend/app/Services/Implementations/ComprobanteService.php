@@ -3,9 +3,13 @@
 namespace App\Services\Implementations;
 
 use App\Enums\TipoComprobante;
+use App\Enums\TipoPago;
 use App\Models\Comprobante;
 use App\Models\ConfiguracionSunat;
+use App\Models\Empresa;
+use App\Models\Movimiento;
 use App\Models\User;
+use App\Models\Venta;
 use App\Repositories\Interfaces\ComprobanteRepositoryInterface;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Repositories\Interfaces\SerieRepositoryInterface;
@@ -20,6 +24,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ComprobanteService implements ComprobanteServiceInterface
 {
@@ -166,6 +171,115 @@ class ComprobanteService implements ComprobanteServiceInterface
         return $this->detalle($comprobante);
     }
 
+    public function registrarDeVenta(User $usuario, Venta $venta, array $data): Comprobante
+    {
+        $tipo = TipoComprobante::desdeClave($data['tipo']);
+        $venta->loadMissing('lineas');
+        $calculo = $this->calculadora->calcular(
+            $venta->lineas->map(fn (Movimiento $linea) => $this->itemDeVenta($linea))->all(),
+        );
+        $total = $calculo['totales']['total'];
+
+        $pedido = $data['cliente'] ?? [];
+        // El nombre de quien se lo llevó fiado ya sirve.
+        $pedido['nombre'] ??= $venta->cliente;
+
+        // SUNAT pide las cuotas en las facturas; a las boletas no se las exige.
+        $credito = $tipo === TipoComprobante::Factura && $venta->medio_pago_tipo === TipoPago::Credito;
+
+        if ($credito && blank($data['vence'] ?? null)) {
+            throw ValidationException::withMessages(['comprobante.vence' => 'Indica cuándo pagará lo fiado.']);
+        }
+
+        return $this->registrar($usuario, $tipo, [], null, [
+            ...$this->cliente($tipo, $pedido, $total),
+            ...$calculo['totales'],
+            'venta_id' => $venta->id,
+            'moneda' => 'PEN',
+            'forma_pago' => $credito ? 'credito' : 'contado',
+            'cuotas' => $credito ? [['fecha' => $data['vence'], 'monto' => $total]] : null,
+        ], $calculo['lineas']);
+    }
+
+    public function emitirDeVenta(User $usuario, Venta $venta, array $data): Comprobante
+    {
+        $comprobante = DB::transaction(function () use ($usuario, $venta, $data) {
+            // Dos pedidos a la vez no sacan dos comprobantes de la misma venta.
+            Venta::whereKey($venta->id)->lockForUpdate()->first();
+            $vigente = $this->comprobantes->vigenteDeVenta($venta->id);
+
+            if ($vigente === null) {
+                return $this->registrarDeVenta($usuario, $venta, $data);
+            }
+
+            if ($vigente->tipo_doc->clave() !== $data['tipo']) {
+                throw ValidationException::withMessages([
+                    'comprobante' => "Esta venta ya tiene el comprobante {$vigente->numeroCompleto()}.",
+                ]);
+            }
+
+            return $vigente;
+        });
+
+        if ($comprobante->wasRecentlyCreated) {
+            $this->intentarEnvio($comprobante);
+        }
+
+        return $this->detalle($comprobante);
+    }
+
+    public function intentarEnvio(Comprobante $comprobante): void
+    {
+        try {
+            $this->enviar($comprobante);
+        } catch (Throwable $e) {
+            // Ya está guardado y firmado: queda pendiente para reintentar.
+            report($e);
+        }
+    }
+
+    public function situacion(Empresa $empresa): array
+    {
+        $config = $this->configuraciones->deEmpresa($empresa->id);
+        $motivo = $this->impedimento($empresa, $config);
+
+        return [
+            'disponible' => $motivo === null,
+            'motivo' => $motivo,
+            'entorno' => $config?->entorno->value,
+        ];
+    }
+
+    /** Por qué la bodega no puede emitir, si es que no puede. */
+    private function impedimento(Empresa $empresa, ?ConfiguracionSunat $config): ?string
+    {
+        return match (true) {
+            $config === null => 'Primero configura tus datos de SUNAT.',
+            $empresa->ruc === null => 'Tu empresa no tiene RUC registrado.',
+            $config->certificado_vence->endOfDay()->isPast() => 'Tu certificado digital venció. Sube uno nuevo.',
+            default => null,
+        };
+    }
+
+    /**
+     * Una línea cobrada, tal como se declara: el precio sale de lo que se pagó.
+     *
+     * @return array<string, mixed>
+     */
+    private function itemDeVenta(Movimiento $linea): array
+    {
+        $empaque = $linea->suelto || $linea->presentacion_nombre === 'Unidad'
+            ? ''
+            : " - {$linea->presentacion_nombre}";
+
+        return [
+            'descripcion' => $linea->producto_nombre.$empaque,
+            'unidad' => $linea->codigo_sunat ?? 'NIU',
+            'cantidad' => $linea->cantidad,
+            'precio' => $linea->importe / $linea->cantidad,
+        ];
+    }
+
     /** Envía lo recién creado; un reintento de la app devuelve lo que ya había. */
     private function entregar(Comprobante $comprobante): Comprobante
     {
@@ -176,9 +290,9 @@ class ComprobanteService implements ComprobanteServiceInterface
      * Numera, firma y guarda en una sola transacción: si algo falla no se gasta
      * el número.
      *
-     * @param array<string, mixed> $data lo que pidió el cliente
-     * @param array<string, mixed> $cabecera
-     * @param array<int, array<string, mixed>> $lineas
+     * @param  array<string, mixed>  $data  lo que pidió el cliente
+     * @param  array<string, mixed>  $cabecera
+     * @param  array<int, array<string, mixed>>  $lineas
      */
     private function registrar(User $usuario, TipoComprobante $tipo, array $data, ?Comprobante $afectado, array $cabecera, array $lineas): Comprobante
     {
@@ -187,14 +301,10 @@ class ComprobanteService implements ComprobanteServiceInterface
         }
 
         $empresa = $usuario->empresa;
-        $config = $this->configuracion($empresa->id);
+        $config = $this->configuraciones->deEmpresa($empresa->id);
 
-        if ($empresa->ruc === null) {
-            throw ValidationException::withMessages(['configuracion' => 'Tu empresa no tiene RUC registrado.']);
-        }
-
-        if ($config->certificado_vence->endOfDay()->isPast()) {
-            throw ValidationException::withMessages(['configuracion' => 'Tu certificado digital venció. Sube uno nuevo.']);
+        if ($motivo = $this->impedimento($empresa, $config)) {
+            throw ValidationException::withMessages(['configuracion' => $motivo]);
         }
 
         if ($afectado !== null && $afectado->entorno !== $config->entorno) {
@@ -298,7 +408,7 @@ class ComprobanteService implements ComprobanteServiceInterface
     }
 
     /**
-     * @param array<string, mixed> $cliente
+     * @param  array<string, mixed>  $cliente
      * @return array<string, ?string>
      */
     private function cliente(TipoComprobante $tipo, array $cliente, float $total): array

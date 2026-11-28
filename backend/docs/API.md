@@ -194,7 +194,30 @@ Cada ruta pide un permiso (ver «Roles y permisos»).
 - `medio_pago_id`: uno activo de la bodega (ver «Medios de pago»). Si es de tipo `efectivo` exige `recibido` y la
   respuesta trae `vuelto`; si es `credito` exige `cliente`. La respuesta trae `medio_pago: { id, nombre, tipo }`.
 - Si la caja está abierta, la venta queda en ese turno.
-- La nota de venta **no se envía a SUNAT** y aún no se convierte en boleta o factura.
+- Sin `comprobante` la venta queda como **nota de venta** y no se envía a SUNAT.
+
+### Boleta o factura de una venta
+
+Se pide al cobrar (campo `comprobante` en `POST /ventas`) o después, con `POST /ventas/{id}/comprobante`
+(`{ "comprobante": { … } }`). Necesita el permiso `comprobantes.emitir`.
+
+```json
+"comprobante": {
+  "tipo": "factura",
+  "cliente": { "num_doc": "20123456789", "nombre": "CLIENTE SAC", "direccion": null },
+  "vence": "2026-12-15"
+}
+```
+
+- Las líneas y los importes salen de la venta: no se vuelven a enviar ni se descuenta stock otra vez.
+- Los precios incluyen IGV y todo sale **gravado** (los productos aún no tienen tipo de afectación).
+- La factura exige RUC y razón social; la boleta, identificar al cliente desde S/ 700.
+- `vence` (posterior a hoy) solo hace falta en la factura de una venta fiada.
+- Si no se puede emitir (sin configuración, datos del cliente), **tampoco se guarda la venta**.
+- Si SUNAT no responde, la venta y el comprobante quedan guardados: `POST /comprobantes/{id}/enviar`.
+- La venta trae `comprobante: { id, tipo, numero_completo, estado, mensaje }` o `null`. Una venta tiene un solo
+  comprobante vigente; si SUNAT lo rechaza se puede emitir otro.
+- `GET /facturacion/catalogos` dice si la bodega puede emitir: `disponible`, `motivo` y `entorno`.
 - Compras y ventas son **todo o nada**: si una línea falla, llega `422` en `errors["lineas.N"]` y no cambia el stock.
 - Envía una `referencia_externa` única por operación: si la app reintenta, recibe `200` con la ya guardada.
 
