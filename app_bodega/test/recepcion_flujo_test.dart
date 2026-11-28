@@ -152,33 +152,4 @@ void main() {
     expect(find.textContaining('cód. 999'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('vender suelto por fracción, gramos, monto y medio quintal', (
-    tester,
-  ) async {
-    await abrir(tester, 'Productos');
-    await tocar(tester, find.text('Arroz Costeño a granel'));
-    await tocar(tester, find.text('Vender'));
-
-    await tocar(tester, find.widgetWithText(ChoiceChip, '¼ kg'));
-    expect(find.text('Salen 250 g'), findsOneWidget);
-    expect(find.text('Total a cobrar: S/ 1.20'), findsOneWidget);
-
-    await tocar(tester, find.text('Gramos'));
-    await tester.enterText(find.byKey(const Key('operacion-chica')), '300');
-    await tester.pumpAndSettle();
-    expect(find.text('Salen 300 g'), findsOneWidget);
-    expect(find.text('Precio: redondeado a favor del cliente'), findsOneWidget);
-
-    await tocar(tester, find.text('Por S/'));
-    expect(find.text('Salen 476 g'), findsOneWidget);
-    expect(find.text('Total a cobrar: S/ 2.00'), findsOneWidget);
-
-    await tocar(tester, find.widgetWithText(ChoiceChip, '½ quintal 23 kg'));
-    expect(find.text('Salen 23 kg'), findsOneWidget);
-    await tocar(tester, find.text('Guardar venta'));
-
-    expect(catalogo.producto(1).stock, 114.5);
-    expect(tester.takeException(), isNull);
-  });
 }

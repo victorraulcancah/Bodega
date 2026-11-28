@@ -3,6 +3,7 @@ import 'package:app_bodega/data/catalogo_demo.dart';
 import 'package:app_bodega/domain/entities/producto.dart';
 import 'package:app_bodega/domain/logic/recepcion.dart';
 import 'package:app_bodega/domain/logic/reglas_inventario.dart';
+import 'package:app_bodega/domain/logic/venta.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _fardo = '7750000000021';
@@ -29,7 +30,14 @@ void main() {
       final unidades = medidaPorMonto(granel(), 2);
       expect(unidades, 0.476);
 
-      catalogo.venderSuelto(1, unidades, 2);
+      catalogo.despachar([
+        LineaVenta.suelta(
+          productoId: 1,
+          presentacion: presentacionSuelta(granel())!,
+          cantidad: unidades,
+          importe: 2,
+        ),
+      ]);
 
       expect(granel().stock, 137.024);
       expect(catalogo.movimientos(1).first.suelto, isTrue);
@@ -38,7 +46,14 @@ void main() {
     test('el medio quintal se vende entero y descuenta 23 kilos', () {
       final medio = granel().presentaciones.firstWhere((p) => p.factor == 23);
 
-      catalogo.vender(1, medio, 1, medio.precioVenta);
+      catalogo.despachar([
+        LineaVenta(
+          productoId: 1,
+          presentacion: medio,
+          cantidad: 1,
+          precio: medio.precioVenta,
+        ),
+      ]);
 
       expect(granel().stock, 114.5);
       expect(catalogo.movimientos(1).first.ganancia, 12.1);

@@ -3,16 +3,20 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../data/catalogo_demo.dart';
+import '../../data/ventas_demo.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
 import 'dashboard_page.dart';
 import 'mas_modulos_page.dart';
 import 'modulo_page.dart';
+import 'nueva_venta_page.dart';
 import 'producto_form_page.dart';
 import 'productos_page.dart';
 import 'recepcion_page.dart';
+import 'ventas_page.dart';
 
 /// Cuántos lugares tiene la barra inferior del celular; si hay más módulos, el
 /// último es "Más".
@@ -26,7 +30,15 @@ class MainShellPage extends StatefulWidget {
   /// De dónde salen los productos. Sin uno, usa el de demostración.
   final CatalogoRepository? catalogo;
 
-  const MainShellPage({super.key, this.modulos = modulosApp, this.catalogo});
+  /// Dónde se guardan las ventas. Sin uno, usa el de demostración.
+  final VentasRepository? ventas;
+
+  const MainShellPage({
+    super.key,
+    this.modulos = modulosApp,
+    this.catalogo,
+    this.ventas,
+  });
 
   @override
   State<MainShellPage> createState() => _MainShellPageState();
@@ -34,6 +46,7 @@ class MainShellPage extends StatefulWidget {
 
 class _MainShellPageState extends State<MainShellPage> {
   late final CatalogoRepository _catalogo = widget.catalogo ?? CatalogoDemo();
+  late final VentasRepository _ventas = widget.ventas ?? VentasDemo(_catalogo);
   int _index = 0;
 
   /// Muestra la lista "Más" en vez de un módulo.
@@ -59,6 +72,15 @@ class _MainShellPageState extends State<MainShellPage> {
 
   void _nuevoProducto() => _empujar(ProductoFormPage(catalogo: _catalogo));
 
+  void _vender({int? productoId, bool escanear = false}) => _empujar(
+    NuevaVentaPage(
+      catalogo: _catalogo,
+      ventas: _ventas,
+      productoInicial: productoId,
+      escanearAlAbrir: escanear,
+    ),
+  );
+
   /// La pantalla de cada módulo. Los que aún no tienen la suya muestran la
   /// genérica.
   Widget _contenido(AppModulo modulo) => switch (modulo.slug) {
@@ -66,9 +88,15 @@ class _MainShellPageState extends State<MainShellPage> {
       modulo: modulo,
       onAbrir: _abrirPorSlug,
       construidas: {
+        'Nueva nota de venta': _vender,
         'Registrar compra': _recibir,
         'Nuevo producto': _nuevoProducto,
       },
+    ),
+    'ventas' => VentasPage(
+      modulo: modulo,
+      ventas: _ventas,
+      onNuevaVenta: _vender,
     ),
     'compras' => ModuloPage(
       modulo: modulo,
@@ -80,7 +108,11 @@ class _MainShellPageState extends State<MainShellPage> {
         'Escanear producto': () => _recibir(escanear: true),
       },
     ),
-    'productos' => ProductosPage(modulo: modulo, catalogo: _catalogo),
+    'productos' => ProductosPage(
+      modulo: modulo,
+      catalogo: _catalogo,
+      onVender: (id) => _vender(productoId: id),
+    ),
     _ => ModuloPage(modulo: modulo),
   };
 

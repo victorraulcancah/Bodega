@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+
+import '../../core/utils/format.dart';
+import '../../domain/entities/venta.dart';
+import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/venta.dart';
+import 'numeros.dart';
+
+/// Los billetes con los que se suele pagar.
+const _billetes = [10.0, 20.0, 50.0, 100.0, 200.0];
+
+/// Hoja para cobrar: cómo paga el cliente y cuánto vuelto le toca. Devuelve el
+/// [Pago], o null si se cierra.
+Future<Pago?> pedirPago(BuildContext context, {required double total}) =>
+    showModalBottomSheet<Pago>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _CobroSheet(total: total),
+    );
+
+class _CobroSheet extends StatefulWidget {
+  final double total;
+
+  const _CobroSheet({required this.total});
+
+  @override
+  State<_CobroSheet> createState() => _CobroSheetState();
+}
+
+class _CobroSheetState extends State<_CobroSheet> {
+  MedioPago _medio = MedioPago.efectivo;
+
+  /// Empieza con el pago exacto.
+  late final _recibido = TextEditingController(
+    text: widget.total.toStringAsFixed(2),
+  );
+  final _cliente = TextEditingController();
+
+  @override
+  void dispose() {
+    _recibido.dispose();
+    _cliente.dispose();
+    super.dispose();
+  }
+
+  Pago get _pago => switch (_medio) {
+    MedioPago.efectivo => Pago(
+      _medio,
+      recibido: leerNumero(_recibido.text) ?? 0,
+    ),
+    MedioPago.fiado => Pago(_medio, cliente: _cliente.text.trim()),
+    MedioPago.yape || MedioPago.plin => Pago(_medio),
+  };
+
+  String? _problema(Pago pago) {
+    try {
+      validarPago(widget.total, pago);
+      return null;
+    } on ErrorInventario catch (e) {
+      return e.mensaje;
+    }
+  }
+
+  Widget _billete(String texto, double monto) => ActionChip(
+    label: Text(texto),
+    onPressed: () => setState(() => _recibido.text = monto.toStringAsFixed(2)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pago = _pago;
+    final problema = _problema(pago);
+
+    return Padding(
+      // Sube con el teclado.
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        MediaQuery.viewInsetsOf(context).bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Cobrar', style: theme.textTheme.titleLarge),
+            Text(
+              formatMoney(widget.total),
+              style: theme.textTheme.displaySmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final medio in MedioPago.values)
+                  ChoiceChip(
+                    label: Text(medio.nombre),
+                    selected: _medio == medio,
+                    onSelected: (_) => setState(() => _medio = medio),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ...switch (_medio) {
+              MedioPago.efectivo => [
+                TextField(
+                  key: const Key('cobro-recibido'),
+                  controller: _recibido,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  // Al tocarlo queda todo marcado: se escribe encima.
+                  onTap: () => _recibido.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset: _recibido.text.length,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'El cliente paga con',
+                    prefixText: 'S/ ',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    _billete('Exacto', widget.total),
+                    for (final billete in _billetes)
+                      if (billete > widget.total)
+                        _billete('S/ ${billete.round()}', billete),
+                  ],
+                ),
+                if (problema == null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Vuelto: ${formatMoney((pago.recibido! - widget.total).abs())}',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ],
+              MedioPago.fiado => [
+                TextField(
+                  key: const Key('cobro-cliente'),
+                  controller: _cliente,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: '¿Quién se lleva fiado?',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                ),
+              ],
+              MedioPago.yape || MedioPago.plin => [
+                Text(
+                  'Confirma que el pago llegó antes de entregar.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+            },
+            if (problema != null) ...[
+              const SizedBox(height: 8),
+              Text(problema, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: problema == null
+                  ? () => Navigator.pop(context, pago)
+                  : null,
+              child: const Text('Confirmar venta'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

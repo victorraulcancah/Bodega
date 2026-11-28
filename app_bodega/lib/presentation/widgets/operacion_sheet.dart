@@ -3,30 +3,54 @@ import 'package:flutter/material.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/venta.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import 'numeros.dart';
 
-/// Hoja para registrar una compra o una venta, mostrando antes de confirmar lo
-/// que va a pasar con el stock, el costo y la ganancia.
-///
-/// Un producto a granel se vende suelto (por kilos, gramos o un monto en soles)
-/// o por empaque entero (saco, quintal, arroba).
-Future<void> abrirOperacion(
+/// Lo que se anotó en la hoja de compra.
+typedef _Compra = ({Presentacion presentacion, double cantidad, double total});
+
+/// Hoja para registrar la compra de un producto: muestra antes de confirmar cómo
+/// quedan el stock y el costo, y la guarda.
+Future<void> abrirCompra(
   BuildContext context, {
   required CatalogoRepository catalogo,
   required int productoId,
-  required TipoMovimiento tipo,
-}) => showModalBottomSheet<void>(
+}) async {
+  final compra = await _mostrar<_Compra>(
+    context,
+    catalogo.producto(productoId),
+    TipoMovimiento.compra,
+  );
+  if (compra == null) return;
+
+  catalogo.comprar(
+    productoId,
+    compra.presentacion,
+    compra.cantidad,
+    compra.total,
+  );
+}
+
+/// Hoja para elegir cuánto se vende de un producto: suelto (por kilos, gramos o
+/// un monto en soles) o por empaque entero. No guarda nada: devuelve la línea
+/// para la venta.
+Future<LineaVenta?> pedirLineaVenta(
+  BuildContext context, {
+  required Producto producto,
+}) => _mostrar<LineaVenta>(context, producto, TipoMovimiento.venta);
+
+Future<T?> _mostrar<T>(
+  BuildContext context,
+  Producto producto,
+  TipoMovimiento tipo,
+) => showModalBottomSheet<T>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) =>
-      _OperacionSheet(catalogo: catalogo, productoId: productoId, tipo: tipo),
+  builder: (_) => _OperacionSheet(producto: producto, tipo: tipo),
 );
-
-/// Cómo se indica cuánto se vende suelto.
-enum _Modo { medida, chica, monto }
 
 /// Las cantidades que más se piden, en kilos o litros.
 const _fracciones = [
@@ -39,22 +63,17 @@ const _fracciones = [
 ];
 
 class _OperacionSheet extends StatefulWidget {
-  final CatalogoRepository catalogo;
-  final int productoId;
+  final Producto producto;
   final TipoMovimiento tipo;
 
-  const _OperacionSheet({
-    required this.catalogo,
-    required this.productoId,
-    required this.tipo,
-  });
+  const _OperacionSheet({required this.producto, required this.tipo});
 
   @override
   State<_OperacionSheet> createState() => _OperacionSheetState();
 }
 
 class _OperacionSheetState extends State<_OperacionSheet> {
-  late final Producto _producto = widget.catalogo.producto(widget.productoId);
+  Producto get _producto => widget.producto;
   late final Presentacion? _suelta = presentacionSuelta(_producto);
   late final List<Presentacion> _opciones = _armarOpciones();
   late Presentacion _presentacion = _opciones.first;
@@ -66,7 +85,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
   final _monto = TextEditingController();
   final _chica = TextEditingController(text: '250');
   final _pedido = TextEditingController(text: '2');
-  _Modo _modo = _Modo.medida;
+  ModoSuelto _modo = ModoSuelto.medida;
   bool _redondear = true;
 
   bool get _esCompra => widget.tipo == TipoMovimiento.compra;
@@ -127,55 +146,56 @@ class _OperacionSheetState extends State<_OperacionSheet> {
   }
 
   ({Resultado? resultado, String? error, String? regla}) _simularSuelto() {
-    final chica = medidaChica(_producto.unidadBase);
-    final double unidades;
-    final Cobro cobro;
-
-    switch (_modo) {
-      case _Modo.medida:
-        unidades = leerNumero(_cantidad.text) ?? 0;
-        cobro = cobrarSuelto(_producto, unidades, redondear: _redondear);
-      case _Modo.chica:
-        final valor = leerNumero(_chica.text) ?? 0;
-        if (valor != valor.roundToDouble()) {
-          throw ErrorInventario(
-            'Escribe ${chica.nombre.toLowerCase()} enteros.',
-          );
-        }
-        unidades = valor / chica.porUnidad;
-        cobro = cobrarSuelto(_producto, unidades, redondear: _redondear);
-      case _Modo.monto:
-        final pedido = leerNumero(_pedido.text) ?? 0;
-        if (pedido <= 0) {
-          throw const ErrorInventario('Escribe cuánto pide el cliente.');
-        }
-        unidades = medidaPorMonto(_producto, pedido);
-        cobro = (importe: pedido, regla: 'lo que alcanza con ese monto');
-    }
+    final texto = switch (_modo) {
+      ModoSuelto.medida => _cantidad.text,
+      ModoSuelto.chica => _chica.text,
+      ModoSuelto.monto => _pedido.text,
+    };
+    final pesada = pesarSuelto(
+      _producto,
+      _modo,
+      leerNumero(texto) ?? 0,
+      redondear: _redondear,
+    );
 
     return (
-      resultado: registrarVentaSuelta(_producto, unidades, cobro.importe),
+      resultado: registrarVentaSuelta(
+        _producto,
+        pesada.unidades,
+        pesada.cobro.importe,
+      ),
       error: null,
-      regla: cobro.regla,
+      regla: pesada.cobro.regla,
     );
   }
 
+  /// Devuelve a quien abrió la hoja lo que se anotó.
   void _confirmar(Resultado simulado) {
-    final id = widget.productoId;
-    if (_esSuelto) {
-      widget.catalogo.venderSuelto(
-        id,
-        simulado.movimiento.unidadesBase,
-        simulado.movimiento.importe,
+    final movimiento = simulado.movimiento;
+    final Object respuesta;
+
+    if (_esCompra) {
+      respuesta = (
+        presentacion: _presentacion,
+        cantidad: movimiento.cantidad,
+        total: movimiento.importe,
+      );
+    } else if (_esSuelto) {
+      respuesta = LineaVenta.suelta(
+        productoId: _producto.id,
+        presentacion: _presentacion,
+        cantidad: movimiento.unidadesBase,
+        importe: movimiento.importe,
       );
     } else {
-      final cantidad = leerNumero(_cantidad.text)!;
-      final monto = leerNumero(_monto.text)!;
-      _esCompra
-          ? widget.catalogo.comprar(id, _presentacion, cantidad, monto)
-          : widget.catalogo.vender(id, _presentacion, cantidad, monto);
+      respuesta = LineaVenta(
+        productoId: _producto.id,
+        presentacion: _presentacion,
+        cantidad: movimiento.cantidad,
+        precio: leerNumero(_monto.text)!,
+      );
     }
-    Navigator.pop(context);
+    Navigator.pop(context, respuesta);
   }
 
   Widget _numero(
@@ -200,19 +220,22 @@ class _OperacionSheetState extends State<_OperacionSheet> {
     final chica = medidaChica(unidad);
 
     return [
-      SegmentedButton<_Modo>(
+      SegmentedButton<ModoSuelto>(
         showSelectedIcon: false,
         selected: {_modo},
         onSelectionChanged: (s) => setState(() => _modo = s.first),
         segments: [
-          ButtonSegment(value: _Modo.medida, label: Text('${unidad.nombre}s')),
-          ButtonSegment(value: _Modo.chica, label: Text(chica.nombre)),
-          const ButtonSegment(value: _Modo.monto, label: Text('Por S/')),
+          ButtonSegment(
+            value: ModoSuelto.medida,
+            label: Text('${unidad.nombre}s'),
+          ),
+          ButtonSegment(value: ModoSuelto.chica, label: Text(chica.nombre)),
+          const ButtonSegment(value: ModoSuelto.monto, label: Text('Por S/')),
         ],
       ),
       const SizedBox(height: 12),
       switch (_modo) {
-        _Modo.medida => Column(
+        ModoSuelto.medida => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
@@ -235,19 +258,19 @@ class _OperacionSheetState extends State<_OperacionSheet> {
             ),
           ],
         ),
-        _Modo.chica => _numero(
+        ModoSuelto.chica => _numero(
           'operacion-chica',
           _chica,
           '${chica.nombre} (${chica.simbolo})',
         ),
-        _Modo.monto => _numero(
+        ModoSuelto.monto => _numero(
           'operacion-pedido',
           _pedido,
           'El cliente pide',
           soles: true,
         ),
       },
-      if (_modo != _Modo.monto)
+      if (_modo != ModoSuelto.monto)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           dense: true,
@@ -278,7 +301,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _esCompra ? 'Registrar compra' : 'Registrar venta',
+              _esCompra ? 'Registrar compra' : 'Vender',
               style: theme.textTheme.titleLarge,
             ),
             Text(_producto.nombre, style: theme.textTheme.bodySmall),
@@ -366,7 +389,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: resultado == null ? null : () => _confirmar(resultado),
-              child: Text(_esCompra ? 'Guardar compra' : 'Guardar venta'),
+              child: Text(_esCompra ? 'Guardar compra' : 'Agregar a la venta'),
             ),
           ],
         ),

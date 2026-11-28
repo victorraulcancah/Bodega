@@ -214,6 +214,44 @@ double medidaPorMonto(Producto producto, double monto) {
       porUnidad;
 }
 
+/// Cómo se indica cuánto se vende suelto: en kilos o litros, en la medida
+/// chica (gramos) o por un monto en soles.
+enum ModoSuelto { medida, chica, monto }
+
+/// Convierte lo que pide el cliente en cuánto despachar y cuánto cobrar.
+({double unidades, Cobro cobro}) pesarSuelto(
+  Producto producto,
+  ModoSuelto modo,
+  double valor, {
+  bool redondear = true,
+}) {
+  switch (modo) {
+    case ModoSuelto.medida:
+      return (
+        unidades: valor,
+        cobro: cobrarSuelto(producto, valor, redondear: redondear),
+      );
+    case ModoSuelto.chica:
+      final chica = medidaChica(producto.unidadBase);
+      if (valor != valor.roundToDouble()) {
+        throw ErrorInventario('Escribe ${chica.nombre.toLowerCase()} enteros.');
+      }
+      final unidades = valor / chica.porUnidad;
+      return (
+        unidades: unidades,
+        cobro: cobrarSuelto(producto, unidades, redondear: redondear),
+      );
+    case ModoSuelto.monto:
+      if (valor <= 0) {
+        throw const ErrorInventario('Escribe cuánto pide el cliente.');
+      }
+      return (
+        unidades: medidaPorMonto(producto, valor),
+        cobro: (importe: valor, regla: 'lo que alcanza con ese monto'),
+      );
+  }
+}
+
 /// Venta pesada al momento: sale [unidades] (en la unidad base) y se cobra
 /// [importe], que ya viene calculado.
 Resultado registrarVentaSuelta(

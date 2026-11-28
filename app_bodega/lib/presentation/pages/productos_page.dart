@@ -17,10 +17,14 @@ class ProductosPage extends StatefulWidget {
   final AppModulo modulo;
   final CatalogoRepository catalogo;
 
+  /// Empieza una venta con el producto de ese id.
+  final ValueChanged<int> onVender;
+
   const ProductosPage({
     super.key,
     required this.modulo,
     required this.catalogo,
+    required this.onVender,
   });
 
   @override
@@ -36,7 +40,11 @@ class _ProductosPageState extends State<ProductosPage> {
   void _nuevo() => _abrir(ProductoFormPage(catalogo: widget.catalogo));
 
   void _ver(Producto producto) => _abrir(
-    ProductoDetallePage(catalogo: widget.catalogo, productoId: producto.id),
+    ProductoDetallePage(
+      catalogo: widget.catalogo,
+      productoId: producto.id,
+      onVender: () => widget.onVender(producto.id),
+    ),
   );
 
   /// Abre el producto del código leído; si nadie lo tiene, ofrece registrarlo.

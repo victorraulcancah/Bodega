@@ -75,7 +75,7 @@ void main() {
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Guardar venta'),
+            find.widgetWithText(FilledButton, 'Agregar a la venta'),
           )
           .onPressed,
       isNull,

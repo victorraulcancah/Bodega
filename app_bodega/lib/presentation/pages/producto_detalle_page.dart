@@ -13,10 +13,14 @@ class ProductoDetallePage extends StatelessWidget {
   final CatalogoRepository catalogo;
   final int productoId;
 
+  /// Empieza una venta con este producto.
+  final VoidCallback onVender;
+
   const ProductoDetallePage({
     super.key,
     required this.catalogo,
     required this.productoId,
+    required this.onVender,
   });
 
   @override
@@ -36,13 +40,6 @@ class ProductoDetallePage extends StatelessWidget {
           final p = catalogo.producto(productoId);
           final simbolo = p.unidadBase.simbolo;
           final movimientos = catalogo.movimientos(productoId);
-
-          void operar(TipoMovimiento tipo) => abrirOperacion(
-            context,
-            catalogo: catalogo,
-            productoId: productoId,
-            tipo: tipo,
-          );
 
           return Column(
             children: [
@@ -119,7 +116,11 @@ class ProductoDetallePage extends StatelessWidget {
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(52),
                             ),
-                            onPressed: () => operar(TipoMovimiento.compra),
+                            onPressed: () => abrirCompra(
+                              context,
+                              catalogo: catalogo,
+                              productoId: productoId,
+                            ),
                             icon: const Icon(Icons.add_shopping_cart),
                             label: const Text('Comprar'),
                           ),
@@ -127,7 +128,7 @@ class ProductoDetallePage extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: () => operar(TipoMovimiento.venta),
+                            onPressed: onVender,
                             icon: const Icon(Icons.point_of_sale),
                             label: const Text('Vender'),
                           ),

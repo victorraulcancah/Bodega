@@ -89,8 +89,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await elegir('Ventas', 'Nueva boleta');
+    expect(find.text('Nueva boleta: próximamente'), findsOneWidget);
+
     await elegir('Ventas', 'Nueva nota de venta');
-    expect(find.text('Nueva nota de venta: próximamente'), findsOneWidget);
+    expect(find.text('Nueva venta'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
 
     await elegir('Compras', 'Registrar compra');
     expect(find.text('Recibir mercadería'), findsOneWidget);

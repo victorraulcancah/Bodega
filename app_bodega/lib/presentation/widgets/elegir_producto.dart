@@ -3,30 +3,38 @@ import 'package:flutter/material.dart';
 import '../../domain/entities/producto.dart';
 
 /// Hoja para buscar un producto y elegir una de sus presentaciones. Con [solo]
-/// se limita cuáles aparecen. Devuelve null si se cierra.
+/// se limita cuáles aparecen y con [detalle] qué se lee bajo cada nombre.
+/// Devuelve null si se cierra.
 Future<Hallazgo?> elegirPresentacion(
   BuildContext context, {
   required List<Producto> productos,
   required String titulo,
-  bool Function(Presentacion)? solo,
+  bool Function(Hallazgo)? solo,
+  String Function(Hallazgo)? detalle,
 }) => showModalBottomSheet<Hallazgo>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) =>
-      _ElegirSheet(productos: productos, titulo: titulo, solo: solo),
+  builder: (_) => _ElegirSheet(
+    productos: productos,
+    titulo: titulo,
+    solo: solo,
+    detalle: detalle,
+  ),
 );
 
 class _ElegirSheet extends StatefulWidget {
   final List<Producto> productos;
   final String titulo;
-  final bool Function(Presentacion)? solo;
+  final bool Function(Hallazgo)? solo;
+  final String Function(Hallazgo)? detalle;
 
   const _ElegirSheet({
     required this.productos,
     required this.titulo,
     this.solo,
+    this.detalle,
   });
 
   @override
@@ -43,7 +51,11 @@ class _ElegirSheetState extends State<_ElegirSheet> {
       for (final producto in widget.productos)
         if (producto.nombre.toLowerCase().contains(buscado))
           for (final presentacion in producto.presentaciones)
-            if (widget.solo?.call(presentacion) ?? true)
+            if (widget.solo?.call((
+                  producto: producto,
+                  presentacion: presentacion,
+                )) ??
+                true)
               (producto: producto, presentacion: presentacion),
     ];
 
@@ -64,6 +76,7 @@ class _ElegirSheetState extends State<_ElegirSheet> {
                   ),
                   const SizedBox(height: 12),
                   TextField(
+                    key: const Key('elegir-buscar'),
                     onChanged: (v) => setState(() => _busqueda = v),
                     decoration: const InputDecoration(
                       hintText: 'Buscar producto',
@@ -82,7 +95,10 @@ class _ElegirSheetState extends State<_ElegirSheet> {
                         final opcion = opciones[i];
                         return ListTile(
                           title: Text(opcion.producto.nombre),
-                          subtitle: Text(opcion.presentacion.nombre),
+                          subtitle: Text(
+                            widget.detalle?.call(opcion) ??
+                                opcion.presentacion.nombre,
+                          ),
                           onTap: () => Navigator.pop(context, opcion),
                         );
                       },

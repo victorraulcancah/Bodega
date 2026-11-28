@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../domain/entities/producto.dart';
 import '../domain/logic/recepcion.dart';
 import '../domain/logic/reglas_inventario.dart';
+import '../domain/logic/venta.dart';
 import '../domain/repositories/catalogo_repository.dart';
 
 /// Catálogo de demostración: vive en memoria y se reinicia al cerrar la app.
@@ -173,23 +174,11 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
   );
 
   @override
-  void vender(
-    int productoId,
-    Presentacion presentacion,
-    double cantidad,
-    double precio,
-  ) => _aplicar(
-    registrarVenta(
-      producto(productoId),
-      presentacion,
-      cantidad,
-      precio: precio,
-    ),
-  );
-
-  @override
-  void venderSuelto(int productoId, double unidades, double importe) =>
-      _aplicar(registrarVentaSuelta(producto(productoId), unidades, importe));
+  List<Resultado> despachar(List<LineaVenta> lineas) {
+    final resultados = calcularVenta(lineas, producto);
+    resultados.forEach(_aplicar);
+    return resultados;
+  }
 
   void _reemplazar(Producto producto) {
     final i = _productos.indexWhere((p) => p.id == producto.id);
@@ -260,7 +249,7 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       ),
     );
     comprar(granel.id, saco, 3, 495);
-    vender(granel.id, kilo, 12.5, 4.2);
+    _vendidoAntes(granel.id, kilo, 12.5);
 
     // 2. Ya empaquetado: se compra por fardo y se vende por bolsa.
     const fardo = Presentacion(
@@ -291,7 +280,7 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       ),
     );
     comprar(empaquetado.id, fardo, 4, 880);
-    vender(empaquetado.id, bolsa, 3, 24.9);
+    _vendidoAntes(empaquetado.id, bolsa, 3);
 
     // 3. Caja de galletas: se vende por paquete, six pack o caja.
     const caja = Presentacion(
@@ -332,6 +321,17 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       ),
     );
     comprar(galletas.id, caja, 5, 135);
-    vender(galletas.id, sixPack, 4, 4.5);
+    _vendidoAntes(galletas.id, sixPack, 4);
   }
+
+  /// Una salida de ejemplo para que el kardex no empiece solo con compras.
+  void _vendidoAntes(int id, Presentacion presentacion, double cantidad) =>
+      despachar([
+        LineaVenta(
+          productoId: id,
+          presentacion: presentacion,
+          cantidad: cantidad,
+          precio: presentacion.precioVenta,
+        ),
+      ]);
 }

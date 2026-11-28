@@ -7,8 +7,10 @@ import '../../domain/logic/reglas_inventario.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
 import '../utils/barcode_scanner.dart';
+import '../widgets/barra_total.dart';
 import '../widgets/campo_codigo.dart';
 import '../widgets/codigo_nuevo.dart';
+import '../widgets/contador.dart';
 import '../widgets/elegir_producto.dart';
 import '../widgets/numeros.dart';
 
@@ -90,7 +92,7 @@ class _RecepcionPageState extends State<RecepcionPage> {
       productos: _catalogo.productos,
       titulo: '¿Qué llegó?',
       // Las fracciones (¼ kg) son solo para vender.
-      solo: (p) => p.factor >= 1,
+      solo: (h) => h.presentacion.factor >= 1,
     );
     if (elegido != null && mounted) _agregar(elegido);
   }
@@ -192,42 +194,12 @@ class _RecepcionPageState extends State<RecepcionPage> {
           ),
         ],
       ),
-      // Como barra inferior, los avisos flotan encima y no tapan el botón.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_error != null) ...[
-                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-                const SizedBox(height: 8),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Total de la compra',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
-                  Text(
-                    formatMoney(_total),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _lineas.isEmpty ? null : _confirmar,
-                child: const Text('Confirmar compra'),
-              ),
-            ],
-          ),
-        ),
+      bottomNavigationBar: BarraTotal(
+        etiqueta: 'Total de la compra',
+        total: _total,
+        error: _error,
+        boton: 'Confirmar compra',
+        onPressed: _lineas.isEmpty ? null : _confirmar,
       ),
     );
   }
@@ -252,9 +224,6 @@ class _TarjetaLinea extends StatefulWidget {
 }
 
 class _TarjetaLineaState extends State<_TarjetaLinea> {
-  late final _cantidad = TextEditingController(
-    text: textoCantidad(widget.linea.cantidad),
-  );
   late final _costo = TextEditingController(
     text: widget.linea.costoUnitario > 0
         ? widget.linea.costoUnitario.toStringAsFixed(2)
@@ -262,25 +231,9 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
   );
 
   @override
-  void didUpdateWidget(_TarjetaLinea anterior) {
-    super.didUpdateWidget(anterior);
-    // La cantidad también cambia al escanear otra vez o con los botones.
-    final cantidad = widget.linea.cantidad;
-    if ((leerNumero(_cantidad.text) ?? 0) != cantidad) {
-      _cantidad.text = textoCantidad(cantidad);
-    }
-  }
-
-  @override
   void dispose() {
-    _cantidad.dispose();
     _costo.dispose();
     super.dispose();
-  }
-
-  void _sumar(double paso) {
-    final nueva = widget.linea.cantidad + paso;
-    if (nueva > 0) widget.onCambio(widget.linea.copyWith(cantidad: nueva));
   }
 
   @override
@@ -323,32 +276,11 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
           const SizedBox(height: 4),
           Row(
             children: [
-              IconButton.filledTonal(
-                tooltip: 'Uno menos',
-                onPressed: linea.cantidad > 1 ? () => _sumar(-1) : null,
-                icon: const Icon(Icons.remove),
-              ),
-              SizedBox(
-                width: 68,
-                child: TextField(
-                  key: Key('recepcion-cantidad-$id'),
-                  controller: _cantidad,
-                  textAlign: TextAlign.center,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onChanged: (texto) => widget.onCambio(
-                    linea.copyWith(cantidad: leerNumero(texto) ?? 0),
-                  ),
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: 'Uno más',
-                onPressed: () => _sumar(1),
-                icon: const Icon(Icons.add),
+              Contador(
+                claveCampo: Key('recepcion-cantidad-$id'),
+                valor: linea.cantidad,
+                onCambio: (cantidad) =>
+                    widget.onCambio(linea.copyWith(cantidad: cantidad)),
               ),
               const SizedBox(width: 8),
               Expanded(

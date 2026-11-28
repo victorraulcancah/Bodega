@@ -61,7 +61,8 @@ Future<Hallazgo?> registrarCodigoNuevo(
       productos: catalogo.productos,
       titulo: '¿De qué es el código?',
       // Las fracciones (¼ kg) no tienen empaque propio que escanear.
-      solo: (p) => p.codigoBarras == null && p.factor >= 1,
+      solo: (h) =>
+          h.presentacion.codigoBarras == null && h.presentacion.factor >= 1,
     );
     if (elegido == null) return null;
     catalogo.asignarCodigo(
