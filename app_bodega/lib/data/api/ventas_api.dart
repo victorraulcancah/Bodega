@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../domain/entities/cotizacion.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/venta.dart';
 import '../../domain/repositories/catalogo_repository.dart';
@@ -12,6 +13,9 @@ import 'mapeos.dart';
 
 class VentasApi extends ChangeNotifier implements VentasRepository {
   VentasApi(this._api, this._catalogo, {this.alCobrar});
+
+  /// Cuando se espera la respuesta de SUNAT.
+  static const _esperaSunat = Duration(seconds: 75);
 
   /// Lo que más hay que poner al día tras una venta (la caja).
   final Future<void> Function()? alCobrar;
@@ -73,13 +77,15 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
     Pago pago, {
     required String referencia,
   }) async {
+    final comprobante = pago.comprobante;
     final respuesta = await _api.enviar('ventas', {
       'referencia_externa': referencia,
       'medio_pago_id': pago.medio.id,
       if (pago.recibido != null) 'recibido': pago.recibido,
       if (pago.cliente != null) 'cliente': pago.cliente,
+      if (comprobante != null) 'comprobante': comprobanteAJson(comprobante),
       'lineas': lineas.map(lineaVentaAJson).toList(),
-    });
+    }, espera: comprobante == null ? null : _esperaSunat);
     final venta = ventaDe(respuesta['data'] as Json);
 
     // La venta ya quedó: si esto falla, se ve al recargar.
@@ -91,6 +97,32 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
       return venta;
     }
     return venta;
+  }
+
+  @override
+  Future<Venta> facturar(int ventaId, DatosComprobante datos) async {
+    final respuesta = await _api.enviar('ventas/$ventaId/comprobante', {
+      'comprobante': comprobanteAJson(datos),
+    }, espera: _esperaSunat);
+    final venta = ventaDe(respuesta['data'] as Json);
+
+    await cargar();
+    return venta;
+  }
+
+  @override
+  Future<Venta> reenviar(Venta venta) async {
+    final respuesta = await _api.enviar(
+      'comprobantes/${venta.comprobante!.id}/enviar',
+      const <String, Object>{},
+      espera: _esperaSunat,
+    );
+    final enviada = venta.conComprobante(
+      comprobanteDe(respuesta['data'] as Json),
+    );
+
+    await cargar();
+    return enviada;
   }
 
   @override

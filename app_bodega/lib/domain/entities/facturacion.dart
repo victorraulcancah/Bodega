@@ -1,0 +1,198 @@
+import 'dart:typed_data';
+
+/// El comprobante electrónico que puede acompañar a una venta. Los nombres
+/// coinciden con los de la API.
+enum TipoComprobante {
+  boleta('Boleta'),
+  factura('Factura');
+
+  const TipoComprobante(this.nombre);
+
+  final String nombre;
+}
+
+/// Lo que se pide para emitir. El servidor decide si los datos alcanzan.
+class DatosComprobante {
+  final TipoComprobante tipo;
+
+  /// DNI o RUC del cliente.
+  final String documento;
+  final String nombre;
+  final String direccion;
+
+  /// En la factura fiada: cuándo paga.
+  final DateTime? vence;
+
+  const DatosComprobante(
+    this.tipo, {
+    this.documento = '',
+    this.nombre = '',
+    this.direccion = '',
+    this.vence,
+  });
+}
+
+enum EstadoSunat {
+  pendiente('Pendiente de envío a SUNAT'),
+  aceptado('Aceptado por SUNAT'),
+  observado('Aceptado con observaciones'),
+  rechazado('Rechazado por SUNAT'),
+  error('No llegó a SUNAT');
+
+  const EstadoSunat(this.nombre);
+
+  final String nombre;
+
+  bool get sePuedeEnviar => this == pendiente || this == error;
+}
+
+/// La boleta o factura de una venta.
+class ComprobanteVenta {
+  final int id;
+  final TipoComprobante tipo;
+
+  /// "B001-25".
+  final String numero;
+  final EstadoSunat estado;
+
+  /// Lo que respondió SUNAT.
+  final String? mensaje;
+
+  const ComprobanteVenta({
+    required this.id,
+    required this.tipo,
+    required this.numero,
+    required this.estado,
+    this.mensaje,
+  });
+}
+
+/// Si la bodega ya puede emitir.
+class SituacionFacturacion {
+  final bool disponible;
+
+  /// Por qué no puede.
+  final String? motivo;
+
+  /// En el entorno de pruebas los comprobantes no valen.
+  final bool pruebas;
+
+  /// Desde este total la boleta debe identificar al cliente.
+  final double? exigeClienteDesde;
+
+  const SituacionFacturacion({
+    required this.disponible,
+    this.motivo,
+    this.pruebas = false,
+    this.exigeClienteDesde,
+  });
+}
+
+/// Los dos tamaños en que el servidor arma el PDF.
+enum FormatoPdf {
+  ticket('Ticket'),
+  a4('A4');
+
+  const FormatoPdf(this.nombre);
+
+  final String nombre;
+}
+
+/// La firma digital que ya está cargada. El archivo nunca vuelve del servidor.
+class Certificado {
+  final String? titular;
+  final DateTime vence;
+  final bool vencido;
+
+  const Certificado({required this.vence, this.titular, this.vencido = false});
+}
+
+/// Los datos de SUNAT guardados. La clave SOL tampoco vuelve.
+class ConfiguracionSunat {
+  final String ruc;
+  final String razonSocial;
+  final String? nombreComercial;
+  final String direccion;
+  final String ubigeo;
+  final String departamento;
+  final String provincia;
+  final String distrito;
+  final String usuarioSol;
+  final bool produccion;
+  final Certificado certificado;
+
+  const ConfiguracionSunat({
+    required this.ruc,
+    required this.razonSocial,
+    required this.direccion,
+    required this.ubigeo,
+    required this.departamento,
+    required this.provincia,
+    required this.distrito,
+    required this.usuarioSol,
+    required this.certificado,
+    this.nombreComercial,
+    this.produccion = false,
+  });
+}
+
+class ArchivoElegido {
+  final String nombre;
+  final Uint8List bytes;
+
+  const ArchivoElegido(this.nombre, this.bytes);
+}
+
+/// Lo que el dueño envía al configurar. La clave y el certificado vacíos
+/// significan "deja los que están".
+class DatosSunat {
+  final String ruc;
+  final String razonSocial;
+  final String nombreComercial;
+  final String direccion;
+  final String ubigeo;
+  final String departamento;
+  final String provincia;
+  final String distrito;
+  final String usuarioSol;
+  final String claveSol;
+  final bool produccion;
+  final ArchivoElegido? certificado;
+
+  const DatosSunat({
+    required this.ruc,
+    required this.razonSocial,
+    required this.nombreComercial,
+    required this.direccion,
+    required this.ubigeo,
+    required this.departamento,
+    required this.provincia,
+    required this.distrito,
+    required this.usuarioSol,
+    required this.claveSol,
+    required this.produccion,
+    this.certificado,
+  });
+}
+
+/// Una numeración de comprobantes ("B001").
+class Serie {
+  /// "factura", "boleta", "nota_credito" o "nota_debito".
+  final String tipo;
+  final String serie;
+  final int ultimoNumero;
+
+  const Serie({
+    required this.tipo,
+    required this.serie,
+    required this.ultimoNumero,
+  });
+
+  String get nombre => switch (tipo) {
+    'factura' => 'Factura',
+    'boleta' => 'Boleta',
+    'nota_credito' => 'Nota de crédito',
+    'nota_debito' => 'Nota de débito',
+    _ => tipo,
+  };
+}

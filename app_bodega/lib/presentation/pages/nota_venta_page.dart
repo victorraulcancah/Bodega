@@ -5,16 +5,38 @@ import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/entities/venta.dart';
 import '../../domain/logic/medidas.dart';
+import '../../domain/repositories/facturacion_repository.dart';
+import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
+import '../widgets/estado_comprobante.dart';
 
-/// Una venta cobrada: lo que se llevó, el total y cómo se pagó.
-class NotaVentaPage extends StatelessWidget {
+/// Una venta cobrada: lo que se llevó, cómo se pagó y su comprobante.
+class NotaVentaPage extends StatefulWidget {
   final Venta venta;
+  final VentasRepository ventas;
+
+  /// null: el rol no ve comprobantes.
+  final FacturacionRepository? facturacion;
+  final bool puedeEmitir;
 
   /// Al venir de cobrar, permite empezar otra sin volver atrás.
   final WidgetBuilder? otraVenta;
 
-  const NotaVentaPage({super.key, required this.venta, this.otraVenta});
+  const NotaVentaPage({
+    super.key,
+    required this.venta,
+    required this.ventas,
+    this.facturacion,
+    this.puedeEmitir = false,
+    this.otraVenta,
+  });
+
+  @override
+  State<NotaVentaPage> createState() => _NotaVentaPageState();
+}
+
+class _NotaVentaPageState extends State<NotaVentaPage> {
+  late Venta _venta = widget.venta;
 
   /// "250 g" o "2 × Fardo x 10".
   String _cantidad(Movimiento linea) {
@@ -33,7 +55,10 @@ class NotaVentaPage extends StatelessWidget {
     final fuerte = theme.textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w800,
     );
-    final siguiente = otraVenta;
+    final siguiente = widget.otraVenta;
+    final venta = _venta;
+    final comprobante = venta.comprobante;
+    final facturacion = widget.facturacion;
 
     Widget fila(String etiqueta, String valor, [TextStyle? estilo]) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -49,9 +74,13 @@ class NotaVentaPage extends StatelessWidget {
       body: Column(
         children: [
           AppPageHeader(
-            icon: Icons.sticky_note_2,
-            title: 'Nota de venta',
-            subtitle: venta.numero,
+            icon: comprobante == null
+                ? Icons.sticky_note_2
+                : Icons.receipt_long,
+            title: comprobante?.tipo.nombre ?? 'Nota de venta',
+            subtitle: comprobante == null
+                ? venta.numero
+                : '${comprobante.numero} · ${venta.numero}',
             trailing: IconButton(
               tooltip: 'Cerrar',
               color: Colors.white,
@@ -107,15 +136,27 @@ class NotaVentaPage extends StatelessWidget {
                       ],
                       if (venta.cliente != null)
                         fila('Debe', venta.cliente!, fuerte),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No es un comprobante de pago.',
-                        textAlign: TextAlign.center,
-                        style: apagado,
-                      ),
+                      if (comprobante == null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'No es un comprobante de pago.',
+                          textAlign: TextAlign.center,
+                          style: apagado,
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                if (facturacion != null) ...[
+                  const SizedBox(height: 12),
+                  EstadoComprobante(
+                    venta: venta,
+                    ventas: widget.ventas,
+                    facturacion: facturacion,
+                    puedeEmitir: widget.puedeEmitir,
+                    onCambio: (nueva) => setState(() => _venta = nueva),
+                  ),
+                ],
               ],
             ),
           ),

@@ -3,13 +3,16 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../data/repositorios.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/sesion.dart';
+import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
 import 'caja_page.dart';
 import 'dashboard_page.dart';
+import 'facturacion_page.dart';
 import 'mas_modulos_page.dart';
 import 'medios_pago_page.dart';
 import 'modulo_page.dart';
@@ -91,8 +94,23 @@ class _MainShellPageState extends State<MainShellPage> {
   void _nuevoProducto() =>
       _empujar(ProductoFormPage(catalogo: _datos.catalogo));
 
-  void _vender({int? productoId, bool escanear = false}) => _empujar(
+  bool get _puedeEmitir => _usuario.puede('comprobantes.emitir');
+
+  /// Quien emite también ve lo que emite.
+  FacturacionRepository? get _facturacion =>
+      _puedeEmitir || _usuario.puede('comprobantes.ver')
+      ? _datos.facturacion
+      : null;
+
+  void _vender({
+    int? productoId,
+    bool escanear = false,
+    TipoComprobante? comprobante,
+  }) => _empujar(
     NuevaVentaPage(
+      facturacion: _facturacion,
+      puedeEmitir: _puedeEmitir,
+      comprobante: comprobante,
       catalogo: _datos.catalogo,
       ventas: _datos.ventas,
       medios: _datos.medios,
@@ -118,12 +136,16 @@ class _MainShellPageState extends State<MainShellPage> {
           'Nueva nota de venta': _vender,
           'Registrar compra': _recibir,
           'Nuevo producto': _nuevoProducto,
+          if (_puedeEmitir && _usuario.puede('ventas.crear'))
+            'Nueva boleta': () => _vender(comprobante: TipoComprobante.boleta),
         },
       ),
       'ventas' => VentasPage(
         modulo: modulo,
         ventas: _datos.ventas,
         onNuevaVenta: _usuario.puede('ventas.crear') ? _vender : null,
+        facturacion: _facturacion,
+        puedeEmitir: _puedeEmitir,
       ),
       'compras' => ModuloPage(
         modulo: modulo,
@@ -156,6 +178,10 @@ class _MainShellPageState extends State<MainShellPage> {
         modulo: modulo,
         medios: _datos.medios,
         puedeCrear: _usuario.puede('metodos-de-pago.crear'),
+      ),
+      'facturacion' => FacturacionPage(
+        modulo: modulo,
+        facturacion: _datos.facturacion,
       ),
       'usuarios' => UsuariosPage(modulo: modulo, acceso: _datos.acceso),
       'roles' => RolesPage(modulo: modulo, acceso: _datos.acceso),

@@ -5,12 +5,14 @@ import '../domain/repositories/acceso_repository.dart';
 import '../domain/repositories/caja_repository.dart';
 import '../domain/repositories/catalogo_repository.dart';
 import '../domain/repositories/compras_repository.dart';
+import '../domain/repositories/facturacion_repository.dart';
 import '../domain/repositories/medios_pago_repository.dart';
 import '../domain/repositories/ventas_repository.dart';
 import 'api/acceso_api.dart';
 import 'api/caja_api.dart';
 import 'api/catalogo_api.dart';
 import 'api/compras_api.dart';
+import 'api/facturacion_api.dart';
 import 'api/medios_pago_api.dart';
 import 'api/ventas_api.dart';
 
@@ -22,6 +24,7 @@ class Repositorios {
   final AccesoRepository acceso;
   final MediosPagoRepository medios;
   final CajaRepository caja;
+  final FacturacionRepository facturacion;
 
   const Repositorios({
     required this.catalogo,
@@ -30,6 +33,7 @@ class Repositorios {
     required this.acceso,
     required this.medios,
     required this.caja,
+    required this.facturacion,
   });
 
   factory Repositorios.api(ApiClient api) {
@@ -42,6 +46,7 @@ class Repositorios {
       acceso: AccesoApi(api),
       medios: MediosPagoApi(api),
       caja: caja,
+      facturacion: FacturacionApi(api),
     );
   }
 

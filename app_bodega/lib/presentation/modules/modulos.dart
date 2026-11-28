@@ -287,6 +287,15 @@ const modulosApp = <AppModulo>[
     ],
   ),
   AppModulo(
+    slug: 'facturacion',
+    titulo: 'Facturación SUNAT',
+    corto: 'SUNAT',
+    icono: Icons.verified_outlined,
+    iconoActivo: Icons.verified,
+    acceso: AccesoModulo.soloDueno,
+    acciones: [],
+  ),
+  AppModulo(
     slug: 'usuarios',
     titulo: 'Usuarios',
     icono: Icons.manage_accounts_outlined,

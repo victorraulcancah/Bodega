@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -8,6 +9,16 @@ import '../storage/almacen.dart';
 import 'api_exception.dart';
 
 typedef Json = Map<String, dynamic>;
+
+/// Un archivo que se sube.
+typedef Adjunto = ({String nombre, Uint8List bytes});
+
+class _Formulario {
+  const _Formulario(this.campos, this.archivos);
+
+  final Map<String, String> campos;
+  final Map<String, Adjunto> archivos;
+}
 
 /// La única puerta hacia la API: pone el token, lo renueva cuando vence y
 /// convierte los errores en [ApiException].
@@ -76,8 +87,29 @@ class ApiClient {
   Future<Json> obtener(String ruta, [Map<String, String>? consulta]) =>
       _pedir('GET', ruta, consulta: consulta);
 
-  Future<Json> enviar(String ruta, Object cuerpo) =>
-      _pedir('POST', ruta, cuerpo: cuerpo);
+  /// Con [espera] para lo que demora más de lo normal.
+  Future<Json> enviar(String ruta, Object cuerpo, {Duration? espera}) =>
+      _pedir('POST', ruta, cuerpo: cuerpo, espera: espera);
+
+  /// Un formulario con archivos adjuntos.
+  Future<Json> subir(
+    String ruta,
+    Map<String, String> campos, {
+    Map<String, Adjunto> archivos = const {},
+  }) => _pedir('POST', ruta, cuerpo: _Formulario(campos, archivos));
+
+  /// Los bytes de un PDF.
+  Future<Uint8List> descargar(String ruta, [Map<String, String>? consulta]) {
+    final uri = _uri(ruta, consulta);
+
+    return _conSesion((token) => _mandar('GET', uri, token: token), (r) {
+      final esPdf = r.headers['content-type']?.contains('pdf') ?? false;
+      if (r.statusCode == 200 && esPdf) return r.bodyBytes;
+      // Un error llega como JSON: _leer lo convierte y lo lanza.
+      _leer(r);
+      throw const ApiException('El servidor no envió el PDF.');
+    });
+  }
 
   Future<Json> reemplazar(String ruta, Object cuerpo) =>
       _pedir('PUT', ruta, cuerpo: cuerpo);
@@ -112,19 +144,33 @@ class ApiClient {
     String ruta, {
     Map<String, String>? consulta,
     Object? cuerpo,
-  }) async {
+    Duration? espera,
+  }) {
     final uri = _uri(ruta, consulta);
+
+    return _conSesion(
+      (token) =>
+          _mandar(metodo, uri, token: token, cuerpo: cuerpo, espera: espera),
+      _leer,
+    );
+  }
+
+  /// Hace el pedido con la sesión: renueva el token vencido y avisa si se perdió.
+  Future<T> _conSesion<T>(
+    Future<http.Response> Function(String? token) mandar,
+    T Function(http.Response) leer,
+  ) async {
     final usado = _token;
 
     try {
-      var respuesta = await _mandar(metodo, uri, token: usado, cuerpo: cuerpo);
+      var respuesta = await mandar(usado);
 
       if (respuesta.statusCode == 401 && usado != null) {
         // Si otra petición ya lo renovó, basta con reintentar.
         if (usado == _token) await _renovar();
-        respuesta = await _mandar(metodo, uri, token: _token, cuerpo: cuerpo);
+        respuesta = await mandar(_token);
       }
-      return _leer(respuesta);
+      return leer(respuesta);
     } on ApiException catch (e) {
       if (e.cierraSesion && _token != null) {
         await guardarToken(null);
@@ -162,21 +208,40 @@ class ApiClient {
     Uri uri, {
     String? token,
     Object? cuerpo,
+    Duration? espera,
   }) async {
-    final pedido = http.Request(metodo, uri)
+    // Se arma de nuevo en cada intento: un pedido enviado no se reutiliza.
+    final http.BaseRequest pedido;
+    if (cuerpo is _Formulario) {
+      pedido = http.MultipartRequest(metodo, uri)
+        ..fields.addAll(cuerpo.campos)
+        ..files.addAll([
+          for (final MapEntry(:key, :value) in cuerpo.archivos.entries)
+            http.MultipartFile.fromBytes(
+              key,
+              value.bytes,
+              filename: value.nombre,
+            ),
+        ]);
+    } else {
+      final simple = http.Request(metodo, uri);
+      if (cuerpo != null) {
+        simple.headers['Content-Type'] = 'application/json';
+        simple.body = jsonEncode(cuerpo);
+      }
+      pedido = simple;
+    }
+    pedido
       ..followRedirects = false
       ..headers.addAll({
         'Accept': 'application/json',
-        if (cuerpo != null) 'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
       });
-    if (cuerpo != null) pedido.body = jsonEncode(cuerpo);
-
     try {
       return await _http
           .send(pedido)
           .then(http.Response.fromStream)
-          .timeout(espera);
+          .timeout(espera ?? this.espera);
     } catch (_) {
       // Con la dirección a la vista se nota si es la equivocada.
       throw ApiException(

@@ -1,10 +1,13 @@
 /// Convierte entre el JSON de la API y las entidades de la app.
 library;
 
+import 'package:intl/intl.dart';
+
 import '../../core/network/api_client.dart';
 import '../../domain/entities/acceso.dart';
 import '../../domain/entities/caja.dart';
 import '../../domain/entities/cotizacion.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/entities/sesion.dart';
@@ -122,6 +125,91 @@ Venta ventaDe(Json json) => Venta(
   cliente: json['cliente'] as String?,
   total: _numero(json['total']),
   ganancia: _numeroONulo(json['ganancia']),
+  comprobante: switch (json['comprobante']) {
+    final Json c => _comprobante(c, c),
+    _ => null,
+  },
+);
+
+ComprobanteVenta _comprobante(Json json, Json sunat) => ComprobanteVenta(
+  id: json['id'] as int,
+  tipo: TipoComprobante.values.byName(json['tipo'] as String),
+  numero: json['numero_completo'] as String,
+  estado: EstadoSunat.values.byName(sunat['estado'] as String),
+  mensaje: sunat['mensaje'] as String?,
+);
+
+/// Un comprobante completo: lo de SUNAT viene aparte.
+ComprobanteVenta comprobanteDe(Json json) =>
+    _comprobante(json, json['sunat'] as Json);
+
+Json comprobanteAJson(DatosComprobante datos) {
+  final cliente = {
+    if (datos.documento.isNotEmpty) 'num_doc': datos.documento,
+    if (datos.nombre.isNotEmpty) 'nombre': datos.nombre,
+    if (datos.direccion.isNotEmpty) 'direccion': datos.direccion,
+  };
+  final vence = datos.vence;
+
+  return {
+    'tipo': datos.tipo.name,
+    if (cliente.isNotEmpty) 'cliente': cliente,
+    if (vence != null) 'vence': DateFormat('yyyy-MM-dd').format(vence),
+  };
+}
+
+SituacionFacturacion situacionDe(Json json) => SituacionFacturacion(
+  disponible: json['disponible'] as bool,
+  motivo: json['motivo'] as String?,
+  pruebas: json['entorno'] == 'beta',
+  exigeClienteDesde: _numeroONulo(json['boleta_exige_cliente_desde']),
+);
+
+ConfiguracionSunat configuracionSunatDe(Json json) {
+  final certificado = json['certificado'] as Json;
+  String texto(String campo) => json[campo] as String? ?? '';
+
+  return ConfiguracionSunat(
+    ruc: texto('ruc'),
+    razonSocial: texto('razon_social'),
+    nombreComercial: json['nombre_comercial'] as String?,
+    direccion: texto('direccion'),
+    ubigeo: texto('ubigeo'),
+    departamento: texto('departamento'),
+    provincia: texto('provincia'),
+    distrito: texto('distrito'),
+    usuarioSol: texto('usuario_sol'),
+    produccion: json['entorno'] == 'produccion',
+    certificado: Certificado(
+      titular: certificado['titular'] as String?,
+      vence: DateTime.parse(certificado['vigente_hasta'] as String),
+      vencido: certificado['vencido'] as bool? ?? false,
+    ),
+  );
+}
+
+/// Los campos del formulario; lo que va vacío no se envía.
+Map<String, String> datosSunatACampos(DatosSunat d) => {
+  for (final MapEntry(:key, :value) in {
+    'ruc': d.ruc,
+    'razon_social': d.razonSocial,
+    'nombre_comercial': d.nombreComercial,
+    'direccion': d.direccion,
+    'ubigeo': d.ubigeo,
+    'departamento': d.departamento,
+    'provincia': d.provincia,
+    'distrito': d.distrito,
+    'usuario_sol': d.usuarioSol,
+    'clave_sol': d.claveSol,
+    'entorno': d.produccion ? 'produccion' : 'beta',
+  }.entries)
+    if (value.isNotEmpty) key: value,
+};
+
+Serie serieDe(Json json) => Serie(
+  tipo: json['tipo'] as String,
+  serie: json['serie'] as String,
+  ultimoNumero: json['ultimo_numero'] as int,
 );
 
 ResumenVentas resumenDe(Json json) => ResumenVentas(

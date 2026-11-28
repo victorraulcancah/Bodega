@@ -136,6 +136,31 @@ class ServidorFalso {
     _medio(3, 'Fiado', 'credito'),
   ];
 
+  /// Por qué la bodega no puede emitir; null: ya puede.
+  String? sinFacturacion;
+
+  /// Lo que responde SUNAT al emitir.
+  String estadoSunat = 'aceptado';
+
+  /// Los datos de SUNAT guardados; null: sin configurar.
+  Json? configuracion;
+
+  final series = <Json>[
+    {'tipo': 'boleta', 'serie': 'B001', 'ultimo_numero': 0},
+    {'tipo': 'factura', 'serie': 'F001', 'ultimo_numero': 0},
+  ];
+
+  int _emitidos = 0;
+
+  Json _emitir(Json pedido) => {
+    'id': ++_emitidos,
+    'tipo': pedido['tipo'],
+    'numero_completo':
+        '${pedido['tipo'] == 'factura' ? 'F' : 'B'}001-$_emitidos',
+    'estado': estadoSunat,
+    'mensaje': estadoSunat == 'aceptado' ? null : 'Sin conexión con SUNAT.',
+  };
+
   /// El turno abierto; null con la caja cerrada.
   Json? caja;
   final cierres = <Json>[];
@@ -191,11 +216,18 @@ class ServidorFalso {
 
   late final cliente = MockClient((peticion) async {
     final ruta = peticion.url.path.replaceFirst('/api/', '');
+    final adjunta =
+        peticion.headers['content-type']?.startsWith('multipart') ?? false;
     final pedido = Pedido(
       peticion.method,
       ruta,
       peticion.url.queryParameters,
-      peticion.body.isEmpty ? null : jsonDecode(peticion.body) as Json,
+      peticion.body.isEmpty
+          ? null
+          // Un formulario con archivos se revisa como texto.
+          : adjunta
+          ? {'formulario': peticion.body}
+          : jsonDecode(peticion.body) as Json,
       peticion.headers['Authorization']?.replaceFirst('Bearer ', ''),
     );
     pedidos.add(pedido);
@@ -351,6 +383,10 @@ class ServidorFalso {
       case 'POST ventas':
         final c = _calcular(p.cuerpo!);
         if (c.error != null) return invalido('lineas.0', c.error!);
+        final pedido = p.cuerpo!['comprobante'] as Json?;
+        if (pedido != null && sinFacturacion != null) {
+          return invalido('configuracion', sinFacturacion!);
+        }
         final recibido = p.cuerpo!['recibido'] as num?;
         final medio = medios.firstWhere(
           (m) => m['id'] == p.cuerpo!['medio_pago_id'],
@@ -368,6 +404,7 @@ class ServidorFalso {
               ? 0
               : double.parse((recibido - c.total).toStringAsFixed(2)),
           'cliente': p.cuerpo!['cliente'],
+          'comprobante': pedido == null ? null : _emitir(pedido),
           'total': c.total,
           'ganancia': 1,
           'lineas': [
@@ -377,6 +414,43 @@ class ServidorFalso {
         };
         ventas.insert(0, venta);
         return json({'data': venta}, 201);
+      case 'GET facturacion/catalogos':
+        return json({
+          'data': {
+            'disponible': sinFacturacion == null,
+            'motivo': sinFacturacion,
+            'entorno': 'beta',
+            'boleta_exige_cliente_desde': 700,
+          },
+        });
+      case 'GET facturacion/configuracion':
+        return json({'data': configuracion});
+      case 'POST facturacion/configuracion':
+        configuracion = {
+          'ruc': '20000000001',
+          'razon_social': 'BODEGA DE PRUEBA',
+          'nombre_comercial': null,
+          'direccion': 'Av. Prueba 123',
+          'ubigeo': '150101',
+          'departamento': 'Lima',
+          'provincia': 'Lima',
+          'distrito': 'Lima',
+          'usuario_sol': 'MODDATOS',
+          'entorno': 'beta',
+          'certificado': {
+            'titular': 'BODEGA DE PRUEBA',
+            'vigente_hasta': '2028-01-31',
+            'vencido': false,
+          },
+        };
+        return json({'data': configuracion, 'advertencias': <String>[]});
+      case 'GET facturacion/series':
+        return json({'data': series});
+      case 'POST facturacion/series':
+        series.firstWhere(
+          (s) => s['serie'] == p.cuerpo!['serie'],
+        )['ultimo_numero'] = p.cuerpo!['ultimo_numero'];
+        return json({'data': p.cuerpo});
       case 'GET medios-pago':
         return json({
           'data': p.consulta['todos'] == '1'
@@ -477,6 +551,36 @@ class ServidorFalso {
         });
       case 'POST usuarios':
         return json({'data': <String, Object>{}}, 201);
+    }
+
+    final emitir = RegExp(r'^ventas/(\d+)/comprobante$').firstMatch(ruta);
+    if (emitir != null) {
+      final venta = ventas.firstWhere((v) => v['id'] == int.parse(emitir[1]!));
+      venta['comprobante'] = _emitir(p.cuerpo!['comprobante'] as Json);
+      return json({'data': venta});
+    }
+
+    final enviar = RegExp(r'^comprobantes/(\d+)/enviar$').firstMatch(ruta);
+    if (enviar != null) {
+      final comprobante =
+          ventas
+                .map((v) => v['comprobante'] as Json?)
+                .firstWhere((c) => c?['id'] == int.parse(enviar[1]!))!
+            ..['estado'] = 'aceptado';
+      return json({
+        'data': {
+          ...comprobante,
+          'sunat': {'estado': 'aceptado', 'mensaje': 'Aceptada'},
+        },
+      });
+    }
+
+    if (RegExp(r'^comprobantes/\d+/pdf$').hasMatch(ruta)) {
+      return http.Response.bytes(
+        utf8.encode('%PDF-1.4 prueba'),
+        200,
+        headers: {'content-type': 'application/pdf'},
+      );
     }
 
     final codigo = RegExp(r'^productos/codigo/(.+)$').firstMatch(ruta);

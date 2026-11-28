@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/venta.dart';
+import 'comprobante_campos.dart';
 import 'numeros.dart';
 
 /// Los billetes con los que se suele pagar.
@@ -9,70 +11,166 @@ const _billetes = [10.0, 20.0, 50.0, 100.0, 200.0];
 
 /// Hoja para cobrar con uno de los [medios] de la bodega (al menos uno).
 /// Devuelve el [Pago], o null si se cierra.
+///
+/// Con [facturacion] se puede pedir boleta o factura (empieza en [comprobante]);
+/// con [anterior] se recupera lo escrito en un intento que no se pudo guardar.
 Future<Pago?> pedirPago(
   BuildContext context, {
   required double total,
   required List<MedioPago> medios,
+  SituacionFacturacion? facturacion,
+  TipoComprobante? comprobante,
+  Pago? anterior,
 }) => showModalBottomSheet<Pago>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _CobroSheet(total: total, medios: medios),
+  builder: (_) => _CobroSheet(
+    total: total,
+    medios: medios,
+    facturacion: facturacion,
+    comprobante: comprobante,
+    anterior: anterior,
+  ),
 );
 
 class _CobroSheet extends StatefulWidget {
   final double total;
   final List<MedioPago> medios;
+  final SituacionFacturacion? facturacion;
+  final TipoComprobante? comprobante;
+  final Pago? anterior;
 
-  const _CobroSheet({required this.total, required this.medios});
+  const _CobroSheet({
+    required this.total,
+    required this.medios,
+    required this.facturacion,
+    required this.comprobante,
+    required this.anterior,
+  });
 
   @override
   State<_CobroSheet> createState() => _CobroSheetState();
 }
 
 class _CobroSheetState extends State<_CobroSheet> {
-  /// Empieza en efectivo, que es lo más común.
+  Pago? get _anterior => widget.anterior;
+
+  /// El de antes o, si no, efectivo, que es lo más común.
   late MedioPago _medio = widget.medios.firstWhere(
-    (m) => m.tipo == TipoPago.efectivo,
-    orElse: () => widget.medios.first,
+    (m) => m.id == _anterior?.medio.id,
+    orElse: () => widget.medios.firstWhere(
+      (m) => m.tipo == TipoPago.efectivo,
+      orElse: () => widget.medios.first,
+    ),
   );
+
+  /// null: nota de venta.
+  late TipoComprobante? _comprobante = widget.facturacion?.disponible ?? false
+      ? _anterior?.comprobante?.tipo ?? widget.comprobante
+      : null;
 
   /// Empieza con el pago exacto.
   late final _recibido = TextEditingController(
     text: widget.total.toStringAsFixed(2),
   );
-  final _cliente = TextEditingController();
+  late final _cliente = TextEditingController(text: _anterior?.cliente);
+  late final _datos = ClienteControl(_anterior?.comprobante);
 
   @override
   void dispose() {
     _recibido.dispose();
     _cliente.dispose();
+    _datos.dispose();
     super.dispose();
   }
 
-  Pago get _pago => switch (_medio.tipo) {
-    TipoPago.efectivo => Pago(
+  bool get _fiado => _medio.tipo == TipoPago.credito;
+
+  /// En la factura fiada, quién debe es la razón social.
+  bool get _pideDeudor => _fiado && _comprobante != TipoComprobante.factura;
+
+  /// En la boleta fiada el nombre es el de quien debe: no se pide dos veces.
+  bool get _conNombre => !(_fiado && _comprobante == TipoComprobante.boleta);
+
+  Pago get _pago {
+    final tipo = _comprobante;
+
+    return Pago(
       _medio,
-      recibido: leerNumero(_recibido.text) ?? 0,
-    ),
-    TipoPago.credito => Pago(_medio, cliente: _cliente.text.trim()),
-    TipoPago.digital => Pago(_medio),
-  };
+      recibido: _medio.tipo == TipoPago.efectivo
+          ? leerNumero(_recibido.text) ?? 0
+          : null,
+      cliente: _pideDeudor ? _cliente.text.trim() : null,
+      comprobante: tipo == null
+          ? null
+          : _datos.datos(tipo, fiado: _fiado, conNombre: _conNombre),
+    );
+  }
 
   /// Lo que falta para poder confirmar. El servidor lo vuelve a revisar.
-  String? _problema(Pago pago) => switch (pago.medio.tipo) {
-    TipoPago.efectivo when pago.recibido! < widget.total - 0.001 =>
-      'Faltan ${formatMoney(widget.total - pago.recibido!)}.',
-    TipoPago.credito when pago.cliente!.isEmpty =>
-      'Escribe quién se lleva fiado.',
-    _ => null,
-  };
+  String? _problema(Pago pago) {
+    if (_medio.tipo == TipoPago.efectivo &&
+        pago.recibido! < widget.total - 0.001) {
+      return 'Faltan ${formatMoney(widget.total - pago.recibido!)}.';
+    }
+    if (_pideDeudor && pago.cliente!.isEmpty) {
+      return 'Escribe quién se lleva fiado.';
+    }
+    final tipo = _comprobante;
+    return tipo == null ? null : _datos.falta(tipo, fiado: _fiado);
+  }
 
   Widget _billete(String texto, double monto) => ActionChip(
     label: Text(texto),
     onPressed: () => setState(() => _recibido.text = monto.toStringAsFixed(2)),
   );
+
+  /// Nota de venta, boleta o factura.
+  List<Widget> _elegirComprobante(ThemeData theme) {
+    final situacion = widget.facturacion;
+    if (situacion == null) return const [];
+    final tipo = _comprobante;
+
+    return [
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            label: const Text('Nota de venta'),
+            selected: tipo == null,
+            onSelected: (_) => setState(() => _comprobante = null),
+          ),
+          for (final t in TipoComprobante.values)
+            ChoiceChip(
+              label: Text(t.nombre),
+              selected: tipo == t,
+              onSelected: situacion.disponible
+                  ? (_) => setState(() => _comprobante = t)
+                  : null,
+            ),
+        ],
+      ),
+      if (!situacion.disponible)
+        Text(
+          'Sin boleta ni factura: ${situacion.motivo}',
+          style: theme.textTheme.bodySmall,
+        ),
+      const SizedBox(height: 10),
+      if (tipo != null)
+        CamposComprobante(
+          tipo: tipo,
+          cliente: _datos,
+          total: widget.total,
+          fiado: _fiado,
+          situacion: situacion,
+          conNombre: _conNombre,
+          onCambio: () => setState(() {}),
+        ),
+      const Divider(height: 16),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +200,7 @@ class _CobroSheetState extends State<_CobroSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            ..._elegirComprobante(theme),
             Wrap(
               spacing: 8,
               children: [
@@ -148,7 +247,7 @@ class _CobroSheetState extends State<_CobroSheet> {
                         _billete('S/ ${billete.round()}', billete),
                   ],
                 ),
-                if (problema == null) ...[
+                if (pago.recibido! >= widget.total - 0.001) ...[
                   const SizedBox(height: 12),
                   Text(
                     'Vuelto: ${formatMoney((pago.recibido! - widget.total).abs())}',
@@ -160,16 +259,22 @@ class _CobroSheetState extends State<_CobroSheet> {
                 ],
               ],
               TipoPago.credito => [
-                TextField(
-                  key: const Key('cobro-cliente'),
-                  controller: _cliente,
-                  textCapitalization: TextCapitalization.words,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: '¿Quién se lleva fiado?',
-                    prefixIcon: Icon(Icons.person_outline),
+                if (_pideDeudor)
+                  TextField(
+                    key: const Key('cobro-cliente'),
+                    controller: _cliente,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: '¿Quién se lleva fiado?',
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  )
+                else
+                  Text(
+                    'Queda como deuda del cliente de la factura.',
+                    style: theme.textTheme.bodyMedium,
                   ),
-                ),
               ],
               TipoPago.digital => [
                 Text(

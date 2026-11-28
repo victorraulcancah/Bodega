@@ -1,3 +1,4 @@
+import 'facturacion.dart';
 import 'producto.dart';
 
 /// Cómo se comporta un medio de pago. Los nombres coinciden con los de la API.
@@ -40,7 +41,10 @@ class Pago {
   /// En el fiado: quién se lo lleva.
   final String? cliente;
 
-  const Pago(this.medio, {this.recibido, this.cliente});
+  /// null: queda como nota de venta.
+  final DatosComprobante? comprobante;
+
+  const Pago(this.medio, {this.recibido, this.cliente, this.comprobante});
 }
 
 /// Una venta ya cobrada, tal como la guardó el servidor.
@@ -49,6 +53,9 @@ class Venta {
 
   /// Número de la nota de venta; no es un comprobante de SUNAT.
   final String numero;
+
+  /// Su boleta o factura; null si quedó solo como nota de venta.
+  final ComprobanteVenta? comprobante;
   final DateTime fecha;
   final List<Movimiento> lineas;
 
@@ -75,7 +82,23 @@ class Venta {
     this.recibido,
     this.vuelto = 0,
     this.cliente,
+    this.comprobante,
   });
+
+  Venta conComprobante(ComprobanteVenta nuevo) => Venta(
+    id: id,
+    numero: numero,
+    fecha: fecha,
+    lineas: lineas,
+    medio: medio,
+    tipo: tipo,
+    total: total,
+    ganancia: ganancia,
+    recibido: recibido,
+    vuelto: vuelto,
+    cliente: cliente,
+    comprobante: nuevo,
+  );
 }
 
 /// Totales de un grupo de ventas.

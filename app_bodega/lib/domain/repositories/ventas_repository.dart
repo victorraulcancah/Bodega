@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../entities/cotizacion.dart';
+import '../entities/facturacion.dart';
 import '../entities/lineas.dart';
 import '../entities/venta.dart';
 
@@ -25,4 +26,10 @@ abstract class VentasRepository implements Listenable {
     Pago pago, {
     required String referencia,
   });
+
+  /// Boleta o factura de una venta que quedó como nota de venta.
+  Future<Venta> facturar(int ventaId, DatosComprobante datos);
+
+  /// Vuelve a enviar a SUNAT el comprobante pendiente de una venta.
+  Future<Venta> reenviar(Venta venta);
 }

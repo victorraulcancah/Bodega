@@ -4,12 +4,15 @@ import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/referencia.dart';
 import '../../domain/entities/cotizacion.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
+import '../../domain/entities/venta.dart';
 import '../../domain/logic/carrito.dart';
 import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/caja_repository.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/medios_pago_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
@@ -35,6 +38,13 @@ class NuevaVentaPage extends StatefulWidget {
   /// Para avisar si está cerrada; null si el rol no la ve.
   final CajaRepository? caja;
 
+  /// null: el rol no ve comprobantes.
+  final FacturacionRepository? facturacion;
+  final bool puedeEmitir;
+
+  /// Con qué comprobante empieza el cobro; null: nota de venta.
+  final TipoComprobante? comprobante;
+
   /// Si puede registrar un código desconocido.
   final bool puedeCrear;
 
@@ -53,6 +63,9 @@ class NuevaVentaPage extends StatefulWidget {
     required this.ventas,
     required this.medios,
     this.caja,
+    this.facturacion,
+    this.puedeEmitir = false,
+    this.comprobante,
     this.puedeCrear = false,
     this.puedeRebajar = false,
     this.productoInicial,
@@ -75,6 +88,9 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
 
   /// Para no cobrar dos veces el mismo carrito al reintentar.
   String _referencia = nuevaReferencia();
+
+  /// Lo escrito al cobrar, por si hay que corregirlo.
+  Pago? _ultimoPago;
 
   CatalogoRepository get _catalogo => widget.catalogo;
 
@@ -207,6 +223,19 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     _cambiarCarrito(carrito);
   }
 
+  /// Si se puede ofrecer boleta o factura; null si el rol no emite. Un fallo
+  /// aquí no impide cobrar con nota de venta.
+  Future<SituacionFacturacion?> _situacion() async {
+    final facturacion = widget.facturacion;
+    if (facturacion == null || !widget.puedeEmitir) return null;
+
+    try {
+      return await facturacion.situacion();
+    } on ApiException catch (e) {
+      return SituacionFacturacion(disponible: false, motivo: e.mensaje);
+    }
+  }
+
   Future<void> _cobrar(double total) async {
     setState(() {
       _cobrando = true;
@@ -219,10 +248,20 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       if (medios.isEmpty) {
         throw const ApiException('No hay métodos de pago activos.');
       }
+      final situacion = await _situacion();
+      if (!mounted) return;
       // Mientras la persona cobra, no hay nada cargando.
       setState(() => _cobrando = false);
-      final pago = await pedirPago(context, total: total, medios: medios);
+      final pago = await pedirPago(
+        context,
+        total: total,
+        medios: medios,
+        facturacion: situacion,
+        comprobante: widget.comprobante,
+        anterior: _ultimoPago,
+      );
       if (pago == null || !mounted) return;
+      _ultimoPago = pago;
       setState(() => _cobrando = true);
       final venta = await widget.ventas.cobrar(
         _carrito,
@@ -236,11 +275,17 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         MaterialPageRoute<void>(
           builder: (_) => NotaVentaPage(
             venta: venta,
+            ventas: anterior.ventas,
+            facturacion: anterior.facturacion,
+            puedeEmitir: anterior.puedeEmitir,
             otraVenta: (_) => NuevaVentaPage(
               catalogo: anterior.catalogo,
               ventas: anterior.ventas,
               medios: anterior.medios,
               caja: anterior.caja,
+              facturacion: anterior.facturacion,
+              puedeEmitir: anterior.puedeEmitir,
+              comprobante: anterior.comprobante,
               puedeCrear: anterior.puedeCrear,
               puedeRebajar: anterior.puedeRebajar,
             ),
@@ -271,7 +316,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
           AppPageHeader(
             icon: Icons.point_of_sale,
             title: 'Nueva venta',
-            subtitle: 'Nota de venta',
+            subtitle: widget.comprobante?.nombre ?? 'Nota de venta',
             trailing: IconButton(
               tooltip: 'Cerrar',
               color: Colors.white,
@@ -279,11 +324,12 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
               icon: const Icon(Icons.close),
             ),
           ),
-          if (widget.caja != null) _AvisoCaja(widget.caja!),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                // Dentro de la lista: en pantallas chicas no quita espacio.
+                if (widget.caja != null) _AvisoCaja(widget.caja!),
                 CampoCodigo(
                   control: _codigo,
                   foco: _foco,
@@ -359,7 +405,11 @@ class _AvisoCaja extends StatelessWidget {
 
       return Container(
         width: double.infinity,
-        color: scheme.errorContainer,
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Text(
           'La caja está cerrada: lo que cobres no entrará en un turno.',

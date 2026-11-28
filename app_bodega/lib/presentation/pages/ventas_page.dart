@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/utils/format.dart';
+import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/venta.dart';
+import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
@@ -17,13 +19,20 @@ class VentasPage extends StatelessWidget {
 
   /// Abre el mostrador; con [escanear], abre además la cámara. null: el rol no
   /// permite vender.
-  final void Function({bool escanear})? onNuevaVenta;
+  final void Function({bool escanear, TipoComprobante? comprobante})?
+  onNuevaVenta;
+
+  /// null: el rol no ve comprobantes.
+  final FacturacionRepository? facturacion;
+  final bool puedeEmitir;
 
   const VentasPage({
     super.key,
     required this.modulo,
     required this.ventas,
     required this.onNuevaVenta,
+    this.facturacion,
+    this.puedeEmitir = false,
   });
 
   @override
@@ -76,7 +85,15 @@ class VentasPage extends StatelessWidget {
                         for (final venta in lista)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 10),
-                            child: _TarjetaVenta(venta: venta),
+                            child: _TarjetaVenta(
+                              venta: venta,
+                              abrir: (_) => NotaVentaPage(
+                                venta: venta,
+                                ventas: ventas,
+                                facturacion: facturacion,
+                                puedeEmitir: puedeEmitir,
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -92,6 +109,12 @@ class VentasPage extends StatelessWidget {
             if (vender != null) ...{
               'Nueva nota de venta': vender,
               'Escanear producto': () => vender(escanear: true),
+              if (puedeEmitir) ...{
+                'Nueva boleta': () =>
+                    vender(comprobante: TipoComprobante.boleta),
+                'Nueva factura': () =>
+                    vender(comprobante: TipoComprobante.factura),
+              },
             },
           },
         ),
@@ -140,8 +163,9 @@ class _Resumen extends StatelessWidget {
 
 class _TarjetaVenta extends StatelessWidget {
   final Venta venta;
+  final WidgetBuilder abrir;
 
-  const _TarjetaVenta({required this.venta});
+  const _TarjetaVenta({required this.venta, required this.abrir});
 
   @override
   Widget build(BuildContext context) {
@@ -152,12 +176,12 @@ class _TarjetaVenta extends StatelessWidget {
     final primero = venta.lineas.firstOrNull?.producto ?? 'Venta';
     final otros = venta.lineas.length - 1;
     final cliente = venta.cliente;
+    final comprobante = venta.comprobante;
 
     return AppPressScale(
       child: AppCard(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => NotaVentaPage(venta: venta)),
-        ),
+        onTap: () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: abrir)),
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
@@ -180,6 +204,17 @@ class _TarjetaVenta extends StatelessWidget {
                     cliente == null ? venta.medio : '${venta.medio} · $cliente',
                     style: apagado,
                   ),
+                  if (comprobante != null)
+                    Text(
+                      '${comprobante.tipo.nombre} ${comprobante.numero}'
+                      '${comprobante.estado.sePuedeEnviar || comprobante.estado == EstadoSunat.rechazado ? ' · ${comprobante.estado.nombre}' : ''}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: comprobante.estado == EstadoSunat.aceptado
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.error,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                 ],
               ),
             ),
