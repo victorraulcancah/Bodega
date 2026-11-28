@@ -76,10 +76,10 @@ void main() {
   ) async {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
-    await nuevaVenta(tester);
+    await irA(tester, 'Productos');
+    await tocar(tester, find.text('Arroz a granel'));
+    await tocar(tester, find.text('Vender'));
 
-    await tocar(tester, find.text('Buscar producto'));
-    await tocar(tester, find.text('Suelto · S/ 4.20 por kg'));
     await tocar(tester, find.widgetWithText(ChoiceChip, '¼ kg'));
     expect(find.text('Salen 250 g'), findsOneWidget);
     expect(find.text('Total a cobrar: S/ 1.20'), findsOneWidget);

@@ -6,10 +6,23 @@ import 'medidas.dart';
 bool pidePeso(Hallazgo elegido) =>
     presentacionSuelta(elegido.producto)?.id == elegido.presentacion.id;
 
-/// "2 × Fardo x 10" o "250 g".
-String describirLinea(LineaVenta linea) => linea.suelto != null
-    ? describirMedida(linea.producto.unidadBase, linea.cantidad)
-    : '${textoCantidad(linea.cantidad)} × ${linea.presentacion.nombre}';
+/// "2 × Fardo x 10" o "250 g". De lo suelto que aún no se pesó dice lo pedido.
+String describirLinea(LineaVenta linea) {
+  final pedido = linea.suelto;
+  if (pedido == null) {
+    return '${textoCantidad(linea.cantidad)} × ${linea.presentacion.nombre}';
+  }
+
+  final unidad = linea.producto.unidadBase;
+  if (linea.cantidad > 0) return describirMedida(unidad, linea.cantidad);
+
+  return switch (pedido.modo) {
+    ModoSuelto.medida => describirMedida(unidad, pedido.valor),
+    ModoSuelto.chica =>
+      '${textoCantidad(pedido.valor)} ${medidaChica(unidad).simbolo}',
+    ModoSuelto.monto => 'por S/ ${pedido.valor.toStringAsFixed(2)}',
+  };
+}
 
 /// Suma una línea. Los empaques iguales al mismo precio se juntan; cada pesada
 /// suelta va aparte.
@@ -30,15 +43,20 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
   ];
 }
 
-/// Leer otra vez lo mismo que llega sube la cantidad en uno. Una línea nueva
-/// propone el costo que ya se conoce de esa presentación.
-List<LineaCompra> agregarLectura(List<LineaCompra> lineas, Hallazgo leido) {
+/// Leer otra vez lo mismo que llega sube la cantidad. Una línea nueva propone el
+/// costo que ya se conoce de esa presentación.
+List<LineaCompra> agregarLectura(
+  List<LineaCompra> lineas,
+  Hallazgo leido, {
+  double cantidad = 1,
+}) {
   final (:producto, :presentacion) = leido;
-
   if (lineas.any((l) => l.es(producto, presentacion))) {
     return [
       for (final l in lineas)
-        l.es(producto, presentacion) ? l.copyWith(cantidad: l.cantidad + 1) : l,
+        l.es(producto, presentacion)
+            ? l.copyWith(cantidad: l.cantidad + cantidad)
+            : l,
     ];
   }
 
@@ -47,7 +65,7 @@ List<LineaCompra> agregarLectura(List<LineaCompra> lineas, Hallazgo leido) {
     LineaCompra(
       producto: producto,
       presentacion: presentacion,
-      cantidad: 1,
+      cantidad: cantidad,
       costoUnitario: costoDe(producto, presentacion) ?? 0,
     ),
   ];

@@ -92,8 +92,9 @@ Json _producto(
   String unidad,
   num stock,
   num costo,
-  List<Json> presentaciones,
-) => {
+  List<Json> presentaciones, {
+  String? marca,
+}) => {
   'id': id,
   'nombre': nombre,
   'unidad_base': unidad,
@@ -101,7 +102,7 @@ Json _producto(
   'costo_promedio': costo,
   'categoria': {'id': 1, 'nombre': 'Abarrotes'},
   'subcategoria': null,
-  'marca': null,
+  'marca': marca == null ? null : {'id': 2, 'nombre': marca},
   'submarca': null,
   'presentaciones': presentaciones,
 };
@@ -163,7 +164,7 @@ class ServidorFalso {
         compra: true,
         codigo: '7750000000021',
       ),
-    ]),
+    ], marca: 'Costeño'),
   ];
 
   List<Pedido> hechos(String metodo, String ruta) => [

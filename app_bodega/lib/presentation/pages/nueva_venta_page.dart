@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/referencia.dart';
+import '../../domain/entities/cotizacion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/carrito.dart';
@@ -19,8 +20,9 @@ import '../widgets/campo_codigo.dart';
 import '../widgets/cobro_sheet.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/contador.dart';
-import '../widgets/elegir_producto.dart';
+import '../widgets/opciones_carga.dart';
 import '../widgets/operacion_sheet.dart';
+import 'buscar_productos_page.dart';
 import 'nota_venta_page.dart';
 
 /// El mostrador: se arma el carrito leyendo códigos o buscando, y se cobra. El
@@ -107,7 +109,10 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       _referencia = nuevaReferencia();
     });
 
-    final valido = carrito.isNotEmpty && carrito.every((l) => l.cantidad > 0);
+    // Lo suelto puede venir sin pesar: entonces cuenta lo que se pidió.
+    final valido =
+        carrito.isNotEmpty &&
+        carrito.every((l) => (l.suelto?.valor ?? l.cantidad) > 0);
     if (carrito.isNotEmpty && !valido) {
       _cotizador.fallar('Escribe una cantidad mayor que cero.');
     } else {
@@ -168,24 +173,38 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     if (mounted) _foco.requestFocus();
   }
 
+  /// El buscador agrega varios productos de una sola vez.
   Future<void> _buscar() async {
-    final elegido = await elegirPresentacion(
+    final elegidos = await buscarProductos(
       context,
-      productos: _catalogo.productos,
       titulo: '¿Qué lleva?',
-      // Las fracciones se eligen al pesar, salvo que sea lo único con precio.
-      solo: (h) =>
-          h.presentacion.seVende &&
-          h.presentacion.precioVenta > 0 &&
-          (h.presentacion.factor >= 1 ||
-              presentacionSuelta(h.producto) == null),
-      detalle: (h) => pidePeso(h)
-          ? 'Suelto · ${formatMoney(h.presentacion.precioVenta)} por '
-                '${h.producto.unidadBase.simbolo}'
-          : '${h.presentacion.nombre} · '
-                '${formatMoney(h.presentacion.precioVenta)}',
+      productos: _catalogo.productos,
+      opciones: opcionesDeVenta,
     );
-    if (elegido != null && mounted) await _agregar(elegido);
+    if (elegidos == null || !mounted) return;
+
+    var carrito = _carrito;
+    for (final (:producto, :opcion, :cantidad) in elegidos) {
+      final modo = opcion.suelto;
+      carrito = agregarAlCarrito(
+        carrito,
+        modo == null
+            ? LineaVenta(
+                producto: producto,
+                presentacion: opcion.presentacion,
+                cantidad: cantidad,
+              )
+            // Cuánto sale y cuánto cuesta lo dice el servidor.
+            : LineaVenta.suelta(
+                producto: producto,
+                presentacion: opcion.presentacion,
+                cantidad: 0,
+                suelto: PedidoSuelto(modo, cantidad),
+                importe: 0,
+              ),
+      );
+    }
+    _cambiarCarrito(carrito);
   }
 
   Future<void> _cobrar(double total) async {
@@ -275,7 +294,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
                 OutlinedButton.icon(
                   onPressed: _buscar,
                   icon: const Icon(Icons.search),
-                  label: const Text('Buscar producto'),
+                  label: const Text('Buscar productos'),
                 ),
                 const SizedBox(height: 12),
                 if (_carrito.isEmpty)
@@ -294,10 +313,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _Renglon(
                       linea: linea,
-                      importe:
-                          cotizacion != null && i < cotizacion.lineas.length
-                          ? cotizacion.lineas[i].importe
-                          : linea.importe,
+                      cotizada: cotizacion?.lineas.elementAtOrNull(i),
                       posicion: i,
                       onCantidad: (cantidad) => _cambiarCarrito(
                         [..._carrito]..[i] = linea.conCantidad(cantidad),
@@ -357,14 +373,16 @@ class _AvisoCaja extends StatelessWidget {
 /// Un producto del carrito.
 class _Renglon extends StatelessWidget {
   final LineaVenta linea;
-  final double importe;
+
+  /// Lo que dice el servidor de esta línea; null mientras responde.
+  final LineaCotizada? cotizada;
   final int posicion;
   final ValueChanged<double> onCantidad;
   final VoidCallback onQuitar;
 
   const _Renglon({
     required this.linea,
-    required this.importe,
+    required this.cotizada,
     required this.posicion,
     required this.onCantidad,
     required this.onQuitar,
@@ -375,6 +393,11 @@ class _Renglon extends StatelessWidget {
     final theme = Theme.of(context);
     final nombre = linea.producto.nombre;
     final suelta = linea.suelto != null;
+    final pesado = cotizada?.unidadesBase;
+    // De lo suelto sin pesar no se sabe cuánto cuesta hasta que responda.
+    final importe =
+        cotizada?.importe ??
+        (suelta && linea.cantidad <= 0 ? null : linea.importe);
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
@@ -395,7 +418,7 @@ class _Renglon extends StatelessWidget {
                     ),
                     Text(
                       suelta
-                          ? 'Suelto: ${describirLinea(linea)}'
+                          ? 'Suelto: ${pesado == null ? describirLinea(linea) : describirMedida(linea.producto.unidadBase, pesado)}'
                           : '${linea.presentacion.nombre} · '
                                 '${formatMoney(linea.precioUnitario)} c/u',
                       style: theme.textTheme.bodySmall,
@@ -427,7 +450,7 @@ class _Renglon extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
                     child: Text(
-                      formatMoney(importe),
+                      importe == null ? 'S/ …' : formatMoney(importe),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),

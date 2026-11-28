@@ -1,40 +1,33 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/producto.dart';
+import '../components/components.dart';
 
-/// Hoja para buscar un producto y elegir una de sus presentaciones. Con [solo]
-/// se limita cuáles aparecen y con [detalle] qué se lee bajo cada nombre.
-/// Devuelve null si se cierra.
+/// Hoja para elegir UNA presentación de un producto (para ponerle un código).
+/// Con [solo] se limita cuáles aparecen. Devuelve null si se cierra.
 Future<Hallazgo?> elegirPresentacion(
   BuildContext context, {
   required List<Producto> productos,
   required String titulo,
   bool Function(Hallazgo)? solo,
-  String Function(Hallazgo)? detalle,
 }) => showModalBottomSheet<Hallazgo>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _ElegirSheet(
-    productos: productos,
-    titulo: titulo,
-    solo: solo,
-    detalle: detalle,
-  ),
+  builder: (_) =>
+      _ElegirSheet(productos: productos, titulo: titulo, solo: solo),
 );
 
 class _ElegirSheet extends StatefulWidget {
   final List<Producto> productos;
   final String titulo;
   final bool Function(Hallazgo)? solo;
-  final String Function(Hallazgo)? detalle;
 
   const _ElegirSheet({
     required this.productos,
     required this.titulo,
     this.solo,
-    this.detalle,
   });
 
   @override
@@ -44,39 +37,37 @@ class _ElegirSheet extends StatefulWidget {
 class _ElegirSheetState extends State<_ElegirSheet> {
   String _busqueda = '';
 
+  /// Las presentaciones que se pueden elegir de un producto.
+  List<Presentacion> _de(Producto producto) => [
+    for (final p in producto.presentaciones)
+      if (widget.solo?.call((producto: producto, presentacion: p)) ?? true) p,
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final buscado = _busqueda.trim().toLowerCase();
-    final opciones = <Hallazgo>[
+    final visibles = [
       for (final producto in widget.productos)
-        if (producto.nombre.toLowerCase().contains(buscado))
-          for (final presentacion in producto.presentaciones)
-            if (widget.solo?.call((
-                  producto: producto,
-                  presentacion: presentacion,
-                )) ??
-                true)
-              (producto: producto, presentacion: presentacion),
+        if (producto.nombre.toLowerCase().contains(buscado) &&
+            _de(producto).isNotEmpty)
+          producto,
     ];
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.7,
+        height: MediaQuery.sizeOf(context).height * 0.8,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    widget.titulo,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  Text(widget.titulo, style: theme.textTheme.titleLarge),
                   const SizedBox(height: 12),
                   TextField(
-                    key: const Key('elegir-buscar'),
                     onChanged: (v) => setState(() => _busqueda = v),
                     decoration: const InputDecoration(
                       hintText: 'Buscar producto',
@@ -87,19 +78,42 @@ class _ElegirSheetState extends State<_ElegirSheet> {
               ),
             ),
             Expanded(
-              child: opciones.isEmpty
+              child: visibles.isEmpty
                   ? const Center(child: Text('No hay coincidencias.'))
-                  : ListView.builder(
-                      itemCount: opciones.length,
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      itemCount: visibles.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (context, i) {
-                        final opcion = opciones[i];
-                        return ListTile(
-                          title: Text(opcion.producto.nombre),
-                          subtitle: Text(
-                            widget.detalle?.call(opcion) ??
-                                opcion.presentacion.nombre,
+                        final producto = visibles[i];
+
+                        return AppCard(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                producto.nombre,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final p in _de(producto))
+                                    ActionChip(
+                                      label: Text(p.nombre),
+                                      onPressed: () => Navigator.pop(context, (
+                                        producto: producto,
+                                        presentacion: p,
+                                      )),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ),
-                          onTap: () => Navigator.pop(context, opcion),
                         );
                       },
                     ),

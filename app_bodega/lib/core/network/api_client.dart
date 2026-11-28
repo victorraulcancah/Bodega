@@ -15,10 +15,10 @@ class ApiClient {
   ApiClient({
     required this.almacen,
     http.Client? cliente,
-    String servidorPorDefecto = AppConstants.apiUrl,
+    String? servidorPorDefecto,
     this.espera = const Duration(seconds: 20),
   }) : _http = cliente ?? http.Client(),
-       _servidor = servidorPorDefecto;
+       _servidor = servidorPorDefecto ?? AppConstants.apiUrl;
 
   static const _claveToken = 'token';
   static const _claveServidor = 'servidor';
@@ -178,8 +178,10 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(espera);
     } catch (_) {
-      throw const ApiException(
-        'No se pudo conectar con el servidor. Revisa tu conexión.',
+      // Con la dirección a la vista se nota si es la equivocada.
+      throw ApiException(
+        'No se pudo conectar con $_servidor. Revisa que el servidor esté '
+        'encendido y tu conexión.',
       );
     }
   }

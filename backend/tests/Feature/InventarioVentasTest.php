@@ -122,6 +122,34 @@ class InventarioVentasTest extends TestCase
         $this->assertSame(0, Venta::count());
     }
 
+    public function test_las_lineas_vuelven_en_el_orden_en_que_se_pidieron(): void
+    {
+        // Lo suelto antes que un empaque: la app lee cada importe por su posición.
+        $lineas = [
+            $this->suelto($this->arroz, 'medida', 0.25),
+            $this->linea($this->galletas, 'Caja x 48', 1),
+            $this->suelto($this->arroz, 'monto', 2),
+        ];
+
+        $this->postJson('/api/ventas/cotizar', ['lineas' => $lineas])
+            ->assertOk()
+            ->assertJsonPath('data.lineas.0.importe', 1.2)
+            ->assertJsonPath('data.lineas.1.importe', 34)
+            ->assertJsonPath('data.lineas.2.importe', 2);
+
+        $this->vender($lineas, ['medio_pago' => 'yape'])
+            ->assertCreated()
+            ->assertJsonPath('data.lineas.0.importe', 1.2)
+            ->assertJsonPath('data.lineas.1.importe', 34)
+            ->assertJsonPath('data.lineas.2.importe', 2);
+
+        // El error también señala la línea que es.
+        $this->postJson('/api/ventas/cotizar', ['lineas' => [
+            $this->suelto($this->arroz, 'medida', 500),
+            $this->linea($this->galletas, 'Unidad', 1),
+        ]])->assertJsonValidationErrors(['lineas.0']);
+    }
+
     public function test_si_una_linea_no_alcanza_no_se_vende_ninguna(): void
     {
         // Dos sacos caben; con 60 kg sueltos más, ya no.

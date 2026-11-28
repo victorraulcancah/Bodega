@@ -28,6 +28,10 @@ class ProcesadorLineas
      */
     public function procesar(array $lineas, Closure $regla, bool $bloquear): array
     {
+        // Los datos ya validados pueden venir con los índices desordenados (lo
+        // suelto y los empaques se validan con reglas distintas). El orden es el
+        // pedido: así se responde y así se descuenta.
+        ksort($lineas);
         $lineas = array_values($lineas);
         $productoDe = [];
 

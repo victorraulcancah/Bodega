@@ -15,8 +15,9 @@ import '../widgets/barra_total.dart';
 import '../widgets/campo_codigo.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/contador.dart';
-import '../widgets/elegir_producto.dart';
 import '../widgets/numeros.dart';
+import '../widgets/opciones_carga.dart';
+import 'buscar_productos_page.dart';
 
 /// Recibir mercadería comprada: se lee el código de cada cosa que llega (o se
 /// elige de la lista), se revisan cantidades y costos, y se confirma todo junto.
@@ -101,14 +102,22 @@ class _RecepcionPageState extends State<RecepcionPage> {
   }
 
   Future<void> _elegirSinCodigo() async {
-    final elegido = await elegirPresentacion(
+    final elegidos = await buscarProductos(
       context,
-      productos: _catalogo.productos,
       titulo: '¿Qué llegó?',
-      // Las fracciones (¼ kg) son solo para vender.
-      solo: (h) => h.presentacion.factor >= 1,
+      productos: _catalogo.productos,
+      opciones: opcionesDeCompra,
     );
-    if (elegido != null && mounted) _agregar(elegido);
+    if (elegidos == null || !mounted) return;
+
+    var lineas = _lineas;
+    for (final (:producto, :opcion, :cantidad) in elegidos) {
+      lineas = agregarLectura(lineas, (
+        producto: producto,
+        presentacion: opcion.presentacion,
+      ), cantidad: cantidad);
+    }
+    _cambiar(lineas);
   }
 
   Future<void> _confirmar() async {
@@ -175,7 +184,7 @@ class _RecepcionPageState extends State<RecepcionPage> {
                 OutlinedButton.icon(
                   onPressed: _elegirSinCodigo,
                   icon: const Icon(Icons.search),
-                  label: const Text('Agregar producto sin código'),
+                  label: const Text('Buscar productos'),
                 ),
                 const SizedBox(height: 12),
                 if (_lineas.isEmpty)
