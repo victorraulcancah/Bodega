@@ -66,6 +66,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
   late String? _categoria = _editando?.categoria;
   late String? _subcategoria = _editando?.subcategoria;
   late UnidadBase _unidad = _editando?.unidadBase ?? UnidadBase.unidad;
+  late TipoIgv _igv = _editando?.tipoIgv ?? TipoIgv.gravado;
 
   /// Si llegó con un código escaneado, lo normal es que así se compre.
   late bool _compraSuelto = _base?.seCompra ?? widget.codigoInicial != null;
@@ -214,6 +215,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
       marcaId: marca?.id,
       submarcaId: _buscar(marca?.hijas ?? const [], _submarca)?.id,
       unidadBase: _unidad,
+      tipoIgv: _igv,
       presentaciones: [
         Presentacion(
           id: _base?.id ?? -1000,
@@ -353,6 +355,25 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                                     nombre,
                                     padre: _marca,
                                   ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text('IGV', style: theme.textTheme.titleSmall),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final tipo in TipoIgv.values)
+                                ChoiceChip(
+                                  label: Text(tipo.nombre),
+                                  selected: _igv == tipo,
+                                  onSelected: (_) =>
+                                      setState(() => _igv = tipo),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            'Cómo sale en boletas y facturas. Si dudas, '
+                            'consúltalo con tu contador.',
+                            style: theme.textTheme.bodySmall,
                           ),
                         ],
                       ),

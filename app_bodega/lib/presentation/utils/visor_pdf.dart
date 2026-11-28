@@ -29,7 +29,7 @@ class VisorPdf {
           children: [
             AppPageHeader(
               icon: Icons.picture_as_pdf,
-              title: 'Comprobante',
+              title: 'Imprimir o compartir',
               subtitle: nombre,
               trailing: IconButton(
                 tooltip: 'Cerrar',

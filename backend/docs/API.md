@@ -210,7 +210,8 @@ Se pide al cobrar (campo `comprobante` en `POST /ventas`) o después, con `POST 
 ```
 
 - Las líneas y los importes salen de la venta: no se vuelven a enviar ni se descuenta stock otra vez.
-- Los precios incluyen IGV y todo sale **gravado** (los productos aún no tienen tipo de afectación).
+- Los precios incluyen IGV. Cada producto dice cómo se declara (`tipo_igv`: `gravado`, `exonerado` o `inafecto`;
+  sin indicarlo es gravado) y queda anotado en la venta.
 - La factura exige RUC y razón social; la boleta, identificar al cliente desde S/ 700.
 - `vence` (posterior a hoy) solo hace falta en la factura de una venta fiada.
 - Si no se puede emitir (sin configuración, datos del cliente), **tampoco se guarda la venta**.
@@ -348,3 +349,10 @@ El tiempo real es solo un aviso: al reconectar, vuelve a consultar la API.
 | GET | `/reportes/dashboard` | `dashboard.ver` (cada cifra es `null` si el rol no la ve) |
 
 Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_compra` y `ajuste` (con signo).
+
+## 16. Imprimir y escuchar cambios
+
+- `GET /ventas/{id}/pdf?formato=ticket|a4`: la nota de venta (permiso `ventas.ver` o `ventas.crear`).
+- `GET /tiempo-real`: `{ "clave", "puerto", "seguro", "canal" }` para conectarse a Reverb en el mismo servidor, o
+  `data: null` si no está configurado. El canal se autoriza en `POST /broadcasting/auth`.
+- Para que lleguen los avisos Reverb debe estar encendido: `php artisan reverb:start`.

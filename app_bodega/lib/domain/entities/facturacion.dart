@@ -7,7 +7,10 @@ enum TipoComprobante {
   factura('Factura'),
 
   /// La que anula; no se elige al vender.
-  notaCredito('Nota de crédito');
+  notaCredito('Nota de crédito'),
+
+  /// Un cargo adicional sobre una boleta o factura.
+  notaDebito('Nota de débito');
 
   const TipoComprobante(this.nombre);
 
@@ -205,4 +208,52 @@ class Serie {
     'nota_debito' => 'Nota de débito',
     _ => tipo,
   };
+}
+
+/// Un comprobante como se ve en la lista.
+class ComprobanteResumen {
+  final ComprobanteVenta datos;
+  final DateTime fecha;
+  final String cliente;
+
+  /// DNI o RUC; null si la boleta no lo identifica.
+  final String? documento;
+  final double total;
+
+  /// La venta que respalda; null en las notas.
+  final int? ventaId;
+
+  const ComprobanteResumen({
+    required this.datos,
+    required this.fecha,
+    required this.cliente,
+    required this.total,
+    this.documento,
+    this.ventaId,
+  });
+}
+
+/// Un comprobante con sus líneas y totales.
+class ComprobanteCompleto {
+  final ComprobanteResumen resumen;
+  final List<({String descripcion, double cantidad, double total})> lineas;
+  final double gravadas;
+  final double exoneradas;
+  final double inafectas;
+  final double igv;
+
+  /// En las notas: el comprobante que modifican y por qué.
+  final String? afecta;
+  final String? motivo;
+
+  const ComprobanteCompleto({
+    required this.resumen,
+    required this.lineas,
+    required this.gravadas,
+    required this.exoneradas,
+    required this.inafectas,
+    required this.igv,
+    this.afecta,
+    this.motivo,
+  });
 }

@@ -35,6 +35,9 @@ abstract class VentasRepository implements Listenable {
 
   Future<Venta> detalle(int id);
 
+  /// La nota de venta en PDF.
+  Future<Uint8List> pdf(int ventaId, FormatoPdf formato);
+
   /// Devuelve stock y dinero; con comprobante emite la nota de crédito.
   Future<Venta> anular(Venta venta, String motivo);
 }

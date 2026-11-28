@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Una línea del kardex. */
 #[Fillable([
     'empresa_id', 'producto_id', 'usuario_id', 'compra_id', 'venta_id', 'tipo', 'fecha', 'producto_nombre',
-    'presentacion_nombre', 'codigo_sunat', 'cantidad', 'unidades_base', 'importe', 'ganancia', 'stock_resultante', 'suelto', 'motivo',
+    'presentacion_nombre', 'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe', 'ganancia', 'stock_resultante', 'suelto', 'motivo',
 ])]
 class Movimiento extends Model
 {

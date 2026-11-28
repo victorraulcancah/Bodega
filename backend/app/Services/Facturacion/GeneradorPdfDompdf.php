@@ -3,6 +3,7 @@
 namespace App\Services\Facturacion;
 
 use App\Models\Comprobante;
+use App\Models\Venta;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
 use BaconQrCode\Renderer\GDLibRenderer;
@@ -35,6 +36,24 @@ class GeneradorPdfDompdf implements GeneradorPdfInterface
             'simbolo' => $comprobante->moneda === 'USD' ? 'US$' : 'S/',
         ])->render();
 
+        return $this->imprimir($html, $formato);
+    }
+
+    public function notaDeVenta(Venta $venta, string $formato): string
+    {
+        $venta->loadMissing('lineas.producto:id,unidad_base', 'empresa');
+
+        return $this->imprimir(view('pdf.nota', [
+            'v' => $venta,
+            'empresa' => $venta->empresa,
+            // Con datos de SUNAT sale el nombre comercial y la dirección.
+            'config' => $this->configuraciones->deEmpresa($venta->empresa_id),
+            'formato' => $formato,
+        ])->render(), $formato);
+    }
+
+    private function imprimir(string $html, string $formato): string
+    {
         if ($formato === 'a4') {
             return $this->render($html, 'A4')->output();
         }

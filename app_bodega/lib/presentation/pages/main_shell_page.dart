@@ -16,6 +16,7 @@ import '../widgets/elegir_contacto.dart';
 import 'almacen_page.dart';
 import 'caja_page.dart';
 import 'compras_page.dart';
+import 'comprobantes_page.dart';
 import 'contactos_page.dart';
 import 'cuentas_page.dart';
 import 'dashboard_page.dart';
@@ -85,6 +86,7 @@ class _MainShellPageState extends State<MainShellPage> {
     }
     if (_usuario.puede('ventas.ver')) _datos.ventas.cargar();
     if (_usuario.puede('caja.ver')) _datos.caja.cargar();
+    _datos.escuchar(_usuario);
   }
 
   bool _puedeAlguno(List<String> permisos) => permisos.any(_usuario.puede);
@@ -208,6 +210,13 @@ class _MainShellPageState extends State<MainShellPage> {
         ]),
       ),
       'ganancias' => GananciasPage(modulo: modulo, reportes: _datos.reportes),
+      'comprobantes' => ComprobantesPage(
+        modulo: modulo,
+        facturacion: _datos.facturacion,
+        ventas: _datos.ventas,
+        puedeEmitir: _puedeEmitir,
+        puedeAnular: _usuario.puede('ventas.anular'),
+      ),
       'clientes' || 'proveedores' => ContactosPage(
         modulo: modulo,
         contactos: _datos.contactos,

@@ -105,6 +105,7 @@ class ProcesadorLineas
             'producto_nombre' => $r->producto->nombre,
             'presentacion_nombre' => $r->presentacion,
             'codigo_sunat' => $r->unidadSunat,
+            'tipo_igv' => $r->producto->tipo_igv,
             'cantidad' => $r->cantidad,
             'unidades_base' => $r->unidadesBase,
             'importe' => $r->importe,

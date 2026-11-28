@@ -328,6 +328,7 @@ class ComprobanteService implements ComprobanteServiceInterface
             'unidad' => $linea->codigo_sunat ?? 'NIU',
             'cantidad' => $linea->cantidad,
             'precio' => $linea->importe / $linea->cantidad,
+            'tipo_igv' => $linea->tipo_igv ?? 'gravado',
         ];
     }
 

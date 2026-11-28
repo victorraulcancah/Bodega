@@ -18,6 +18,7 @@ class StoreProductoRequest extends FormRequest
             'marca_id' => ['nullable', 'integer'],
             'submarca_id' => ['nullable', 'integer'],
             'unidad_base' => ['required', Rule::enum(UnidadBase::class)],
+            'tipo_igv' => ['nullable', Rule::in(['gravado', 'exonerado', 'inafecto'])],
 
             'presentaciones' => ['required', 'array', 'min:1', 'max:30'],
             // Solo al editar: cuál de las que ya tiene.

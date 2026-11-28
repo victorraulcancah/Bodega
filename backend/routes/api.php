@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Inventario\CompraController;
 use App\Http\Controllers\Api\Inventario\ProductoController;
 use App\Http\Controllers\Api\Pagos\MedioPagoController;
 use App\Http\Controllers\Api\ReporteController;
+use App\Http\Controllers\Api\TiempoRealController;
 use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::put('auth/perfil', [AuthController::class, 'actualizarPerfil']);
     Route::put('auth/password', [AuthController::class, 'cambiarClave'])->middleware('throttle:6,1');
+    Route::get('tiempo-real', TiempoRealController::class);
 
     Route::middleware('rol:superadmin')->prefix('admin')->group(function () {
         Route::get('empresas/resumen', [EmpresaController::class, 'resumen']);
@@ -144,6 +146,8 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('cotizar', 'cotizar');
         });
         Route::post('{venta}/anular', 'anular')->middleware('permiso:ventas.anular');
+        // Quien vende imprime lo que acaba de cobrar.
+        Route::get('{venta}/pdf', 'pdf')->middleware('permiso:ventas.ver,ventas.crear');
     });
 
     Route::controller(CompraController::class)->prefix('compras')->group(function () {

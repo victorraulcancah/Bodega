@@ -24,6 +24,17 @@ enum UnidadBase {
   final bool fraccionable;
 }
 
+/// Cómo se declara el producto ante SUNAT. Los nombres coinciden con la API.
+enum TipoIgv {
+  gravado('Con IGV'),
+  exonerado('Exonerado'),
+  inafecto('Inafecto');
+
+  const TipoIgv(this.nombre);
+
+  final String nombre;
+}
+
 /// Los empaques más comunes, con su código SUNAT.
 enum TipoEmpaque {
   saco('Saco', 'SA', pesoUsual: 50),
@@ -102,6 +113,7 @@ class Producto {
 
   /// Costo promedio ponderado de una unidad base. null: sin permiso de verlo.
   final double? costoPromedio;
+  final TipoIgv tipoIgv;
 
   const Producto({
     required this.id,
@@ -114,6 +126,7 @@ class Producto {
     this.subcategoria,
     this.stock = 0,
     this.costoPromedio,
+    this.tipoIgv = TipoIgv.gravado,
   });
 
   /// El mismo producto como quedaría con otro stock (vistas previas).
@@ -128,6 +141,7 @@ class Producto {
     presentaciones: presentaciones,
     stock: nuevo,
     costoPromedio: costoPromedio,
+    tipoIgv: tipoIgv,
   );
 }
 
@@ -139,6 +153,7 @@ class NuevoProducto {
   final int? marcaId;
   final int? submarcaId;
   final UnidadBase unidadBase;
+  final TipoIgv tipoIgv;
 
   /// Un `id` positivo es una presentación que ya existe; las nuevas van con uno
   /// negativo.
@@ -152,6 +167,7 @@ class NuevoProducto {
     this.subcategoriaId,
     this.marcaId,
     this.submarcaId,
+    this.tipoIgv = TipoIgv.gravado,
   });
 }
 

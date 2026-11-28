@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/network/api_client.dart';
+import '../core/network/api_exception.dart';
+import '../domain/entities/sesion.dart';
 import '../domain/repositories/acceso_repository.dart';
 import '../domain/repositories/caja_repository.dart';
 import '../domain/repositories/catalogo_repository.dart';
@@ -18,6 +20,7 @@ import 'api/compras_api.dart';
 import 'api/facturacion_api.dart';
 import 'api/gestion_api.dart';
 import 'api/medios_pago_api.dart';
+import 'api/tiempo_real.dart';
 import 'api/ventas_api.dart';
 
 /// Todo lo que las pantallas usan para trabajar con los datos de una sesión.
@@ -33,6 +36,10 @@ class Repositorios {
   final CuentasRepository cuentas;
   final ReportesRepository reportes;
 
+  /// Los avisos en vivo; null en las pruebas que no los usan.
+  final TiempoReal? vivo;
+  final ApiClient? _api;
+
   const Repositorios({
     required this.catalogo,
     required this.ventas,
@@ -44,9 +51,11 @@ class Repositorios {
     required this.contactos,
     required this.cuentas,
     required this.reportes,
+    this.vivo,
+    this._api,
   });
 
-  factory Repositorios.api(ApiClient api) {
+  factory Repositorios.api(ApiClient api, {TiempoReal? vivo}) {
     final catalogo = CatalogoApi(api);
     final caja = CajaApi(api);
     return Repositorios(
@@ -60,11 +69,60 @@ class Repositorios {
       contactos: ContactosApi(api),
       cuentas: CuentasApi(api, alMover: caja.refrescar),
       reportes: ReportesApi(api),
+      vivo: vivo ?? TiempoReal(api),
+      api: api,
     );
+  }
+
+  /// Empieza a escuchar lo que cambian los demás teléfonos de la bodega y pone
+  /// al día lo que ese usuario puede ver.
+  void escuchar(Usuario usuario) {
+    final productos = const [
+      'productos.ver',
+      'ventas.crear',
+      'compras.crear',
+      'almacen.ver',
+      'kardex.ver',
+      'lista-de-precios.ver',
+    ].any(usuario.puede);
+
+    vivo?.iniciar((evento, datos) {
+      final todo = evento == reconectado;
+
+      if (todo || evento == 'stock.actualizado') {
+        if (productos) _ponerAlDia(datos);
+      }
+      if (todo ||
+          evento == 'stock.actualizado' ||
+          evento == 'comprobante.actualizado') {
+        if (usuario.puede('ventas.ver')) ventas.cargar();
+      }
+      if (todo || evento == 'stock.actualizado') {
+        if (usuario.puede('caja.ver')) caja.refrescar();
+      }
+      // Suspendida o renovada: si ya no puede, el servidor cierra la sesión.
+      if (evento == 'empresa.actualizada') {
+        _api?.obtener('auth/me').ignore();
+      }
+    });
+  }
+
+  /// Solo los productos que cambiaron; sin lista, todos.
+  Future<void> _ponerAlDia(Json datos) async {
+    final ids = [
+      for (final p in datos['productos'] as List? ?? const [])
+        (p as Json)['id'] as int,
+    ];
+    try {
+      ids.isEmpty ? await catalogo.cargar() : await catalogo.refrescar(ids);
+    } on ApiException {
+      // Se verá en la próxima carga.
+    }
   }
 
   /// Al cerrar la sesión: nada de una bodega pasa a la siguiente.
   void cerrar() {
+    vivo?.detener();
     for (final Object repositorio in [catalogo, ventas, caja]) {
       if (repositorio is ChangeNotifier) repositorio.dispose();
     }

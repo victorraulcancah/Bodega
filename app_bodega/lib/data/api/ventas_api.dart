@@ -127,6 +127,10 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   }
 
   @override
+  Future<Uint8List> pdf(int ventaId, FormatoPdf formato) =>
+      _api.descargar('ventas/$ventaId/pdf', {'formato': formato.name});
+
+  @override
   Future<Venta> detalle(int id) async {
     final respuesta = await _api.obtener('ventas/$id');
     return ventaDe(respuesta['data'] as Json);

@@ -195,7 +195,7 @@ class VentaService implements VentaServiceInterface
             return [
                 ...$linea->only([
                     'empresa_id', 'producto_id', 'venta_id', 'producto_nombre', 'presentacion_nombre',
-                    'codigo_sunat', 'cantidad', 'unidades_base', 'importe', 'suelto',
+                    'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe', 'suelto',
                 ]),
                 'usuario_id' => $usuario->id,
                 'tipo' => TipoMovimiento::AnulacionVenta,

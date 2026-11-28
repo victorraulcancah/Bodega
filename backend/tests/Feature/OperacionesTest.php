@@ -350,6 +350,46 @@ class OperacionesTest extends TestCase
         $this->deleteJson("/api/productos/{$this->arroz['id']}")->assertForbidden();
     }
 
+    public function test_la_nota_de_venta_se_imprime_en_ticket_y_a4(): void
+    {
+        $venta = $this->vender([
+            $this->linea($this->galletas, 'Caja x 48', 1),
+            ['producto_id' => $this->arroz['id'], 'suelto' => ['modo' => 'medida', 'valor' => 0.25]],
+        ])->json('data.id');
+
+        foreach (['ticket', 'a4'] as $formato) {
+            $pdf = $this->get("/api/ventas/{$venta}/pdf?formato={$formato}")
+                ->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+
+            $this->assertStringStartsWith('%PDF', $pdf);
+            $this->assertSame(1, preg_match_all('/\/Type\s*\/Page[^s]/', $pdf), "El {$formato} debe ocupar una página.");
+        }
+
+        $this->como($this->usuario('dueno'));
+        $this->get("/api/ventas/{$venta}/pdf")->assertNotFound();
+    }
+
+    public function test_la_app_recibe_como_escuchar_solo_su_canal(): void
+    {
+        config([
+            'broadcasting.default' => 'reverb',
+            'broadcasting.connections.reverb.key' => 'clave-publica',
+            'broadcasting.connections.reverb.options.port' => 8085,
+            'broadcasting.connections.reverb.options.scheme' => 'http',
+        ]);
+
+        $this->getJson('/api/tiempo-real')
+            ->assertOk()
+            ->assertJsonPath('data.clave', 'clave-publica')
+            ->assertJsonPath('data.puerto', 8085)
+            ->assertJsonPath('data.seguro', false)
+            ->assertJsonPath('data.canal', "private-empresa.{$this->dueno->empresa_id}")
+            ->assertJsonMissingPath('data.secret');
+
+        config(['broadcasting.default' => 'null']);
+        $this->getJson('/api/tiempo-real')->assertJsonPath('data', null);
+    }
+
     private function usuario(string $rol, ?Empresa $empresa = null): User
     {
         $empresa ??= Empresa::factory()->conAlquiler()->create();

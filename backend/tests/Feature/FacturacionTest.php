@@ -506,6 +506,37 @@ class FacturacionTest extends TestCase
         $this->getJson("/api/productos/{$galleta}")->assertJsonPath('data.stock', 48);
     }
 
+    public function test_cada_producto_se_declara_con_su_tipo_de_igv(): void
+    {
+        $this->configurar();
+        [$arroz, $caja] = $this->catalogo();
+        $producto = $this->getJson("/api/productos/{$arroz}")
+            ->assertJsonPath('data.tipo_igv', 'gravado')->json('data');
+
+        $this->putJson("/api/productos/{$arroz}", [
+            'nombre' => $producto['nombre'],
+            'categoria_id' => $producto['categoria']['id'],
+            'unidad_base' => $producto['unidad_base'],
+            'tipo_igv' => 'exonerado',
+            'presentaciones' => $producto['presentaciones'],
+        ])->assertOk()->assertJsonPath('data.tipo_igv', 'exonerado');
+
+        $venta = $this->postJson('/api/ventas', $this->cobro([
+            ['presentacion_id' => $caja, 'cantidad' => 1],
+            ['producto_id' => $arroz, 'suelto' => ['modo' => 'medida', 'valor' => 1]],
+        ], ['comprobante' => ['tipo' => 'boleta']]))->assertCreated();
+        $id = $venta->json('data.comprobante.id');
+
+        // La caja (S/ 34) lleva IGV; el kilo de arroz (S/ 4.20) no.
+        $this->getJson("/api/comprobantes/{$id}")
+            ->assertJsonPath('data.totales.total', 38.2)
+            ->assertJsonPath('data.totales.gravadas', 28.81)
+            ->assertJsonPath('data.totales.igv', 5.19)
+            ->assertJsonPath('data.totales.exoneradas', 4.2)
+            ->assertJsonPath('data.detalles.1.afectacion', '20')
+            ->assertJsonPath('data.venta_id', $venta->json('data.id'));
+    }
+
     public function test_no_se_anula_mientras_sunat_no_reciba_el_comprobante(): void
     {
         $this->configurar();

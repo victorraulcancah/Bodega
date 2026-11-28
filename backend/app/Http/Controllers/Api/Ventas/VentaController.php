@@ -11,10 +11,13 @@ use App\Http\Resources\CotizacionLineaResource;
 use App\Http\Resources\VentaResource;
 use App\Models\Venta;
 use App\Services\Interfaces\ComprobanteServiceInterface;
+use App\Services\Interfaces\GeneradorPdfInterface;
 use App\Services\Interfaces\VentaServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 class VentaController extends Controller
 {
@@ -45,6 +48,17 @@ class VentaController extends Controller
     public function show(Venta $venta): VentaResource
     {
         return new VentaResource($this->ventas->detalle($venta));
+    }
+
+    /** La nota de venta para imprimir o compartir. */
+    public function pdf(Request $request, Venta $venta, GeneradorPdfInterface $pdf): Response
+    {
+        $formato = $request->validate(['formato' => ['nullable', Rule::in(GeneradorPdfInterface::FORMATOS)]])['formato'] ?? 'ticket';
+
+        return response($pdf->notaDeVenta($venta, $formato), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "inline; filename=\"{$venta->numeroCompleto()}-{$formato}.pdf\"",
+        ]);
     }
 
     public function cotizar(CotizarVentaRequest $request): JsonResponse

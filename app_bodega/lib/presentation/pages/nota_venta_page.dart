@@ -8,6 +8,7 @@ import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
+import '../widgets/botones_pdf.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/estado_comprobante.dart';
 
@@ -177,6 +178,16 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                     ],
                   ),
                 ),
+                // Con comprobante se imprime el comprobante.
+                if (comprobante == null) ...[
+                  const SizedBox(height: 12),
+                  Text('Imprimir la nota de venta', style: apagado),
+                  const SizedBox(height: 4),
+                  BotonesPdf(
+                    nombre: venta.numero,
+                    pedir: (formato) => widget.ventas.pdf(venta.id, formato),
+                  ),
+                ],
                 if (facturacion != null) ...[
                   const SizedBox(height: 12),
                   EstadoComprobante(

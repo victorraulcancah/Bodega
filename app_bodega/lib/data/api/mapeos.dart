@@ -67,6 +67,7 @@ Producto productoDe(Json json) {
     ],
     stock: _numero(json['stock']),
     costoPromedio: _numeroONulo(json['costo_promedio']),
+    tipoIgv: TipoIgv.values.byName(json['tipo_igv'] as String? ?? 'gravado'),
   );
 }
 
@@ -77,6 +78,7 @@ Json nuevoProductoAJson(NuevoProducto p) => {
   'marca_id': p.marcaId,
   'submarca_id': p.submarcaId,
   'unidad_base': p.unidadBase.name,
+  'tipo_igv': p.tipoIgv.name,
   'presentaciones': [
     for (final x in p.presentaciones)
       {
@@ -146,10 +148,53 @@ Anulacion? anulacionDe(Object? json) => json is Json
       )
     : null;
 
-/// "nota_credito" es [TipoComprobante.notaCredito].
-TipoComprobante _tipoComprobante(String clave) => clave == 'nota_credito'
-    ? TipoComprobante.notaCredito
-    : TipoComprobante.values.byName(clave);
+/// Como los llama la API: "nota_credito" es [TipoComprobante.notaCredito].
+String claveComprobante(TipoComprobante tipo) => switch (tipo) {
+  TipoComprobante.notaCredito => 'nota_credito',
+  TipoComprobante.notaDebito => 'nota_debito',
+  _ => tipo.name,
+};
+
+TipoComprobante _tipoComprobante(String clave) =>
+    TipoComprobante.values.firstWhere((t) => claveComprobante(t) == clave);
+
+ComprobanteResumen comprobanteResumenDe(Json json) {
+  final cliente = json['cliente'] as Json;
+  final documento = cliente['num_doc'] as String?;
+
+  return ComprobanteResumen(
+    datos: comprobanteDe(json),
+    fecha: DateTime.parse(json['fecha_emision'] as String),
+    cliente: cliente['nombre'] as String,
+    // "00000000" es una boleta sin documento.
+    documento: documento == '00000000' ? null : documento,
+    total: _numero((json['totales'] as Json)['total']),
+    ventaId: json['venta_id'] as int?,
+  );
+}
+
+ComprobanteCompleto comprobanteCompletoDe(Json json) {
+  final totales = json['totales'] as Json;
+  final afectado = json['afectado'] as Json?;
+
+  return ComprobanteCompleto(
+    resumen: comprobanteResumenDe(json),
+    lineas: [
+      for (final d in lista(json['detalles']))
+        (
+          descripcion: d['descripcion'] as String,
+          cantidad: _numero(d['cantidad']),
+          total: _numero(d['total']),
+        ),
+    ],
+    gravadas: _numero(totales['gravadas']),
+    exoneradas: _numero(totales['exoneradas']),
+    inafectas: _numero(totales['inafectas']),
+    igv: _numero(totales['igv']),
+    afecta: afectado?['numero_completo'] as String?,
+    motivo: afectado?['motivo_descripcion'] as String?,
+  );
+}
 
 ComprobanteVenta _comprobante(Json json, Json sunat) => ComprobanteVenta(
   id: json['id'] as int,

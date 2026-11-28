@@ -169,6 +169,33 @@ Json _cuentas(int contacto, String nombre, String concepto, num saldo) => {
   ],
 };
 
+Json _comprobante(
+  int id,
+  String tipo,
+  String numero,
+  String estado, {
+  int? venta,
+}) => {
+  'id': id,
+  'venta_id': venta,
+  'tipo': tipo,
+  'numero_completo': numero,
+  'fecha_emision': '2026-11-28 10:00:00',
+  'cliente': {'num_doc': '00000000', 'nombre': 'CLIENTES VARIOS'},
+  'totales': {
+    'gravadas': 28.81,
+    'exoneradas': 4.2,
+    'inafectas': 0,
+    'igv': 5.19,
+    'total': 38.2,
+  },
+  'detalles': [
+    {'descripcion': 'Arroz a granel', 'cantidad': 1, 'total': 38.2},
+  ],
+  'afectado': null,
+  'sunat': {'estado': estado, 'mensaje': null},
+};
+
 /// Imita la API con lo justo: guarda lo que la app envía y responde como el
 /// backend. Las reglas de verdad se prueban allá.
 class ServidorFalso {
@@ -239,6 +266,15 @@ class ServidorFalso {
     'cuentas-por-cobrar': _cuentas(1, 'Rosa Quispe', 'NV-000009', 30),
     'cuentas-por-pagar': _cuentas(2, 'Distribuidora Sur', 'Compra', 185),
   };
+
+  /// Los de la lista de comprobantes, por id.
+  final comprobantes = <int, Json>{
+    7: _comprobante(7, 'boleta', 'B001-7', 'aceptado', venta: 4),
+    3: _comprobante(3, 'factura', 'F001-3', 'error'),
+  };
+
+  /// Cómo escuchar en vivo; null: sin tiempo real.
+  Json? tiempoReal;
 
   /// El turno abierto; null con la caja cerrada.
   Json? caja;
@@ -452,6 +488,19 @@ class ServidorFalso {
             ],
           },
         });
+      case 'GET comprobantes':
+        return json({
+          'data': [
+            for (final c in comprobantes.values)
+              if (p.consulta['tipo'] == null || c['tipo'] == p.consulta['tipo'])
+                c,
+          ],
+        });
+      case 'POST notas':
+        comprobantes[8] = _comprobante(8, 'nota_debito', 'BD01-1', 'aceptado');
+        return json({'data': comprobantes[8]}, 201);
+      case 'GET tiempo-real':
+        return json({'data': tiempoReal});
       case 'GET almacen/resumen':
         return json({
           'data': {'productos': 2, 'sin_stock': 0, 'valor': 1267.75},
@@ -688,6 +737,7 @@ class ServidorFalso {
             'motivo': sinFacturacion,
             'entorno': 'beta',
             'boleta_exige_cliente_desde': 700,
+            'motivos_debito': {'01': 'Intereses por mora'},
           },
         });
       case 'GET facturacion/configuracion':
@@ -829,6 +879,11 @@ class ServidorFalso {
     }
 
     final enviar = RegExp(r'^comprobantes/(\d+)/enviar$').firstMatch(ruta);
+    final listado = comprobantes[int.tryParse(enviar?[1] ?? '')];
+    if (listado != null) {
+      listado['sunat'] = {'estado': 'aceptado', 'mensaje': 'Aceptada'};
+      return json({'data': listado});
+    }
     if (enviar != null) {
       final comprobante =
           ventas
@@ -843,7 +898,19 @@ class ServidorFalso {
       });
     }
 
-    if (RegExp(r'^comprobantes/\d+/pdf$').hasMatch(ruta)) {
+    final unComprobante = RegExp(r'^comprobantes/(\d+)$').firstMatch(ruta);
+    if (unComprobante != null) {
+      return json({'data': comprobantes[int.parse(unComprobante[1]!)]});
+    }
+
+    final unaVenta = RegExp(r'^ventas/(\d+)$').firstMatch(ruta);
+    if (unaVenta != null) {
+      return json({
+        'data': ventas.firstWhere((v) => v['id'] == int.parse(unaVenta[1]!)),
+      });
+    }
+
+    if (RegExp(r'^(comprobantes|ventas)/\d+/pdf$').hasMatch(ruta)) {
       return http.Response.bytes(
         utf8.encode('%PDF-1.4 prueba'),
         200,

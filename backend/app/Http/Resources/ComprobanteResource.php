@@ -18,6 +18,8 @@ class ComprobanteResource extends JsonResource
 
         return [
             'id' => $this->id,
+            // La venta que respalda; las notas no tienen.
+            'venta_id' => $this->venta_id,
             'tipo' => $this->tipo_doc->clave(),
             'tipo_doc' => $this->tipo_doc->value,
             'serie' => $this->serie,

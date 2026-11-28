@@ -188,6 +188,14 @@ const modulosApp = <AppModulo>[
     ],
   ),
   AppModulo(
+    slug: 'comprobantes',
+    titulo: 'Comprobantes',
+    corto: 'Boletas',
+    icono: Icons.receipt_long_outlined,
+    iconoActivo: Icons.receipt_long,
+    acciones: [],
+  ),
+  AppModulo(
     slug: 'cuentas-por-cobrar',
     titulo: 'Cuentas por cobrar',
     corto: 'Cobrar',

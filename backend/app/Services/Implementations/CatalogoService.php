@@ -82,11 +82,14 @@ class CatalogoService implements CatalogoServiceInterface
                 'marca_id' => $data['marca_id'] ?? null,
                 'submarca_id' => $data['submarca_id'] ?? null,
                 'unidad_base' => $unidad,
+                'tipo_igv' => $data['tipo_igv'] ?? 'gravado',
             ], $presentaciones));
         } catch (UniqueConstraintViolationException) {
             // Alguien guardó el mismo nombre o código en el mismo instante.
             $this->fallar('nombre', 'Ese nombre o código de barras ya está registrado.');
         }
+
+        $this->notificador->stockActualizado($producto->empresa_id, [$producto]);
 
         return $this->detalle($producto);
     }
@@ -154,6 +157,7 @@ class CatalogoService implements CatalogoServiceInterface
                     'marca_id' => $data['marca_id'] ?? null,
                     'submarca_id' => $data['submarca_id'] ?? null,
                     'unidad_base' => $unidad,
+                    'tipo_igv' => $data['tipo_igv'] ?? $producto->tipo_igv,
                 ]);
                 $this->productos->sincronizarPresentaciones($producto, $presentaciones);
             });
@@ -174,9 +178,14 @@ class CatalogoService implements CatalogoServiceInterface
             $this->fallar('producto', 'Aún tiene stock: ajústalo a cero antes de eliminarlo.');
         }
 
+        $empresa = $producto->empresa_id;
+
         $this->productos->tieneMovimientos($producto)
             ? $this->productos->ocultar($producto)
             : $this->productos->eliminar($producto);
+
+        // Sin lista: las demás pantallas vuelven a pedir todo y deja de salir.
+        $this->notificador->stockActualizado($empresa, []);
     }
 
     public function cambiarPrecio(Presentacion $presentacion, float $precio): Producto
@@ -188,6 +197,7 @@ class CatalogoService implements CatalogoServiceInterface
         }
 
         $this->productos->actualizarPresentacion($presentacion, ['precio_venta' => round($precio, 2)]);
+        $this->notificador->stockActualizado($presentacion->empresa_id, [$presentacion->producto]);
 
         return $this->detalle($presentacion->producto);
     }
