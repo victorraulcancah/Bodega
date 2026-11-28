@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../entities/producto.dart';
+import '../logic/recepcion.dart';
 
 /// Lo que las pantallas necesitan del catálogo. Hoy lo cumple la demo en
 /// memoria; después, una implementación contra la API.
@@ -35,4 +36,16 @@ abstract class CatalogoRepository implements Listenable {
     double cantidad,
     double precio,
   );
+
+  /// Venta pesada al momento (250 g por S/ 1.20).
+  void venderSuelto(int productoId, double unidades, double importe);
+
+  /// El producto y la presentación que tienen ese código de barras, o null.
+  Hallazgo? buscarPorCodigo(String codigo);
+
+  /// Le pone un código de barras a una presentación que ya existe.
+  void asignarCodigo(int productoId, int presentacionId, String codigo);
+
+  /// Registra una compra de varios productos: todo o nada.
+  void recibir(List<LineaCompra> lineas);
 }

@@ -80,19 +80,20 @@ void main() {
   ) async {
     await abrirApp(tester, celular);
 
-    for (final (modulo, accion) in [
-      ('Ventas', 'Nueva nota de venta'),
-      ('Compras', 'Registrar compra'),
-    ]) {
+    Future<void> elegir(String modulo, String accion) async {
       await tester.tap(enLaBarra(modulo));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Acciones'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(accion));
       await tester.pumpAndSettle();
-
-      expect(find.text('$accion: próximamente'), findsOneWidget);
     }
+
+    await elegir('Ventas', 'Nueva nota de venta');
+    expect(find.text('Nueva nota de venta: próximamente'), findsOneWidget);
+
+    await elegir('Compras', 'Registrar compra');
+    expect(find.text('Recibir mercadería'), findsOneWidget);
   });
 
   testWidgets('"Más" lleva a los demás módulos', (tester) async {

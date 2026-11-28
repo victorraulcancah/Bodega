@@ -121,6 +121,145 @@ Resultado registrarVenta(
   );
 }
 
+/// La medida chica de cada unidad: gramos, mililitros o centímetros.
+({String nombre, String simbolo, int porUnidad}) medidaChica(
+  UnidadBase unidad,
+) => switch (unidad) {
+  UnidadBase.kilogramo => (nombre: 'Gramos', simbolo: 'g', porUnidad: 1000),
+  UnidadBase.litro => (nombre: 'Mililitros', simbolo: 'ml', porUnidad: 1000),
+  UnidadBase.metro => (nombre: 'Centímetros', simbolo: 'cm', porUnidad: 100),
+  UnidadBase.unidad => (nombre: 'Unidades', simbolo: 'und', porUnidad: 1),
+};
+
+/// "250 g", "1 kg 250 g", "2 kg".
+String describirMedida(UnidadBase unidad, double valor) {
+  if (!unidad.fraccionable) return '${textoCantidad(valor)} ${unidad.simbolo}';
+
+  final chica = medidaChica(unidad);
+  final total = (valor * chica.porUnidad).round();
+  final enteras = total ~/ chica.porUnidad;
+  final resto = total % chica.porUnidad;
+
+  return [
+    if (enteras > 0 || resto == 0) '$enteras ${unidad.simbolo}',
+    if (resto > 0) '$resto ${chica.simbolo}',
+  ].join(' ');
+}
+
+/// La presentación con la que se vende suelto (el precio por kilo), si la hay.
+Presentacion? presentacionSuelta(Producto producto) {
+  if (!producto.unidadBase.fraccionable) return null;
+  for (final p in producto.presentaciones) {
+    if (p.esBase && p.seVende && p.precioVenta > 0) return p;
+  }
+  return null;
+}
+
+/// El precio propio de una fracción (¼ kg, ½ kg), si se definió para ese peso.
+Presentacion? precioDeFraccion(Producto producto, double unidades) {
+  for (final p in producto.presentaciones) {
+    if (p.seVende &&
+        p.factor < 1 &&
+        p.precioVenta > 0 &&
+        (p.factor - unidades).abs() < _tolerancia) {
+      return p;
+    }
+  }
+  return null;
+}
+
+typedef Cobro = ({double importe, String regla});
+
+/// Cuánto cobrar por un peso suelto: el precio propio de la fracción o, si no
+/// lo tiene, proporcional al kilo. [redondear] baja a los diez céntimos, a
+/// favor del cliente.
+Cobro cobrarSuelto(
+  Producto producto,
+  double unidades, {
+  bool redondear = true,
+}) {
+  final fraccion = precioDeFraccion(producto, unidades);
+  if (fraccion != null) {
+    return (
+      importe: fraccion.precioVenta,
+      regla: 'precio de ${fraccion.nombre}',
+    );
+  }
+
+  final suelta = presentacionSuelta(producto);
+  if (suelta == null) {
+    throw const ErrorInventario('Este producto no se vende suelto.');
+  }
+
+  final exacto = _redondear(unidades * suelta.precioVenta, 2);
+  if (!redondear) return (importe: exacto, regla: 'proporcional');
+
+  final abajo = (exacto * 10 + 0.000001).floorToDouble() / 10;
+  return (
+    importe: abajo,
+    regla: abajo == exacto ? 'proporcional' : 'redondeado a favor del cliente',
+  );
+}
+
+/// Cuánto despachar cuando el cliente pide "S/ 2 de arroz". Se redondea hacia
+/// abajo a la medida chica (gramo, mililitro).
+double medidaPorMonto(Producto producto, double monto) {
+  final suelta = presentacionSuelta(producto);
+  if (suelta == null) {
+    throw const ErrorInventario('Este producto no se vende suelto.');
+  }
+
+  final porUnidad = medidaChica(producto.unidadBase).porUnidad;
+  return (monto / suelta.precioVenta * porUnidad + 0.000001).floorToDouble() /
+      porUnidad;
+}
+
+/// Venta pesada al momento: sale [unidades] (en la unidad base) y se cobra
+/// [importe], que ya viene calculado.
+Resultado registrarVentaSuelta(
+  Producto producto,
+  double unidades,
+  double importe, {
+  DateTime? fecha,
+}) {
+  final suelta = presentacionSuelta(producto);
+  if (suelta == null) {
+    throw const ErrorInventario('Este producto no se vende suelto.');
+  }
+
+  final salen = _redondear(unidades, 3);
+  if (salen <= 0) {
+    throw const ErrorInventario('Escribe una cantidad mayor que cero.');
+  }
+  if (importe <= 0) {
+    throw const ErrorInventario('Sale en S/ 0.00: vende un poco más.');
+  }
+  if (salen > producto.stock + _tolerancia) {
+    throw ErrorInventario(
+      'No alcanza el stock: hay '
+      '${describirMedida(producto.unidadBase, producto.stock)}.',
+    );
+  }
+
+  final resto = _redondear(producto.stock - salen, 3);
+  final stock = resto < _tolerancia ? 0.0 : resto;
+
+  return (
+    producto: producto.copyWith(stock: stock),
+    movimiento: Movimiento(
+      tipo: TipoMovimiento.venta,
+      fecha: fecha ?? DateTime.now(),
+      presentacion: suelta.nombre,
+      cantidad: salen,
+      unidadesBase: salen,
+      importe: _redondear(importe, 2),
+      ganancia: _redondear(importe - salen * producto.costoPromedio, 2),
+      stockResultante: stock,
+      suelto: true,
+    ),
+  );
+}
+
 /// Lo que cuesta una presentación según el costo promedio actual.
 double costoDe(Producto producto, Presentacion presentacion) =>
     _redondear(producto.costoPromedio * presentacion.factor, 2);

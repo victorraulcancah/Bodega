@@ -5,6 +5,7 @@ import '../../domain/entities/producto.dart';
 import '../../domain/logic/reglas_inventario.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
+import '../widgets/campo_codigo.dart';
 import '../widgets/numeros.dart';
 import '../widgets/presentacion_sheet.dart';
 
@@ -16,6 +17,8 @@ class _Ejemplo {
   final String subcategoria;
   final UnidadBase unidad;
   final double precioBase;
+  final double? precioCuarto;
+  final double? precioMedio;
   final List<Presentacion> empaques;
 
   const _Ejemplo({
@@ -26,6 +29,8 @@ class _Ejemplo {
     required this.unidad,
     required this.precioBase,
     required this.empaques,
+    this.precioCuarto,
+    this.precioMedio,
   });
 }
 
@@ -37,6 +42,8 @@ const _ejemplos = [
     subcategoria: 'Azúcar',
     unidad: UnidadBase.kilogramo,
     precioBase: 3.8,
+    precioCuarto: 1.1,
+    precioMedio: 2,
     empaques: [
       Presentacion(
         id: 2,
@@ -45,6 +52,13 @@ const _ejemplos = [
         codigoSunat: 'SA',
         seCompra: true,
         precioVenta: 170,
+      ),
+      Presentacion(
+        id: 3,
+        nombre: '½ quintal 23 kg',
+        factor: 23,
+        seCompra: true,
+        precioVenta: 80,
       ),
     ],
   ),
@@ -96,7 +110,14 @@ const _ejemplos = [
 class ProductoFormPage extends StatefulWidget {
   final CatalogoRepository catalogo;
 
-  const ProductoFormPage({super.key, required this.catalogo});
+  /// Código recién escaneado con el que se está creando el producto.
+  final String? codigoInicial;
+
+  const ProductoFormPage({
+    super.key,
+    required this.catalogo,
+    this.codigoInicial,
+  });
 
   @override
   State<ProductoFormPage> createState() => _ProductoFormPageState();
@@ -105,12 +126,21 @@ class ProductoFormPage extends StatefulWidget {
 class _ProductoFormPageState extends State<ProductoFormPage> {
   final _nombre = TextEditingController();
   final _precioBase = TextEditingController();
+
+  /// El código de barras de la unidad base; el de cada empaque va con él.
+  late final _codigo = TextEditingController(text: widget.codigoInicial);
+
+  /// Precios propios de ¼ y ½ (opcionales), solo para lo que se pesa o mide.
+  final _precioCuarto = TextEditingController();
+  final _precioMedio = TextEditingController();
   String? _marca;
   String? _submarca;
   String? _categoria;
   String? _subcategoria;
   UnidadBase _unidad = UnidadBase.unidad;
-  bool _compraSuelto = false;
+
+  /// Si llegó con un código escaneado, lo normal es que así se compre.
+  late bool _compraSuelto = widget.codigoInicial != null;
   List<Presentacion> _empaques = [];
   String? _error;
 
@@ -119,7 +149,10 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
   @override
   void dispose() {
     _nombre.dispose();
+    _codigo.dispose();
     _precioBase.dispose();
+    _precioCuarto.dispose();
+    _precioMedio.dispose();
     super.dispose();
   }
 
@@ -128,22 +161,49 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
       if (c.nombre == padre) ...c.hijas,
   ];
 
+  String _opcional(double? valor) => valor == null ? '' : textoCantidad(valor);
+
   void _usar(_Ejemplo ejemplo) => setState(() {
     _nombre.text = ejemplo.nombre;
     _categoria = ejemplo.categoria;
     _subcategoria = ejemplo.subcategoria;
     _unidad = ejemplo.unidad;
     _precioBase.text = textoCantidad(ejemplo.precioBase);
+    _precioCuarto.text = _opcional(ejemplo.precioCuarto);
+    _precioMedio.text = _opcional(ejemplo.precioMedio);
     _empaques = [...ejemplo.empaques];
-    _compraSuelto = false;
+    _compraSuelto = widget.codigoInicial != null;
     _error = null;
   });
 
   void _cambiarUnidad(UnidadBase unidad) => setState(() {
     // Un saco de 50 kg no significa nada si ahora se cuenta en unidades.
-    if (unidad != _unidad) _empaques = [];
+    if (unidad != _unidad) {
+      _empaques = [];
+      _precioCuarto.clear();
+      _precioMedio.clear();
+    }
     _unidad = unidad;
   });
+
+  /// Los precios de ¼ y ½ se guardan como presentaciones menores que 1.
+  List<Presentacion> _fraccionesConPrecio() {
+    if (!_unidad.fraccionable) return const [];
+
+    return [
+      for (final (id, nombre, factor, control) in [
+        (901, '¼', 0.25, _precioCuarto),
+        (902, '½', 0.5, _precioMedio),
+      ])
+        if ((leerNumero(control.text) ?? 0) > 0)
+          Presentacion(
+            id: id,
+            nombre: '$nombre ${_unidad.simbolo}',
+            factor: factor,
+            precioVenta: leerNumero(control.text)!,
+          ),
+    ];
+  }
 
   Future<void> _agregarEmpaque() async {
     final id = _empaques.fold(1, (mayor, p) => p.id > mayor ? p.id : mayor) + 1;
@@ -158,6 +218,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
     }
 
     final precio = leerNumero(_precioBase.text) ?? 0;
+    final codigo = _codigo.text.trim();
 
     try {
       final nuevo = _catalogo.crear(
@@ -177,7 +238,9 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
               seCompra: _compraSuelto,
               seVende: precio > 0,
               precioVenta: precio,
+              codigoBarras: codigo.isEmpty ? null : codigo,
             ),
+            ..._fraccionesConPrecio(),
             ..._empaques,
           ],
         ),
@@ -254,6 +317,14 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             decoration: const InputDecoration(
                               labelText: 'Nombre del producto',
                             ),
+                          ),
+                          const SizedBox(height: 12),
+                          CampoCodigo(
+                            control: _codigo,
+                            etiqueta: 'Código de barras (opcional)',
+                            ayuda:
+                                'Si es de la caja o el fardo, ponlo en esa '
+                                'presentación.',
                           ),
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
@@ -369,6 +440,40 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                               helperText: 'Déjalo vacío si no lo vendes suelto',
                             ),
                           ),
+                          if (_unidad.fraccionable) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                for (final (clave, texto, control) in [
+                                  ('producto-cuarto', '¼', _precioCuarto),
+                                  ('producto-medio', '½', _precioMedio),
+                                ]) ...[
+                                  if (control == _precioMedio)
+                                    const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextField(
+                                      key: Key(clave),
+                                      controller: control,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      decoration: InputDecoration(
+                                        labelText:
+                                            'Precio $texto ${_unidad.simbolo}',
+                                        prefixText: 'S/ ',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Opcional. Sin precio propio, la fracción se cobra proporcional.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
                           CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text('También lo compro por $unidad'),
@@ -400,6 +505,8 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                                   if (p.seCompra) 'compra',
                                   if (p.seVende)
                                     'venta ${formatMoney(p.precioVenta)}',
+                                  if (p.codigoBarras != null)
+                                    'cód. ${p.codigoBarras}',
                                 ].join(' · '),
                               ),
                               trailing: IconButton(

@@ -10,7 +10,18 @@ import '../modules/boton_acciones.dart';
 class ModuloPage extends StatelessWidget {
   final AppModulo modulo;
 
-  const ModuloPage({super.key, required this.modulo});
+  /// Las acciones que ya funcionan aunque el módulo no tenga pantalla propia.
+  final Map<String, VoidCallback> construidas;
+
+  /// Qué decir mientras no haya pantalla propia.
+  final String mensaje;
+
+  const ModuloPage({
+    super.key,
+    required this.modulo,
+    this.construidas = const {},
+    this.mensaje = 'Este módulo está en construcción.',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -23,12 +34,12 @@ class ModuloPage extends StatelessWidget {
               child: AppEmptyState(
                 icon: modulo.icono,
                 title: modulo.titulo,
-                message: 'Este módulo está en construcción.',
+                message: mensaje,
               ),
             ),
           ],
         ),
-        BotonAcciones(modulo: modulo),
+        BotonAcciones(modulo: modulo, construidas: construidas),
       ],
     );
   }

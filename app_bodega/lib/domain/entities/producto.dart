@@ -25,8 +25,10 @@ enum UnidadBase {
 
 /// Los empaques más comunes, con su código SUNAT.
 enum TipoEmpaque {
-  saco('Saco', 'SA'),
-  arroba('Arroba', 'NIU'),
+  saco('Saco', 'SA', pesoUsual: 50),
+  quintal('Quintal', 'NIU', pesoUsual: 46, soloPeso: true),
+  medioQuintal('½ quintal', 'NIU', pesoUsual: 23, soloPeso: true),
+  arroba('Arroba', 'NIU', pesoUsual: 11.5, soloPeso: true),
   caja('Caja', 'BX'),
   fardo('Fardo', 'BE'),
   paquete('Paquete', 'PK'),
@@ -35,10 +37,21 @@ enum TipoEmpaque {
   docena('Docena', 'DZN'),
   otro('Otro', 'NIU');
 
-  const TipoEmpaque(this.nombre, this.codigoSunat);
+  const TipoEmpaque(
+    this.nombre,
+    this.codigoSunat, {
+    this.pesoUsual,
+    this.soloPeso = false,
+  });
 
   final String nombre;
   final String codigoSunat;
+
+  /// Kilos que suele traer; se propone y se puede cambiar.
+  final double? pesoUsual;
+
+  /// Medidas de peso: solo tienen sentido en productos por kilo.
+  final bool soloPeso;
 }
 
 /// Una forma de comprar o vender el producto: "Saco 50 kg", "Caja x 48".
@@ -68,7 +81,21 @@ class Presentacion {
 
   /// La presentación de la propia unidad base ("Kilo", "Unidad").
   bool get esBase => factor == 1;
+
+  Presentacion copyWith({bool? seCompra, String? codigoBarras}) => Presentacion(
+    id: id,
+    nombre: nombre,
+    factor: factor,
+    codigoSunat: codigoSunat,
+    seCompra: seCompra ?? this.seCompra,
+    seVende: seVende,
+    precioVenta: precioVenta,
+    codigoBarras: codigoBarras ?? this.codigoBarras,
+  );
 }
+
+/// Un producto y una de sus presentaciones: a lo que apunta un código de barras.
+typedef Hallazgo = ({Producto producto, Presentacion presentacion});
 
 class Producto {
   /// 0 mientras no se haya guardado.
@@ -100,19 +127,23 @@ class Producto {
     this.costoPromedio = 0,
   });
 
-  Producto copyWith({int? id, double? stock, double? costoPromedio}) =>
-      Producto(
-        id: id ?? this.id,
-        nombre: nombre,
-        marca: marca,
-        submarca: submarca,
-        categoria: categoria,
-        subcategoria: subcategoria,
-        unidadBase: unidadBase,
-        presentaciones: presentaciones,
-        stock: stock ?? this.stock,
-        costoPromedio: costoPromedio ?? this.costoPromedio,
-      );
+  Producto copyWith({
+    int? id,
+    List<Presentacion>? presentaciones,
+    double? stock,
+    double? costoPromedio,
+  }) => Producto(
+    id: id ?? this.id,
+    nombre: nombre,
+    marca: marca,
+    submarca: submarca,
+    categoria: categoria,
+    subcategoria: subcategoria,
+    unidadBase: unidadBase,
+    presentaciones: presentaciones ?? this.presentaciones,
+    stock: stock ?? this.stock,
+    costoPromedio: costoPromedio ?? this.costoPromedio,
+  );
 }
 
 /// Una marca con sus submarcas, o una categoría con sus subcategorías.
@@ -143,6 +174,9 @@ class Movimiento {
 
   final double stockResultante;
 
+  /// Venta pesada o medida al momento (250 g), no un número de empaques.
+  final bool suelto;
+
   const Movimiento({
     required this.tipo,
     required this.fecha,
@@ -152,5 +186,6 @@ class Movimiento {
     required this.importe,
     required this.stockResultante,
     this.ganancia,
+    this.suelto = false,
   });
 }

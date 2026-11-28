@@ -10,7 +10,9 @@ import '../modules/modulos.dart';
 import 'dashboard_page.dart';
 import 'mas_modulos_page.dart';
 import 'modulo_page.dart';
+import 'producto_form_page.dart';
 import 'productos_page.dart';
+import 'recepcion_page.dart';
 
 /// Cuántos lugares tiene la barra inferior del celular; si hay más módulos, el
 /// último es "Más".
@@ -49,10 +51,35 @@ class _MainShellPageState extends State<MainShellPage> {
     if (index >= 0) _abrir(index);
   }
 
+  void _empujar(Widget pagina) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => pagina));
+
+  void _recibir({bool escanear = false}) =>
+      _empujar(RecepcionPage(catalogo: _catalogo, escanearAlAbrir: escanear));
+
+  void _nuevoProducto() => _empujar(ProductoFormPage(catalogo: _catalogo));
+
   /// La pantalla de cada módulo. Los que aún no tienen la suya muestran la
   /// genérica.
   Widget _contenido(AppModulo modulo) => switch (modulo.slug) {
-    'dashboard' => DashboardPage(modulo: modulo, onAbrir: _abrirPorSlug),
+    'dashboard' => DashboardPage(
+      modulo: modulo,
+      onAbrir: _abrirPorSlug,
+      construidas: {
+        'Registrar compra': _recibir,
+        'Nuevo producto': _nuevoProducto,
+      },
+    ),
+    'compras' => ModuloPage(
+      modulo: modulo,
+      mensaje:
+          'Para recibir mercadería usa "Acciones" → "Registrar compra". '
+          'El historial de compras está en construcción.',
+      construidas: {
+        'Registrar compra': _recibir,
+        'Escanear producto': () => _recibir(escanear: true),
+      },
+    ),
     'productos' => ProductosPage(modulo: modulo, catalogo: _catalogo),
     _ => ModuloPage(modulo: modulo),
   };

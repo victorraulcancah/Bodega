@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../domain/entities/producto.dart';
+import '../domain/logic/recepcion.dart';
 import '../domain/logic/reglas_inventario.dart';
 import '../domain/repositories/catalogo_repository.dart';
 
@@ -89,10 +90,76 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       );
     }
 
+    final codigos = <String>{};
+    for (final presentacion in producto.presentaciones) {
+      final codigo = presentacion.codigoBarras?.trim() ?? '';
+      if (codigo.isEmpty) continue;
+      if (!codigos.add(codigo)) {
+        throw ErrorInventario(
+          'El código $codigo está repetido en este producto.',
+        );
+      }
+      _exigirCodigoLibre(codigo);
+    }
+
     final nuevo = producto.copyWith(id: _siguienteId++);
     _productos.add(nuevo);
     notifyListeners();
     return nuevo;
+  }
+
+  @override
+  Hallazgo? buscarPorCodigo(String codigo) {
+    final buscado = codigo.trim();
+    if (buscado.isEmpty) return null;
+
+    for (final producto in _productos) {
+      for (final presentacion in producto.presentaciones) {
+        if (presentacion.codigoBarras == buscado) {
+          return (producto: producto, presentacion: presentacion);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Un código de barras apunta a una sola presentación de un solo producto.
+  void _exigirCodigoLibre(String codigo) {
+    final usado = buscarPorCodigo(codigo);
+    if (usado != null) {
+      throw ErrorInventario(
+        'El código $codigo ya es de ${usado.producto.nombre} '
+        '(${usado.presentacion.nombre}).',
+      );
+    }
+  }
+
+  @override
+  void asignarCodigo(int productoId, int presentacionId, String codigo) {
+    final limpio = codigo.trim();
+    if (limpio.isEmpty) {
+      throw const ErrorInventario('El código de barras está vacío.');
+    }
+    _exigirCodigoLibre(limpio);
+
+    final actual = producto(productoId);
+    _reemplazar(
+      actual.copyWith(
+        presentaciones: [
+          for (final p in actual.presentaciones)
+            p.id == presentacionId ? p.copyWith(codigoBarras: limpio) : p,
+        ],
+      ),
+    );
+    notifyListeners();
+  }
+
+  @override
+  void recibir(List<LineaCompra> lineas) {
+    // Primero se calcula todo; si algo falla no se guarda nada.
+    for (final resultado in calcularRecepcion(lineas, producto)) {
+      _aplicar(resultado);
+    }
   }
 
   @override
@@ -120,11 +187,18 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
     ),
   );
 
+  @override
+  void venderSuelto(int productoId, double unidades, double importe) =>
+      _aplicar(registrarVentaSuelta(producto(productoId), unidades, importe));
+
+  void _reemplazar(Producto producto) {
+    final i = _productos.indexWhere((p) => p.id == producto.id);
+    _productos[i] = producto;
+  }
+
   void _aplicar(Resultado resultado) {
-    final id = resultado.producto.id;
-    final i = _productos.indexWhere((p) => p.id == id);
-    _productos[i] = resultado.producto;
-    (_movimientos[id] ??= []).add(resultado.movimiento);
+    _reemplazar(resultado.producto);
+    (_movimientos[resultado.producto.id] ??= []).add(resultado.movimiento);
     notifyListeners();
   }
 
@@ -156,17 +230,30 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
         unidadBase: UnidadBase.kilogramo,
         presentaciones: [
           kilo,
-          Presentacion(
-            id: 2,
-            nombre: 'Medio kilo',
-            factor: 0.5,
-            precioVenta: 2.2,
-          ),
+          // Precios propios para las fracciones, algo por encima del kilo.
+          Presentacion(id: 5, nombre: '¼ kg', factor: 0.25, precioVenta: 1.2),
+          Presentacion(id: 2, nombre: '½ kg', factor: 0.5, precioVenta: 2.2),
+          // Se compran y se venden enteros.
           Presentacion(
             id: 3,
             nombre: 'Arroba 11.5 kg',
             factor: 11.5,
+            seCompra: true,
             precioVenta: 45,
+          ),
+          Presentacion(
+            id: 6,
+            nombre: '½ quintal 23 kg',
+            factor: 23,
+            seCompra: true,
+            precioVenta: 88,
+          ),
+          Presentacion(
+            id: 7,
+            nombre: 'Quintal 46 kg',
+            factor: 46,
+            seCompra: true,
+            precioVenta: 172,
           ),
           saco,
         ],
@@ -183,12 +270,14 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       codigoSunat: 'BE',
       seCompra: true,
       precioVenta: 235,
+      codigoBarras: '7750000000021',
     );
     const bolsa = Presentacion(
       id: 1,
       nombre: 'Unidad',
       factor: 1,
       precioVenta: 24.9,
+      codigoBarras: '7750000000014',
     );
     final empaquetado = crear(
       const Producto(
@@ -212,6 +301,7 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
       codigoSunat: 'BX',
       seCompra: true,
       precioVenta: 34,
+      codigoBarras: '7750000000045',
     );
     const sixPack = Presentacion(
       id: 2,
@@ -229,7 +319,13 @@ class CatalogoDemo extends ChangeNotifier implements CatalogoRepository {
         subcategoria: 'Saladas',
         unidadBase: UnidadBase.unidad,
         presentaciones: [
-          Presentacion(id: 1, nombre: 'Unidad', factor: 1, precioVenta: 0.8),
+          Presentacion(
+            id: 1,
+            nombre: 'Unidad',
+            factor: 1,
+            precioVenta: 0.8,
+            codigoBarras: '7750000000038',
+          ),
           sixPack,
           caja,
         ],

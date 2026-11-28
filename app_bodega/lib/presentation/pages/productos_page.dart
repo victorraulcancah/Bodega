@@ -7,6 +7,8 @@ import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
+import '../utils/barcode_scanner.dart';
+import '../widgets/codigo_nuevo.dart';
 import 'producto_detalle_page.dart';
 import 'producto_form_page.dart';
 
@@ -33,6 +35,25 @@ class _ProductosPageState extends State<ProductosPage> {
 
   void _nuevo() => _abrir(ProductoFormPage(catalogo: widget.catalogo));
 
+  void _ver(Producto producto) => _abrir(
+    ProductoDetallePage(catalogo: widget.catalogo, productoId: producto.id),
+  );
+
+  /// Abre el producto del código leído; si nadie lo tiene, ofrece registrarlo.
+  Future<void> _escanear() async {
+    final codigo = await BarcodeScanner.scan(context);
+    if (codigo == null || !mounted) return;
+
+    final hallazgo =
+        widget.catalogo.buscarPorCodigo(codigo) ??
+        await registrarCodigoNuevo(
+          context,
+          catalogo: widget.catalogo,
+          codigo: codigo,
+        );
+    if (hallazgo != null && mounted) _ver(hallazgo.producto);
+  }
+
   bool _coincide(Producto p) {
     final texto = [
       p.nombre,
@@ -40,6 +61,8 @@ class _ProductosPageState extends State<ProductosPage> {
       p.submarca,
       p.categoria,
       p.subcategoria,
+      // Así una pistola lectora también encuentra desde el buscador.
+      for (final presentacion in p.presentaciones) presentacion.codigoBarras,
     ].whereType<String>().join(' ').toLowerCase();
     return texto.contains(_busqueda.trim().toLowerCase());
   }
@@ -60,7 +83,7 @@ class _ProductosPageState extends State<ProductosPage> {
               child: TextField(
                 onChanged: (texto) => setState(() => _busqueda = texto),
                 decoration: const InputDecoration(
-                  hintText: 'Buscar por nombre, marca o categoría',
+                  hintText: 'Buscar por nombre, marca o código',
                   prefixIcon: Icon(Icons.search),
                   contentPadding: EdgeInsets.symmetric(vertical: 12),
                 ),
@@ -88,12 +111,7 @@ class _ProductosPageState extends State<ProductosPage> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, i) => _TarjetaProducto(
                       producto: productos[i],
-                      onTap: () => _abrir(
-                        ProductoDetallePage(
-                          catalogo: widget.catalogo,
-                          productoId: productos[i].id,
-                        ),
-                      ),
+                      onTap: () => _ver(productos[i]),
                     ),
                   );
                 },
@@ -103,7 +121,7 @@ class _ProductosPageState extends State<ProductosPage> {
         ),
         BotonAcciones(
           modulo: widget.modulo,
-          construidas: {'Nuevo producto': _nuevo},
+          construidas: {'Nuevo producto': _nuevo, 'Escanear código': _escanear},
         ),
       ],
     );

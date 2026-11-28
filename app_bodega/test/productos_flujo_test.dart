@@ -56,6 +56,9 @@ void main() {
     expect(find.text('Costo promedio: S/ 2.80 por kg'), findsOneWidget);
 
     await tocar(tester, find.text('Guardar compra'));
+    // La tarjeta del stock quedó arriba, fuera de la pantalla.
+    await tester.drag(find.byType(ListView).last, const Offset(0, 600));
+    await tester.pumpAndSettle();
     expect(find.text('100 kg'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

@@ -15,11 +15,15 @@ class DashboardPage extends StatelessWidget {
   /// Abre otro módulo por su `slug`.
   final ValueChanged<String> onAbrir;
 
+  /// Las acciones del botón "Acciones" que ya funcionan.
+  final Map<String, VoidCallback> construidas;
+
   const DashboardPage({
     super.key,
     required this.modulo,
     required this.onAbrir,
     this.resumen = const ResumenDashboard(),
+    this.construidas = const {},
   });
 
   static const _dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -139,7 +143,7 @@ class DashboardPage extends StatelessWidget {
             ),
           ],
         ),
-        BotonAcciones(modulo: modulo),
+        BotonAcciones(modulo: modulo, construidas: construidas),
       ],
     );
   }

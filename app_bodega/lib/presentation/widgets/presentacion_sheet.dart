@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/reglas_inventario.dart';
+import 'campo_codigo.dart';
 import 'numeros.dart';
 
 /// Hoja para agregar una presentación (saco, caja, fardo...). Devuelve la
@@ -33,6 +34,7 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
   final _nombre = TextEditingController();
   final _factor = TextEditingController();
   final _precio = TextEditingController();
+  final _codigo = TextEditingController();
   bool _seCompra = true;
   bool _seVende = true;
   String? _error;
@@ -40,11 +42,26 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
   /// Mientras la persona no escriba un nombre propio, se arma solo.
   String _sugerido = '';
 
+  /// Igual con el peso usual del empaque (quintal = 46 kg).
+  String _pesoSugerido = '';
+
+  void _elegir(TipoEmpaque tipo) => setState(() {
+    _tipo = tipo;
+    if (widget.unidad == UnidadBase.kilogramo &&
+        _factor.text == _pesoSugerido) {
+      final peso = tipo.pesoUsual;
+      _pesoSugerido = peso == null ? '' : textoCantidad(peso);
+      _factor.text = _pesoSugerido;
+    }
+    _sugerirNombre();
+  });
+
   @override
   void dispose() {
     _nombre.dispose();
     _factor.dispose();
     _precio.dispose();
+    _codigo.dispose();
     super.dispose();
   }
 
@@ -87,6 +104,8 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
       return;
     }
 
+    final codigo = _codigo.text.trim();
+
     Navigator.pop(
       context,
       Presentacion(
@@ -97,6 +116,7 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
         seCompra: _seCompra,
         seVende: _seVende,
         precioVenta: _seVende ? precio : 0,
+        codigoBarras: codigo.isEmpty ? null : codigo,
       ),
     );
   }
@@ -128,14 +148,12 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
               runSpacing: 4,
               children: [
                 for (final tipo in TipoEmpaque.values)
-                  ChoiceChip(
-                    label: Text(tipo.nombre),
-                    selected: _tipo == tipo,
-                    onSelected: (_) => setState(() {
-                      _tipo = tipo;
-                      _sugerirNombre();
-                    }),
-                  ),
+                  if (!tipo.soloPeso || unidad == UnidadBase.kilogramo)
+                    ChoiceChip(
+                      label: Text(tipo.nombre),
+                      selected: _tipo == tipo,
+                      onSelected: (_) => _elegir(tipo),
+                    ),
               ],
             ),
             const SizedBox(height: 12),
@@ -181,6 +199,11 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
                   prefixText: 'S/ ',
                 ),
               ),
+            const SizedBox(height: 12),
+            CampoCodigo(
+              control: _codigo,
+              etiqueta: 'Código de barras (opcional)',
+            ),
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(

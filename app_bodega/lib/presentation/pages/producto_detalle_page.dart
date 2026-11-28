@@ -160,7 +160,10 @@ class ProductoDetallePage extends StatelessWidget {
                               ),
                             ),
                           for (final m in movimientos)
-                            _FilaMovimiento(movimiento: m, simbolo: simbolo),
+                            _FilaMovimiento(
+                              movimiento: m,
+                              unidad: p.unidadBase,
+                            ),
                         ],
                       ),
                     ),
@@ -197,6 +200,7 @@ class _FilaPresentacion extends StatelessWidget {
           '= ${textoCantidad(p.factor)} ${producto.unidadBase.simbolo}',
           if (costo > 0) 'cuesta ${formatMoney(costo)}',
           if (p.seCompra) 'se compra',
+          if (p.codigoBarras != null) 'cód. ${p.codigoBarras}',
         ].join(' · '),
       ),
       trailing: !p.seVende
@@ -227,9 +231,9 @@ class _FilaPresentacion extends StatelessWidget {
 
 class _FilaMovimiento extends StatelessWidget {
   final Movimiento movimiento;
-  final String simbolo;
+  final UnidadBase unidad;
 
-  const _FilaMovimiento({required this.movimiento, required this.simbolo});
+  const _FilaMovimiento({required this.movimiento, required this.unidad});
 
   @override
   Widget build(BuildContext context) {
@@ -244,12 +248,13 @@ class _FilaMovimiento extends StatelessWidget {
         color: compra ? scheme.primary : const Color(0xFFD97706),
       ),
       title: Text(
-        '${compra ? 'Compra' : 'Venta'}: ${textoCantidad(m.cantidad)} × ${m.presentacion}',
+        '${compra ? 'Compra' : 'Venta'}: '
+        '${m.suelto ? describirMedida(unidad, m.unidadesBase) : '${textoCantidad(m.cantidad)} × ${m.presentacion}'}',
       ),
       subtitle: Text(
         [
-          '${compra ? '+' : '−'}${textoCantidad(m.unidadesBase)} $simbolo',
-          'queda ${textoCantidad(m.stockResultante)} $simbolo',
+          '${compra ? '+' : '−'}${textoCantidad(m.unidadesBase)} ${unidad.simbolo}',
+          'queda ${textoCantidad(m.stockResultante)} ${unidad.simbolo}',
           if (m.ganancia != null) 'ganó ${formatMoney(m.ganancia!)}',
         ].join(' · '),
       ),
