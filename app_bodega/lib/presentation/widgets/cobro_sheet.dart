@@ -7,28 +7,36 @@ import 'numeros.dart';
 /// Los billetes con los que se suele pagar.
 const _billetes = [10.0, 20.0, 50.0, 100.0, 200.0];
 
-/// Hoja para cobrar: cómo paga el cliente y cuánto vuelto le toca. Devuelve el
-/// [Pago], o null si se cierra.
-Future<Pago?> pedirPago(BuildContext context, {required double total}) =>
-    showModalBottomSheet<Pago>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => _CobroSheet(total: total),
-    );
+/// Hoja para cobrar con uno de los [medios] de la bodega (al menos uno).
+/// Devuelve el [Pago], o null si se cierra.
+Future<Pago?> pedirPago(
+  BuildContext context, {
+  required double total,
+  required List<MedioPago> medios,
+}) => showModalBottomSheet<Pago>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => _CobroSheet(total: total, medios: medios),
+);
 
 class _CobroSheet extends StatefulWidget {
   final double total;
+  final List<MedioPago> medios;
 
-  const _CobroSheet({required this.total});
+  const _CobroSheet({required this.total, required this.medios});
 
   @override
   State<_CobroSheet> createState() => _CobroSheetState();
 }
 
 class _CobroSheetState extends State<_CobroSheet> {
-  MedioPago _medio = MedioPago.efectivo;
+  /// Empieza en efectivo, que es lo más común.
+  late MedioPago _medio = widget.medios.firstWhere(
+    (m) => m.tipo == TipoPago.efectivo,
+    orElse: () => widget.medios.first,
+  );
 
   /// Empieza con el pago exacto.
   late final _recibido = TextEditingController(
@@ -43,20 +51,20 @@ class _CobroSheetState extends State<_CobroSheet> {
     super.dispose();
   }
 
-  Pago get _pago => switch (_medio) {
-    MedioPago.efectivo => Pago(
+  Pago get _pago => switch (_medio.tipo) {
+    TipoPago.efectivo => Pago(
       _medio,
       recibido: leerNumero(_recibido.text) ?? 0,
     ),
-    MedioPago.fiado => Pago(_medio, cliente: _cliente.text.trim()),
-    MedioPago.yape || MedioPago.plin => Pago(_medio),
+    TipoPago.credito => Pago(_medio, cliente: _cliente.text.trim()),
+    TipoPago.digital => Pago(_medio),
   };
 
   /// Lo que falta para poder confirmar. El servidor lo vuelve a revisar.
-  String? _problema(Pago pago) => switch (pago.medio) {
-    MedioPago.efectivo when pago.recibido! < widget.total - 0.001 =>
+  String? _problema(Pago pago) => switch (pago.medio.tipo) {
+    TipoPago.efectivo when pago.recibido! < widget.total - 0.001 =>
       'Faltan ${formatMoney(widget.total - pago.recibido!)}.',
-    MedioPago.fiado when pago.cliente!.isEmpty =>
+    TipoPago.credito when pago.cliente!.isEmpty =>
       'Escribe quién se lleva fiado.',
     _ => null,
   };
@@ -71,6 +79,7 @@ class _CobroSheetState extends State<_CobroSheet> {
     final theme = Theme.of(context);
     final pago = _pago;
     final problema = _problema(pago);
+    final detalle = _medio.detalle;
 
     return Padding(
       // Sube con el teclado.
@@ -96,17 +105,22 @@ class _CobroSheetState extends State<_CobroSheet> {
             Wrap(
               spacing: 8,
               children: [
-                for (final medio in MedioPago.values)
+                for (final medio in widget.medios)
                   ChoiceChip(
                     label: Text(medio.nombre),
-                    selected: _medio == medio,
+                    selected: _medio.id == medio.id,
                     onSelected: (_) => setState(() => _medio = medio),
                   ),
               ],
             ),
             const SizedBox(height: 12),
-            ...switch (_medio) {
-              MedioPago.efectivo => [
+            if (detalle != null) ...[
+              // El número de Yape o la cuenta, para dictarlo.
+              Text(detalle, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+            ],
+            ...switch (_medio.tipo) {
+              TipoPago.efectivo => [
                 TextField(
                   key: const Key('cobro-recibido'),
                   controller: _recibido,
@@ -145,7 +159,7 @@ class _CobroSheetState extends State<_CobroSheet> {
                   ),
                 ],
               ],
-              MedioPago.fiado => [
+              TipoPago.credito => [
                 TextField(
                   key: const Key('cobro-cliente'),
                   controller: _cliente,
@@ -157,7 +171,7 @@ class _CobroSheetState extends State<_CobroSheet> {
                   ),
                 ),
               ],
-              MedioPago.yape || MedioPago.plin => [
+              TipoPago.digital => [
                 Text(
                   'Confirma que el pago llegó antes de entregar.',
                   style: theme.textTheme.bodyMedium,

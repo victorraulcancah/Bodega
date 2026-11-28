@@ -3,6 +3,7 @@ library;
 
 import '../../core/network/api_client.dart';
 import '../../domain/entities/acceso.dart';
+import '../../domain/entities/caja.dart';
 import '../../domain/entities/cotizacion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
@@ -114,7 +115,8 @@ Venta ventaDe(Json json) => Venta(
   numero: json['numero_completo'] as String,
   fecha: DateTime.parse(json['fecha'] as String),
   lineas: [for (final l in lista(json['lineas'])) movimientoDe(l)],
-  medio: MedioPago.values.byName(json['medio_pago'] as String),
+  medio: (json['medio_pago'] as Json)['nombre'] as String,
+  tipo: TipoPago.values.byName((json['medio_pago'] as Json)['tipo'] as String),
   recibido: _numeroONulo(json['recibido']),
   vuelto: _numero(json['vuelto']),
   cliente: json['cliente'] as String?,
@@ -198,4 +200,61 @@ Empleado empleadoDe(Json json) => Empleado(
   rolId: json['rol_id'] as int?,
   rolNombre: json['rol_nombre'] as String,
   activo: json['activo'] as bool,
+);
+
+MedioPago medioPagoDe(Json json) => MedioPago(
+  id: json['id'] as int,
+  nombre: json['nombre'] as String,
+  tipo: TipoPago.values.byName(json['tipo'] as String),
+  detalle: json['detalle'] as String?,
+  activo: json['activo'] as bool,
+);
+
+Caja cajaDe(Json json) {
+  final cerrada = json['cerrada_el'] as String?;
+
+  return Caja(
+    id: json['id'] as int,
+    abierta: json['abierta'] as bool,
+    abiertaEl: DateTime.parse(json['abierta_el'] as String),
+    abiertaPor: json['abierta_por'] as String?,
+    cerradaEl: cerrada == null ? null : DateTime.parse(cerrada),
+    cerradaPor: json['cerrada_por'] as String?,
+    apertura: _numero(json['monto_apertura']),
+    cobros: [
+      for (final c in lista(json['cobros']))
+        CobroCaja(
+          nombre: c['nombre'] as String,
+          tipo: TipoPago.values.byName(c['tipo'] as String),
+          total: _numero(c['total']),
+          cantidad: c['cantidad'] as int,
+        ),
+    ],
+    ingresos: _numero(json['ingresos']),
+    egresos: _numero(json['egresos']),
+    esperado: _numero(json['esperado']),
+    contado: _numeroONulo(json['monto_contado']),
+    diferencia: _numeroONulo(json['diferencia']),
+    observacion: json['observacion'] as String?,
+    movimientos: [
+      for (final m in lista(json['movimientos']))
+        MovimientoCaja(
+          tipo: TipoCaja.values.byName(m['tipo'] as String),
+          monto: _numero(m['monto']),
+          motivo: m['motivo'] as String,
+          fecha: DateTime.parse(m['fecha'] as String),
+          usuario: m['usuario'] as String?,
+        ),
+    ],
+  );
+}
+
+CajaCerrada cajaCerradaDe(Json json) => CajaCerrada(
+  id: json['id'] as int,
+  abiertaEl: DateTime.parse(json['abierta_el'] as String),
+  cerradaEl: DateTime.parse(json['cerrada_el'] as String),
+  cerradaPor: json['cerrada_por'] as String?,
+  esperado: _numero(json['esperado']),
+  contado: _numero(json['monto_contado']),
+  diferencia: _numero(json['diferencia']),
 );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/resumen_dashboard.dart';
+import '../../domain/repositories/caja_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
@@ -14,6 +15,9 @@ class DashboardPage extends StatelessWidget {
 
   /// De aquí salen lo vendido y ganado hoy; null si el rol no ve las ventas.
   final VentasRepository? ventas;
+
+  /// De aquí sale lo que hay en caja; null si el rol no la ve.
+  final CajaRepository? caja;
 
   /// Los módulos que el usuario puede abrir.
   final Set<String> visibles;
@@ -30,13 +34,15 @@ class DashboardPage extends StatelessWidget {
     required this.onAbrir,
     required this.visibles,
     this.ventas,
+    this.caja,
     this.construidas = const {},
   });
 
+  /// Vuelve a pedir las cifras.
+  Future<void> _recargar() => Future.wait([?ventas?.cargar(), ?caja?.cargar()]);
+
   @override
   Widget build(BuildContext context) {
-    final fuente = ventas;
-
     return Stack(
       children: [
         Column(
@@ -47,23 +53,24 @@ class DashboardPage extends StatelessWidget {
               subtitle: 'Resumen de tu bodega',
             ),
             Expanded(
-              child: fuente == null
-                  ? _contenido(const ResumenDashboard())
-                  : ListenableBuilder(
-                      listenable: fuente,
-                      builder: (context, _) => RefreshIndicator(
-                        onRefresh: fuente.cargar,
-                        child: _contenido(
-                          ResumenDashboard(
-                            ventasHoy: fuente.resumen.total,
-                            gananciaHoy: fuente.resumen.ganancia ?? 0,
-                          ),
-                          // Mientras llegan, los ceros no son todavía la cifra.
-                          cargando: fuente.cargando,
-                          error: fuente.error,
-                        ),
-                      ),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([?ventas, ?caja]),
+                builder: (context, _) => RefreshIndicator(
+                  onRefresh: _recargar,
+                  child: _contenido(
+                    ResumenDashboard(
+                      ventasHoy: ventas?.resumen.total ?? 0,
+                      gananciaHoy: ventas?.resumen.ganancia ?? 0,
+                      enCaja: caja?.actual?.esperado ?? 0,
                     ),
+                    // Mientras llegan, los ceros no son todavía la cifra.
+                    cargando:
+                        (ventas?.cargando ?? false) ||
+                        (caja?.cargando ?? false),
+                    error: ventas?.error ?? caja?.error,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -103,7 +110,9 @@ class DashboardPage extends StatelessWidget {
       ),
       (
         'caja',
-        'En caja',
+        (caja?.conocida ?? false) && caja?.actual == null
+            ? 'Caja cerrada'
+            : 'En caja',
         resumen.enCaja,
         Icons.account_balance_wallet,
         const Color(0xFF0E90C7),

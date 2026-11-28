@@ -16,6 +16,8 @@ const direccion = 'http://prueba/api';
 const todos = {
   'dashboard.ver', 'ventas.ver', 'ventas.crear', 'ventas.rebajar',
   'compras.ver', 'compras.crear', 'almacen.ver', 'kardex.ver',
+  'caja.abrir', 'caja.movimientos', 'metodos-de-pago.ver',
+  'metodos-de-pago.crear',
   'lista-de-precios.ver', 'caja.ver', 'cuentas-por-cobrar.ver',
   'cuentas-por-pagar.ver', 'ganancias.ver', 'clientes.ver',
   'proveedores.ver', 'productos.ver', 'productos.crear', 'comprobantes.ver',
@@ -104,6 +106,14 @@ Json _producto(
   'presentaciones': presentaciones,
 };
 
+Json _medio(int id, String nombre, String tipo, {String? detalle}) => {
+  'id': id,
+  'nombre': nombre,
+  'tipo': tipo,
+  'detalle': detalle,
+  'activo': true,
+};
+
 /// Imita la API con lo justo: guarda lo que la app envía y responde como el
 /// backend. Las reglas de verdad se prueban allá.
 class ServidorFalso {
@@ -118,6 +128,16 @@ class ServidorFalso {
   final respuestas = <String, http.Response Function(Pedido)>{};
 
   final ventas = <Json>[];
+
+  final medios = <Json>[
+    _medio(1, 'Efectivo', 'efectivo'),
+    _medio(2, 'Yape', 'digital', detalle: 'Yape 999 888 777'),
+    _medio(3, 'Fiado', 'credito'),
+  ];
+
+  /// El turno abierto; null con la caja cerrada.
+  Json? caja;
+  final cierres = <Json>[];
   final roles = <Json>[
     {
       'id': 7,
@@ -331,11 +351,17 @@ class ServidorFalso {
         final c = _calcular(p.cuerpo!);
         if (c.error != null) return invalido('lineas.0', c.error!);
         final recibido = p.cuerpo!['recibido'] as num?;
+        final medio = medios.firstWhere(
+          (m) => m['id'] == p.cuerpo!['medio_pago_id'],
+        );
+        if (medio['tipo'] == 'efectivo' && caja != null) {
+          caja!['esperado'] = (caja!['esperado'] as num) + c.total;
+        }
         final venta = {
           'id': ventas.length + 1,
           'numero_completo': 'NV-00000${ventas.length + 1}',
           'fecha': '2026-11-28 10:00:00',
-          'medio_pago': p.cuerpo!['medio_pago'],
+          'medio_pago': medio,
           'recibido': recibido,
           'vuelto': recibido == null
               ? 0
@@ -350,6 +376,68 @@ class ServidorFalso {
         };
         ventas.insert(0, venta);
         return json({'data': venta}, 201);
+      case 'GET medios-pago':
+        return json({
+          'data': p.consulta['todos'] == '1'
+              ? medios
+              : [
+                  for (final m in medios)
+                    if (m['activo'] == true) m,
+                ],
+        });
+      case 'POST medios-pago':
+        medios.add({...p.cuerpo!, 'id': medios.length + 1, 'activo': true});
+        return json({'data': medios.last}, 201);
+      case 'GET caja':
+        return json({'data': caja});
+      case 'POST caja/abrir':
+        final apertura = p.cuerpo!['monto_apertura'] as num;
+        caja = {
+          'id': cierres.length + 1,
+          'abierta': true,
+          'abierta_el': '2026-11-28 08:00:00',
+          'abierta_por': 'Ana Prueba',
+          'cerrada_el': null,
+          'monto_apertura': apertura,
+          'cobros': <Json>[],
+          'ingresos': 0,
+          'egresos': 0,
+          'esperado': apertura,
+          'movimientos': <Json>[],
+        };
+        return json({'data': caja}, 201);
+      case 'POST caja/movimientos':
+        final monto = p.cuerpo!['monto'] as num;
+        final ingreso = p.cuerpo!['tipo'] == 'ingreso';
+        final campo = ingreso ? 'ingresos' : 'egresos';
+        if (!ingreso && monto > (caja!['esperado'] as num)) {
+          return invalido('monto', 'No hay tanto efectivo.');
+        }
+        caja![campo] = (caja![campo] as num) + monto;
+        caja!['esperado'] =
+            (caja!['esperado'] as num) + (ingreso ? monto : -monto);
+        (caja!['movimientos'] as List).insert(0, <String, dynamic>{
+          ...p.cuerpo!,
+          'fecha': '2026-11-28 09:00:00',
+          'usuario': 'Ana Prueba',
+        });
+        return json({'data': caja});
+      case 'POST caja/cerrar':
+        final contado = p.cuerpo!['monto_contado'] as num;
+        final cerrada = {
+          ...caja!,
+          'abierta': false,
+          'cerrada_el': '2026-11-28 20:00:00',
+          'cerrada_por': 'Ana Prueba',
+          'monto_contado': contado,
+          'diferencia': contado - (caja!['esperado'] as num),
+          'observacion': p.cuerpo!['observacion'],
+        };
+        cierres.insert(0, cerrada);
+        caja = null;
+        return json({'data': cerrada});
+      case 'GET cajas':
+        return json({'data': cierres});
       case 'POST compras':
         return json({
           'data': {'id': 1},

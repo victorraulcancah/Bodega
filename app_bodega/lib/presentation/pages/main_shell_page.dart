@@ -8,8 +8,10 @@ import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
+import 'caja_page.dart';
 import 'dashboard_page.dart';
 import 'mas_modulos_page.dart';
+import 'medios_pago_page.dart';
 import 'modulo_page.dart';
 import 'nueva_venta_page.dart';
 import 'perfil_page.dart';
@@ -64,6 +66,7 @@ class _MainShellPageState extends State<MainShellPage> {
       _datos.catalogo.cargar();
     }
     if (_usuario.puede('ventas.ver')) _datos.ventas.cargar();
+    if (_usuario.puede('caja.ver')) _datos.caja.cargar();
   }
 
   void _abrir(int index) {
@@ -92,6 +95,8 @@ class _MainShellPageState extends State<MainShellPage> {
     NuevaVentaPage(
       catalogo: _datos.catalogo,
       ventas: _datos.ventas,
+      medios: _datos.medios,
+      caja: _usuario.puede('caja.ver') ? _datos.caja : null,
       puedeCrear: _usuario.puede('productos.crear'),
       puedeRebajar: _usuario.puede('ventas.rebajar'),
       productoInicial: productoId,
@@ -106,6 +111,7 @@ class _MainShellPageState extends State<MainShellPage> {
       'dashboard' => DashboardPage(
         modulo: modulo,
         ventas: _usuario.puede('ventas.ver') ? _datos.ventas : null,
+        caja: _usuario.puede('caja.ver') ? _datos.caja : null,
         visibles: {for (final m in visibles) m.slug},
         onAbrir: (slug) => _abrir(visibles.indexWhere((m) => m.slug == slug)),
         construidas: {
@@ -139,6 +145,17 @@ class _MainShellPageState extends State<MainShellPage> {
         onVender: _usuario.puede('ventas.crear')
             ? (id) => _vender(productoId: id)
             : null,
+      ),
+      'caja' => CajaPage(
+        modulo: modulo,
+        caja: _datos.caja,
+        puedeAbrir: _usuario.puede('caja.abrir'),
+        puedeMover: _usuario.puede('caja.movimientos'),
+      ),
+      'metodos-de-pago' => MediosPagoPage(
+        modulo: modulo,
+        medios: _datos.medios,
+        puedeCrear: _usuario.puede('metodos-de-pago.crear'),
       ),
       'usuarios' => UsuariosPage(modulo: modulo, acceso: _datos.acceso),
       'roles' => RolesPage(modulo: modulo, acceso: _datos.acceso),

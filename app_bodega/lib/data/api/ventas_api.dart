@@ -11,7 +11,10 @@ import '../../domain/repositories/ventas_repository.dart';
 import 'mapeos.dart';
 
 class VentasApi extends ChangeNotifier implements VentasRepository {
-  VentasApi(this._api, this._catalogo);
+  VentasApi(this._api, this._catalogo, {this.alCobrar});
+
+  /// Lo que más hay que poner al día tras una venta (la caja).
+  final Future<void> Function()? alCobrar;
 
   final ApiClient _api;
   final CatalogoRepository _catalogo;
@@ -72,7 +75,7 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   }) async {
     final respuesta = await _api.enviar('ventas', {
       'referencia_externa': referencia,
-      'medio_pago': pago.medio.name,
+      'medio_pago_id': pago.medio.id,
       if (pago.recibido != null) 'recibido': pago.recibido,
       if (pago.cliente != null) 'cliente': pago.cliente,
       'lineas': lineas.map(lineaVentaAJson).toList(),
@@ -81,6 +84,7 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
 
     // La venta ya quedó: si esto falla, se ve al recargar.
     await cargar();
+    await alCobrar?.call();
     try {
       await _catalogo.refrescar(lineas.map((l) => l.producto.id));
     } on ApiException {

@@ -1,15 +1,34 @@
 import 'producto.dart';
 
-/// Cómo paga el cliente. Los nombres coinciden con los de la API.
-enum MedioPago {
-  efectivo('Efectivo'),
-  yape('Yape'),
-  plin('Plin'),
-  fiado('Fiado');
+/// Cómo se comporta un medio de pago. Los nombres coinciden con los de la API.
+enum TipoPago {
+  efectivo('Efectivo', 'Entra a la caja y da vuelto'),
+  digital('Digital', 'Yape, Plin, tarjeta o transferencia'),
+  credito('Fiado', 'Se anota quién debe');
 
-  const MedioPago(this.nombre);
+  const TipoPago(this.nombre, this.explicacion);
 
   final String nombre;
+  final String explicacion;
+}
+
+/// Una forma de pago que la bodega acepta ("Yape", "Tarjeta").
+class MedioPago {
+  final int id;
+  final String nombre;
+  final TipoPago tipo;
+
+  /// Lo que el cliente necesita saber: número de Yape, cuenta…
+  final String? detalle;
+  final bool activo;
+
+  const MedioPago({
+    required this.id,
+    required this.nombre,
+    required this.tipo,
+    this.detalle,
+    this.activo = true,
+  });
 }
 
 class Pago {
@@ -32,7 +51,10 @@ class Venta {
   final String numero;
   final DateTime fecha;
   final List<Movimiento> lineas;
-  final MedioPago medio;
+
+  /// El nombre del medio de pago con el que se cobró.
+  final String medio;
+  final TipoPago tipo;
   final double? recibido;
   final double vuelto;
   final String? cliente;
@@ -47,6 +69,7 @@ class Venta {
     required this.fecha,
     required this.lineas,
     required this.medio,
+    required this.tipo,
     required this.total,
     this.ganancia,
     this.recibido,

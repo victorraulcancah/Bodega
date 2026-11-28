@@ -11,6 +11,7 @@ import 'package:app_bodega/core/network/api_exception.dart';
 import 'package:app_bodega/core/utils/referencia.dart';
 import 'package:app_bodega/data/api/sesion_api.dart';
 import 'package:app_bodega/data/repositorios.dart';
+import 'package:app_bodega/domain/entities/caja.dart';
 import 'package:app_bodega/domain/entities/lineas.dart';
 import 'package:app_bodega/domain/entities/venta.dart';
 import 'package:app_bodega/domain/logic/medidas.dart';
@@ -71,16 +72,49 @@ void main() {
     final cotizada = await datos.ventas.cotizar([pedido]);
     expect(cotizada.lineas.single.unidadesBase, 0.25);
 
+    // La caja: se abre (si no lo está) para que la venta entre en el turno.
+    await datos.caja.cargar();
+    expect(datos.caja.error, isNull);
+    if (datos.caja.actual == null) await datos.caja.abrir(20);
+    final turno = datos.caja.actual!;
+    await datos.caja.mover(
+      turno.id,
+      TipoCaja.ingreso,
+      5,
+      'Prueba automática',
+      referencia: nuevaReferencia(),
+    );
+    final antesDeVender = datos.caja.actual!.esperado;
+    expect(antesDeVender, closeTo(turno.esperado + 5, 0.001));
+
+    final medios = await datos.medios.listar();
+    final efectivo = medios.firstWhere((m) => m.tipo == TipoPago.efectivo);
     final venta = await datos.ventas.cobrar(
       [pedido],
-      const Pago(MedioPago.efectivo, recibido: 10),
+      Pago(efectivo, recibido: 10),
       referencia: nuevaReferencia(),
+    );
+    // Solo lo cobrado queda en el cajón, no lo recibido.
+    expect(
+      datos.caja.actual!.esperado,
+      closeTo(antesDeVender + venta.total, 0.001),
     );
     expect(venta.total, cotizada.total);
     expect(venta.vuelto, closeTo(10 - cotizada.total, 0.001));
     expect(venta.ganancia, isNotNull);
     expect(datos.ventas.ventas.map((v) => v.id), contains(venta.id));
     expect(await datos.catalogo.movimientos(granel.id), isNotEmpty);
+
+    final cerrada = await datos.caja.cerrar(
+      turno.id,
+      datos.caja.actual!.esperado,
+      observacion: 'Prueba automática',
+    );
+    expect(cerrada.diferencia, 0);
+    expect(datos.caja.actual, isNull);
+    expect((await datos.caja.historial()).first.id, turno.id);
+    expect((await datos.caja.detalle(turno.id)).movimientos, isNotEmpty);
+    expect(await datos.medios.listar(todos: true), hasLength(greaterThan(3)));
 
     expect(await datos.acceso.permisos(), isNotEmpty);
     expect((await datos.acceso.usuarios()).first.esDueno, isTrue);
@@ -97,6 +131,11 @@ void main() {
     await datos.ventas.cargar();
     expect(datos.ventas.error, isNull);
     expect(datos.ventas.resumen.ganancia, isNull);
+    expect(await datos.medios.listar(), isNotEmpty);
+    await expectLater(
+      datos.caja.historial(),
+      throwsA(isA<ApiException>().having((e) => e.estado, 'estado', 403)),
+    );
 
     for (final prohibido in [datos.acceso.roles, datos.acceso.usuarios]) {
       await expectLater(

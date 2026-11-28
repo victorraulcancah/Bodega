@@ -7,7 +7,9 @@ import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/carrito.dart';
 import '../../domain/logic/medidas.dart';
+import '../../domain/repositories/caja_repository.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/medios_pago_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../state/cotizador.dart';
@@ -26,6 +28,10 @@ import 'nota_venta_page.dart';
 class NuevaVentaPage extends StatefulWidget {
   final CatalogoRepository catalogo;
   final VentasRepository ventas;
+  final MediosPagoRepository medios;
+
+  /// Para avisar si está cerrada; null si el rol no la ve.
+  final CajaRepository? caja;
 
   /// Si puede registrar un código desconocido.
   final bool puedeCrear;
@@ -43,6 +49,8 @@ class NuevaVentaPage extends StatefulWidget {
     super.key,
     required this.catalogo,
     required this.ventas,
+    required this.medios,
+    this.caja,
     this.puedeCrear = false,
     this.puedeRebajar = false,
     this.productoInicial,
@@ -181,14 +189,22 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   }
 
   Future<void> _cobrar(double total) async {
-    final pago = await pedirPago(context, total: total);
-    if (pago == null || !mounted) return;
-
     setState(() {
       _cobrando = true;
       _aviso = null;
     });
     try {
+      // Los medios se piden en el momento: pudieron cambiar.
+      final medios = await widget.medios.listar();
+      if (!mounted) return;
+      if (medios.isEmpty) {
+        throw const ApiException('No hay métodos de pago activos.');
+      }
+      // Mientras la persona cobra, no hay nada cargando.
+      setState(() => _cobrando = false);
+      final pago = await pedirPago(context, total: total, medios: medios);
+      if (pago == null || !mounted) return;
+      setState(() => _cobrando = true);
       final venta = await widget.ventas.cobrar(
         _carrito,
         pago,
@@ -204,6 +220,8 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
             otraVenta: (_) => NuevaVentaPage(
               catalogo: anterior.catalogo,
               ventas: anterior.ventas,
+              medios: anterior.medios,
+              caja: anterior.caja,
               puedeCrear: anterior.puedeCrear,
               puedeRebajar: anterior.puedeRebajar,
             ),
@@ -242,6 +260,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
               icon: const Icon(Icons.close),
             ),
           ),
+          if (widget.caja != null) _AvisoCaja(widget.caja!),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -305,6 +324,34 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       ),
     );
   }
+}
+
+/// Recuerda abrir la caja para que lo cobrado entre en un turno.
+class _AvisoCaja extends StatelessWidget {
+  final CajaRepository caja;
+
+  const _AvisoCaja(this.caja);
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: caja,
+    builder: (context, _) {
+      if (!caja.conocida || caja.actual != null) {
+        return const SizedBox.shrink();
+      }
+      final scheme = Theme.of(context).colorScheme;
+
+      return Container(
+        width: double.infinity,
+        color: scheme.errorContainer,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(
+          'La caja está cerrada: lo que cobres no entrará en un turno.',
+          style: TextStyle(color: scheme.onErrorContainer),
+        ),
+      );
+    },
+  );
 }
 
 /// Un producto del carrito.

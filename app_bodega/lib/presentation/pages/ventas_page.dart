@@ -177,7 +177,7 @@ class _TarjetaVenta extends StatelessWidget {
                     style: apagado,
                   ),
                   Text(
-                    cliente == null ? venta.medio.nombre : 'Fiado · $cliente',
+                    cliente == null ? venta.medio : '${venta.medio} · $cliente',
                     style: apagado,
                   ),
                 ],

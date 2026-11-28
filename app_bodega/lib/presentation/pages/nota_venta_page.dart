@@ -100,7 +100,7 @@ class NotaVentaPage extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      fila('Pago', venta.medio.nombre),
+                      fila('Pago', venta.medio),
                       if (venta.recibido != null) ...[
                         fila('Recibido', formatMoney(venta.recibido!)),
                         fila('Vuelto', formatMoney(venta.vuelto), fuerte),

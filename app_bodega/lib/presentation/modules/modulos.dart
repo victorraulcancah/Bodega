@@ -161,10 +161,45 @@ const modulosApp = <AppModulo>[
     icono: Icons.account_balance_wallet_outlined,
     iconoActivo: Icons.account_balance_wallet,
     acciones: [
-      AccionModulo('Abrir caja', Icons.lock_open, _crear),
-      AccionModulo('Registrar ingreso', Icons.south_west, _consultar),
-      AccionModulo('Registrar egreso', Icons.north_east, _salida),
-      AccionModulo('Cerrar caja', Icons.lock, _documento),
+      AccionModulo(
+        'Abrir caja',
+        Icons.lock_open,
+        _crear,
+        permiso: 'caja.abrir',
+      ),
+      AccionModulo(
+        'Registrar ingreso',
+        Icons.south_west,
+        _consultar,
+        permiso: 'caja.movimientos',
+      ),
+      AccionModulo(
+        'Registrar egreso',
+        Icons.north_east,
+        _salida,
+        permiso: 'caja.movimientos',
+      ),
+      AccionModulo(
+        'Cerrar caja',
+        Icons.lock,
+        _documento,
+        permiso: 'caja.abrir',
+      ),
+    ],
+  ),
+  AppModulo(
+    slug: 'metodos-de-pago',
+    titulo: 'Métodos de pago',
+    corto: 'Pagos',
+    icono: Icons.credit_card_outlined,
+    iconoActivo: Icons.credit_card,
+    acciones: [
+      AccionModulo(
+        'Nuevo método',
+        Icons.add_card,
+        _crear,
+        permiso: 'metodos-de-pago.crear',
+      ),
     ],
   ),
   AppModulo(

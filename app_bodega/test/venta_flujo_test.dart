@@ -25,7 +25,7 @@ void main() {
     await tocar(tester, find.text('Confirmar venta'));
 
     final cuerpo = servidor.hechos('POST', 'ventas').single.cuerpo!;
-    expect(cuerpo['medio_pago'], 'efectivo');
+    expect(cuerpo['medio_pago_id'], 1);
     expect(cuerpo['recibido'], 50);
     expect(cuerpo['referencia_externa'], startsWith('app-'));
     // Sin rebaja no se manda precio: manda el del servidor.

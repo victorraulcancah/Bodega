@@ -109,10 +109,15 @@ void main() {
 
       await tocar(tester, find.text('Acciones'));
       // La primera acción se ve; las que no caben salen al deslizar.
-      expect(find.text(modulo.acciones.first.label), findsOneWidget);
+      // La pantalla puede tener además un botón con el mismo nombre.
+      final antes = find.text(modulo.acciones.first.label).evaluate().length;
+      expect(antes, greaterThan(0));
 
       await tocar(tester, find.byIcon(Icons.close));
-      expect(find.text(modulo.acciones.first.label), findsNothing);
+      expect(
+        find.text(modulo.acciones.first.label).evaluate().length,
+        lessThan(antes),
+      );
     }
 
     expect(tester.takeException(), isNull);
