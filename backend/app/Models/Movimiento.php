@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\TipoMovimiento;
+use App\Models\Concerns\PerteneceAEmpresa;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+
+/** Una línea del kardex. */
+#[Fillable([
+    'empresa_id', 'producto_id', 'usuario_id', 'compra_id', 'venta_id', 'tipo', 'fecha', 'producto_nombre',
+    'presentacion_nombre', 'cantidad', 'unidades_base', 'importe', 'ganancia', 'stock_resultante', 'suelto',
+])]
+class Movimiento extends Model
+{
+    use PerteneceAEmpresa;
+
+    public $timestamps = false;
+
+    protected function casts(): array
+    {
+        return [
+            'tipo' => TipoMovimiento::class,
+            'fecha' => 'datetime',
+            'cantidad' => 'float',
+            'unidades_base' => 'float',
+            'importe' => 'float',
+            'ganancia' => 'float',
+            'stock_resultante' => 'float',
+            'suelto' => 'boolean',
+        ];
+    }
+}

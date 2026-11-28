@@ -4,6 +4,7 @@ namespace App\Services\Implementations;
 
 use App\Events\ComprobanteActualizado;
 use App\Events\EmpresaActualizada;
+use App\Events\StockActualizado;
 use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Services\Interfaces\NotificadorInterface;
@@ -20,6 +21,11 @@ class NotificadorEnVivo implements NotificadorInterface
     public function empresaActualizada(Empresa $empresa): void
     {
         $this->emitir(new EmpresaActualizada($empresa));
+    }
+
+    public function stockActualizado(int $empresaId, array $productos): void
+    {
+        $this->emitir(new StockActualizado($empresaId, $productos));
     }
 
     private function emitir(object $evento): void

@@ -118,7 +118,83 @@ La respuesta trae `data.sunat.estado`:
 
 Las descargas también necesitan `Authorization`.
 
-## 6. Tiempo real (WebSocket)
+## 6. Productos, marcas y códigos de barras
+
+Las reglas (stock, costo promedio, precios y vuelto) las calcula **el servidor**: la app solo muestra y envía datos.
+Consultar: dueño y vendedores. Crear o modificar: **solo el dueño**.
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/clasificaciones?tipo=marca` | Marcas con sus `hijas` (submarcas). `tipo=categoria` para categorías |
+| POST | `/clasificaciones` | `{ "tipo", "nombre", "padre_id"? }` → `201`; `200` si ya existía |
+| GET | `/productos?buscar=&por_pagina=` | Busca por nombre, marca, categoría o código |
+| GET | `/productos/{id}` | Un producto con sus presentaciones |
+| GET | `/productos/codigo/{codigo}` | Producto del código leído + `presentacion_id`; `404` si nadie lo tiene |
+| POST | `/productos` | Crea un producto |
+| PUT | `/presentaciones/{id}/codigo` | `{ "codigo_barras" }` |
+| GET | `/productos/{id}/movimientos` | Kardex, del más reciente al más antiguo |
+
+```json
+{
+  "nombre": "Arroz a granel",
+  "categoria_id": 1, "subcategoria_id": 2, "marca_id": 3, "submarca_id": null,
+  "unidad_base": "kilogramo",
+  "presentaciones": [
+    { "nombre": "Kilo", "factor": 1, "se_compra": false, "se_vende": true, "precio_venta": 4.20 },
+    { "nombre": "¼ kg", "factor": 0.25, "se_compra": false, "se_vende": true, "precio_venta": 1.20 },
+    { "nombre": "Saco 50 kg", "factor": 50, "se_compra": true, "se_vende": true, "precio_venta": 185,
+      "codigo_sunat": "SA", "codigo_barras": "7750000000014" }
+  ]
+}
+```
+
+- `unidad_base`: `unidad`, `kilogramo`, `litro` o `metro`. El `stock` va siempre en esa unidad.
+- Debe haber **una** presentación con `factor` 1. Las de factor menor que 1 son precios de fracciones.
+- Al menos una presentación se vende y al menos una se compra.
+
+## 7. Compras (solo el dueño)
+
+| Método | Ruta | Uso |
+|---|---|---|
+| POST | `/compras/cotizar` | Cómo quedarían stock y costo, sin guardar |
+| POST | `/compras` | Recibe la mercadería |
+| GET | `/compras?desde=&hasta=` | Historial |
+| GET | `/compras/{id}` | Detalle |
+
+```json
+{ "referencia_externa": "celular1-0007",
+  "lineas": [ { "presentacion_id": 5, "cantidad": 3, "costo_unitario": 165 } ] }
+```
+
+## 8. Ventas (dueño y vendedores)
+
+| Método | Ruta | Uso |
+|---|---|---|
+| POST | `/ventas/cotizar` | Total, ganancia y stock que quedaría, sin guardar (solo `lineas`) |
+| POST | `/ventas` | Cobra y guarda la nota de venta (`NV-000001`) |
+| GET | `/ventas?desde=&hasta=&medio_pago=` | Ventas y `resumen` (cantidad, total, ganancia) |
+| GET | `/ventas/{id}` | Detalle |
+
+```json
+{
+  "referencia_externa": "celular1-0008",
+  "medio_pago": "efectivo",
+  "recibido": 50,
+  "lineas": [
+    { "presentacion_id": 8, "cantidad": 1 },
+    { "producto_id": 1, "suelto": { "modo": "chica", "valor": 300, "redondear": true } }
+  ]
+}
+```
+
+- Línea por empaque: `presentacion_id`, `cantidad` y, si se rebaja, `precio` por cada uno.
+- Línea suelta: `modo` = `medida` (kilos o litros), `chica` (gramos, ml, cm) o `monto` (soles que pide el cliente).
+- `medio_pago`: `efectivo` (exige `recibido`; la respuesta trae `vuelto`), `yape`, `plin` o `fiado` (exige `cliente`).
+- La nota de venta **no se envía a SUNAT** y aún no se convierte en boleta o factura.
+- Compras y ventas son **todo o nada**: si una línea falla, llega `422` en `errors["lineas.N"]` y no cambia el stock.
+- Envía una `referencia_externa` única por operación: si la app reintenta, recibe `200` con la ya guardada.
+
+## 9. Tiempo real (WebSocket)
 
 Protocolo compatible con Pusher (en Flutter: paquetes como `dart_pusher_channels`).
 
@@ -129,6 +205,7 @@ Protocolo compatible con Pusher (en Flutter: paquetes como `dart_pusher_channels
 | Evento | Datos | Qué hacer |
 |---|---|---|
 | `comprobante.actualizado` | `id, tipo, numero_completo, total, estado, mensaje` | Actualizar la lista |
+| `stock.actualizado` | `productos: [{ id, stock }]` | Refrescar el stock; si llega vacío, volver a consultar |
 | `empresa.actualizada` | `id, estado` | Llamar a `/auth/me`; si responde `403`, cerrar sesión |
 
 El tiempo real es solo un aviso: al reconectar, vuelve a consultar la API.

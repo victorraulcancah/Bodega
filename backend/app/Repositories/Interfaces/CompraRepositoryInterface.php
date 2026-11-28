@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Repositories\Interfaces;
+
+use App\Models\Compra;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+interface CompraRepositoryInterface
+{
+    /** @param array{desde?: ?string, hasta?: ?string} $filtros */
+    public function paginar(array $filtros, int $porPagina): LengthAwarePaginator;
+
+    public function porReferencia(int $empresaId, string $referencia): ?Compra;
+
+    /** @param array<int, array<string, mixed>> $movimientos */
+    public function crear(array $data, array $movimientos): Compra;
+
+    public function cargarDetalle(Compra $compra): Compra;
+}

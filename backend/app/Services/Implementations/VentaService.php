@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Services\Implementations;
+
+use App\Enums\MedioPago;
+use App\Enums\ModoSuelto;
+use App\Enums\TipoMovimiento;
+use App\Models\Presentacion;
+use App\Models\Producto;
+use App\Models\User;
+use App\Models\Venta;
+use App\Repositories\Interfaces\VentaRepositoryInterface;
+use App\Services\Interfaces\NotificadorInterface;
+use App\Services\Interfaces\VentaServiceInterface;
+use App\Services\Inventario\ProcesadorLineas;
+use App\Services\Inventario\ReglasInventario;
+use App\Services\Inventario\ResultadoLinea;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class VentaService implements VentaServiceInterface
+{
+    public function __construct(
+        private readonly VentaRepositoryInterface $ventas,
+        private readonly ProcesadorLineas $procesador,
+        private readonly ReglasInventario $reglas,
+        private readonly NotificadorInterface $notificador,
+    ) {}
+
+    public function listar(array $filtros, int $porPagina): LengthAwarePaginator
+    {
+        return $this->ventas->paginar($filtros, $porPagina);
+    }
+
+    public function resumen(array $filtros): array
+    {
+        return $this->ventas->resumen($filtros);
+    }
+
+    public function detalle(Venta $venta): Venta
+    {
+        return $this->ventas->cargarDetalle($venta);
+    }
+
+    public function cotizar(array $data): array
+    {
+        $resultados = $this->calcular($data['lineas'], false);
+
+        return [
+            'lineas' => $resultados,
+            'total' => $this->sumar($resultados, 'importe'),
+            'ganancia' => $this->sumar($resultados, 'ganancia'),
+        ];
+    }
+
+    public function registrar(User $usuario, array $data): Venta
+    {
+        // Si la app reintenta, se devuelve la venta ya cobrada.
+        if ($existente = $this->yaRegistrada($usuario, $data)) {
+            return $existente;
+        }
+
+        try {
+            [$venta, $productos] = DB::transaction(function () use ($usuario, $data) {
+                $resultados = $this->calcular($data['lineas'], true);
+                $total = $this->sumar($resultados, 'importe');
+                // El pago se revisa antes de guardar: si no alcanza, no cambia nada.
+                $pago = $this->pago($data, $total);
+                $productos = $this->procesador->guardarStock($resultados);
+                $fecha = now();
+
+                $venta = $this->ventas->crear([
+                    ...$pago,
+                    'empresa_id' => $usuario->empresa_id,
+                    'usuario_id' => $usuario->id,
+                    'numero' => $this->ventas->siguienteNumero($usuario->empresa_id),
+                    'fecha' => $fecha,
+                    'total' => $total,
+                    'ganancia' => $this->sumar($resultados, 'ganancia'),
+                    'referencia_externa' => $data['referencia_externa'] ?? null,
+                ], $this->procesador->movimientos($resultados, [
+                    'empresa_id' => $usuario->empresa_id,
+                    'usuario_id' => $usuario->id,
+                    'tipo' => TipoMovimiento::Venta,
+                    'fecha' => $fecha,
+                ]));
+
+                return [$venta, $productos];
+            }, 3);
+        } catch (UniqueConstraintViolationException $e) {
+            // Dos reintentos a la vez con la misma referencia: gana el primero.
+            return $this->yaRegistrada($usuario, $data) ?? throw $e;
+        }
+
+        $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+
+        return $this->detalle($venta);
+    }
+
+    /** @return array<int, ResultadoLinea> */
+    private function calcular(array $lineas, bool $bloquear): array
+    {
+        return $this->procesador->procesar(
+            $lineas,
+            fn (array $linea, Producto $producto, ?Presentacion $presentacion) => $presentacion === null
+                ? $this->reglas->venderSuelto(
+                    $producto,
+                    ModoSuelto::from($linea['suelto']['modo']),
+                    (float) $linea['suelto']['valor'],
+                    (bool) ($linea['suelto']['redondear'] ?? true),
+                )
+                : $this->reglas->vender(
+                    $producto,
+                    $presentacion,
+                    (float) $linea['cantidad'],
+                    isset($linea['precio']) ? (float) $linea['precio'] : null,
+                ),
+            $bloquear,
+        );
+    }
+
+    /**
+     * Revisa que el pago cubra el total y arma lo que se guarda de él.
+     *
+     * @return array{medio_pago: MedioPago, recibido: ?float, vuelto: float, cliente: ?string}
+     */
+    private function pago(array $data, float $total): array
+    {
+        $medio = MedioPago::from($data['medio_pago']);
+        $recibido = null;
+        $cliente = null;
+
+        if ($medio === MedioPago::Efectivo) {
+            $recibido = round((float) ($data['recibido'] ?? 0), 2);
+
+            if ($recibido < $total - 0.001) {
+                throw ValidationException::withMessages([
+                    'recibido' => 'Faltan S/ '.number_format($total - $recibido, 2).'.',
+                ]);
+            }
+        }
+
+        if ($medio === MedioPago::Fiado) {
+            $cliente = trim((string) ($data['cliente'] ?? ''));
+
+            if ($cliente === '') {
+                throw ValidationException::withMessages(['cliente' => 'Escribe quién se lleva fiado.']);
+            }
+        }
+
+        return [
+            'medio_pago' => $medio,
+            'recibido' => $recibido,
+            'vuelto' => $recibido === null ? 0.0 : round($recibido - $total, 2),
+            'cliente' => $cliente,
+        ];
+    }
+
+    /** @param array<int, ResultadoLinea> $resultados */
+    private function sumar(array $resultados, string $campo): float
+    {
+        return round(array_sum(array_map(fn (ResultadoLinea $r) => (float) $r->{$campo}, $resultados)), 2);
+    }
+
+    private function yaRegistrada(User $usuario, array $data): ?Venta
+    {
+        if (blank($data['referencia_externa'] ?? null)) {
+            return null;
+        }
+
+        $existente = $this->ventas->porReferencia($usuario->empresa_id, $data['referencia_externa']);
+
+        return $existente ? $this->detalle($existente) : null;
+    }
+}

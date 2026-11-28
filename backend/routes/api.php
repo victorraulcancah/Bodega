@@ -5,6 +5,10 @@ use App\Http\Controllers\Api\Admin\SuscripcionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Facturacion\ComprobanteController;
 use App\Http\Controllers\Api\Facturacion\ConfiguracionController;
+use App\Http\Controllers\Api\Inventario\ClasificacionController;
+use App\Http\Controllers\Api\Inventario\CompraController;
+use App\Http\Controllers\Api\Inventario\ProductoController;
+use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
@@ -48,5 +52,38 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
         });
 
         Route::post('notas', [ComprobanteController::class, 'storeNota'])->middleware('throttle:60,1');
+    });
+
+    // Catálogo y ventas: consultar y vender, dueño y vendedores.
+    Route::middleware('rol:dueno,vendedor')->group(function () {
+        Route::get('clasificaciones', [ClasificacionController::class, 'index']);
+
+        Route::controller(ProductoController::class)->prefix('productos')->group(function () {
+            Route::get('/', 'index');
+            Route::get('codigo/{codigo}', 'porCodigo');
+            Route::get('{producto}', 'show');
+            Route::get('{producto}/movimientos', 'movimientos');
+        });
+
+        Route::controller(VentaController::class)->prefix('ventas')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store')->middleware('throttle:120,1');
+            Route::post('cotizar', 'cotizar');
+            Route::get('{venta}', 'show');
+        });
+    });
+
+    // Lo que cambia el catálogo o los costos: solo el dueño.
+    Route::middleware('rol:dueno')->group(function () {
+        Route::post('clasificaciones', [ClasificacionController::class, 'store']);
+        Route::post('productos', [ProductoController::class, 'store']);
+        Route::put('presentaciones/{presentacion}/codigo', [ProductoController::class, 'asignarCodigo']);
+
+        Route::controller(CompraController::class)->prefix('compras')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store')->middleware('throttle:60,1');
+            Route::post('cotizar', 'cotizar');
+            Route::get('{compra}', 'show');
+        });
     });
 });

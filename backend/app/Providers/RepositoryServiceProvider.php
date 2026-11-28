@@ -2,41 +2,55 @@
 
 namespace App\Providers;
 
+use App\Repositories\Implementations\ClasificacionRepository;
+use App\Repositories\Implementations\CompraRepository;
 use App\Repositories\Implementations\ComprobanteRepository;
 use App\Repositories\Implementations\ConfiguracionSunatRepository;
 use App\Repositories\Implementations\EmpresaRepository;
+use App\Repositories\Implementations\ProductoRepository;
 use App\Repositories\Implementations\SerieRepository;
 use App\Repositories\Implementations\SuscripcionRepository;
 use App\Repositories\Implementations\UserRepository;
+use App\Repositories\Implementations\VentaRepository;
+use App\Repositories\Interfaces\ClasificacionRepositoryInterface;
+use App\Repositories\Interfaces\CompraRepositoryInterface;
 use App\Repositories\Interfaces\ComprobanteRepositoryInterface;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
+use App\Repositories\Interfaces\ProductoRepositoryInterface;
 use App\Repositories\Interfaces\SerieRepositoryInterface;
 use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
+use App\Repositories\Interfaces\VentaRepositoryInterface;
+use App\Services\Facturacion\GeneradorPdfDompdf;
+use App\Services\Facturacion\GreenterSunatGateway;
 use App\Services\Implementations\Acceso\EmpresaActiva;
 use App\Services\Implementations\Acceso\SuscripcionVigente;
 use App\Services\Implementations\Acceso\UsuarioActivo;
-use App\Services\Facturacion\GeneradorPdfDompdf;
-use App\Services\Facturacion\GreenterSunatGateway;
 use App\Services\Implementations\AuthService;
+use App\Services\Implementations\CatalogoService;
+use App\Services\Implementations\CompraService;
 use App\Services\Implementations\ComprobanteService;
 use App\Services\Implementations\ConfiguracionSunatService;
-use App\Services\Implementations\NotificadorEnVivo;
 use App\Services\Implementations\EmpresaService;
+use App\Services\Implementations\NotificadorEnVivo;
 use App\Services\Implementations\SuscripcionService;
 use App\Services\Implementations\UserService;
+use App\Services\Implementations\VentaService;
 use App\Services\Implementations\VerificadorAcceso;
 use App\Services\Interfaces\AuthServiceInterface;
+use App\Services\Interfaces\CatalogoServiceInterface;
+use App\Services\Interfaces\CompraServiceInterface;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
+use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
 use App\Services\Interfaces\NotificadorInterface;
-use App\Services\Interfaces\SunatGatewayInterface;
-use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\ReglaAccesoInterface;
+use App\Services\Interfaces\SunatGatewayInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
 use App\Services\Interfaces\UserServiceInterface;
+use App\Services\Interfaces\VentaServiceInterface;
 use App\Services\Interfaces\VerificadorAccesoInterface;
 use Illuminate\Support\ServiceProvider;
 
@@ -55,6 +69,10 @@ class RepositoryServiceProvider extends ServiceProvider
         ConfiguracionSunatRepositoryInterface::class => ConfiguracionSunatRepository::class,
         SerieRepositoryInterface::class => SerieRepository::class,
         ComprobanteRepositoryInterface::class => ComprobanteRepository::class,
+        ClasificacionRepositoryInterface::class => ClasificacionRepository::class,
+        ProductoRepositoryInterface::class => ProductoRepository::class,
+        CompraRepositoryInterface::class => CompraRepository::class,
+        VentaRepositoryInterface::class => VentaRepository::class,
 
         // Servicios
         UserServiceInterface::class => UserService::class,
@@ -63,6 +81,11 @@ class RepositoryServiceProvider extends ServiceProvider
         SuscripcionServiceInterface::class => SuscripcionService::class,
         VerificadorAccesoInterface::class => VerificadorAcceso::class,
         NotificadorInterface::class => NotificadorEnVivo::class,
+
+        // Inventario y ventas
+        CatalogoServiceInterface::class => CatalogoService::class,
+        CompraServiceInterface::class => CompraService::class,
+        VentaServiceInterface::class => VentaService::class,
 
         // Facturación
         ConfiguracionSunatServiceInterface::class => ConfiguracionSunatService::class,

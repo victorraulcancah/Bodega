@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Services\Inventario;
+
+use App\Enums\ModoSuelto;
+use App\Models\Presentacion;
+use App\Models\Producto;
+
+/**
+ * Las reglas de stock, costo y precio. No guardan nada: cambian el stock y el
+ * costo del producto en memoria y devuelven lo que pasó.
+ */
+class ReglasInventario
+{
+    /** Margen para comparar cantidades con decimales. */
+    private const TOLERANCIA = 0.0005;
+
+    /**
+     * Entra mercadería: el stock sube en unidades base y el costo pasa a ser el
+     * promedio ponderado entre lo que había y lo que llega.
+     */
+    public function comprar(Producto $producto, Presentacion $presentacion, float $cantidad, float $total): ResultadoLinea
+    {
+        if ($presentacion->factor < 1 - self::TOLERANCIA) {
+            throw new ErrorInventario("\"{$presentacion->nombre}\" es solo para vender.");
+        }
+
+        $this->validarCantidad($producto, $presentacion, $cantidad);
+
+        if ($total <= 0) {
+            throw new ErrorInventario('Escribe cuánto pagaste.');
+        }
+
+        $entran = round($cantidad * $presentacion->factor, 3);
+        $stock = round($producto->stock + $entran, 3);
+        $valorAnterior = $producto->stock * $producto->costo_promedio;
+
+        $producto->costo_promedio = round(($valorAnterior + $total) / $stock, 6);
+        $producto->stock = $stock;
+
+        return new ResultadoLinea(
+            producto: $producto,
+            presentacion: $presentacion->nombre,
+            cantidad: $cantidad,
+            unidadesBase: $entran,
+            importe: round($total, 2),
+            stockResultante: $stock,
+            costoPromedio: $producto->costo_promedio,
+        );
+    }
+
+    /** Venta de empaques o unidades. Sin precio usa el de la presentación. */
+    public function vender(Producto $producto, Presentacion $presentacion, float $cantidad, ?float $precio = null): ResultadoLinea
+    {
+        if (! $presentacion->se_vende) {
+            throw new ErrorInventario("\"{$presentacion->nombre}\" no se vende.");
+        }
+
+        $this->validarCantidad($producto, $presentacion, $cantidad);
+
+        $precio ??= $presentacion->precio_venta;
+
+        if ($precio <= 0) {
+            throw new ErrorInventario('Falta el precio de venta.');
+        }
+
+        return $this->sacar(
+            $producto,
+            $presentacion->nombre,
+            $cantidad,
+            round($cantidad * $presentacion->factor, 3),
+            round($cantidad * $precio, 2),
+        );
+    }
+
+    /**
+     * Venta pesada o medida al momento. [$valor] son kilos, gramos o soles según
+     * el modo; el servidor calcula cuánto sale y cuánto se cobra.
+     */
+    public function venderSuelto(Producto $producto, ModoSuelto $modo, float $valor, bool $redondear = true): ResultadoLinea
+    {
+        $suelta = $this->presentacionSuelta($producto)
+            ?? throw new ErrorInventario('Este producto no se vende suelto.');
+
+        [$unidades, $importe, $regla] = match ($modo) {
+            ModoSuelto::Medida => [$valor, ...$this->cobrar($producto, $suelta, $valor, $redondear)],
+            ModoSuelto::Chica => $this->porMedidaChica($producto, $suelta, $valor, $redondear),
+            ModoSuelto::Monto => $this->porMonto($producto, $suelta, $valor),
+        };
+
+        $unidades = round($unidades, 3);
+
+        if ($unidades <= 0) {
+            throw new ErrorInventario('Escribe una cantidad mayor que cero.');
+        }
+
+        if ($importe <= 0) {
+            throw new ErrorInventario('Sale en S/ 0.00: vende un poco más.');
+        }
+
+        return $this->sacar($producto, $suelta->nombre, $unidades, $unidades, round($importe, 2), true, $regla);
+    }
+
+    /** La presentación con la que se vende suelto (el precio por kilo), si la hay. */
+    public function presentacionSuelta(Producto $producto): ?Presentacion
+    {
+        if (! $producto->unidad_base->fraccionable()) {
+            return null;
+        }
+
+        return $producto->presentaciones->first(
+            fn (Presentacion $p) => $p->esBase() && $p->se_vende && $p->precio_venta > 0,
+        );
+    }
+
+    private function validarCantidad(Producto $producto, Presentacion $presentacion, float $cantidad): void
+    {
+        if ($cantidad <= 0) {
+            throw new ErrorInventario('Escribe una cantidad mayor que cero.');
+        }
+
+        // Solo lo suelto a granel admite decimales; empaques y unidades van enteros.
+        $admiteDecimales = $producto->unidad_base->fraccionable() && $presentacion->esBase();
+
+        if (! $admiteDecimales && abs($cantidad - round($cantidad)) > self::TOLERANCIA / 10) {
+            throw new ErrorInventario("\"{$presentacion->nombre}\" se cuenta en números enteros.");
+        }
+    }
+
+    private function sacar(
+        Producto $producto,
+        string $presentacion,
+        float $cantidad,
+        float $salen,
+        float $importe,
+        bool $suelto = false,
+        ?string $regla = null,
+    ): ResultadoLinea {
+        if ($salen > $producto->stock + self::TOLERANCIA) {
+            $simbolo = $producto->unidad_base->simbolo();
+
+            throw new ErrorInventario(
+                'No alcanza el stock: hay '.$this->texto($producto->stock)." {$simbolo} y se necesitan ".$this->texto($salen).'.',
+            );
+        }
+
+        $resto = round($producto->stock - $salen, 3);
+        $producto->stock = $resto < self::TOLERANCIA ? 0.0 : $resto;
+
+        return new ResultadoLinea(
+            producto: $producto,
+            presentacion: $presentacion,
+            cantidad: $cantidad,
+            unidadesBase: $salen,
+            importe: $importe,
+            stockResultante: $producto->stock,
+            costoPromedio: $producto->costo_promedio,
+            ganancia: round($importe - $salen * $producto->costo_promedio, 2),
+            suelto: $suelto,
+            regla: $regla,
+        );
+    }
+
+    /**
+     * Precio propio de la fracción (¼ kg, ½ kg) o, si no lo tiene, proporcional
+     * al kilo. Redondear baja a los diez céntimos, a favor del cliente.
+     *
+     * @return array{float, string}
+     */
+    private function cobrar(Producto $producto, Presentacion $suelta, float $unidades, bool $redondear): array
+    {
+        $fraccion = $producto->presentaciones->first(fn (Presentacion $p) => $p->se_vende
+            && $p->factor < 1
+            && $p->precio_venta > 0
+            && abs($p->factor - $unidades) < self::TOLERANCIA);
+
+        if ($fraccion !== null) {
+            return [$fraccion->precio_venta, "precio de {$fraccion->nombre}"];
+        }
+
+        $exacto = round($unidades * $suelta->precio_venta, 2);
+
+        if (! $redondear) {
+            return [$exacto, 'proporcional'];
+        }
+
+        $abajo = floor($exacto * 10 + 0.000001) / 10;
+
+        return [$abajo, abs($abajo - $exacto) < 0.001 ? 'proporcional' : 'redondeado a favor del cliente'];
+    }
+
+    /** @return array{float, float, string} */
+    private function porMedidaChica(Producto $producto, Presentacion $suelta, float $valor, bool $redondear): array
+    {
+        $chica = $producto->unidad_base->medidaChica();
+
+        if (abs($valor - round($valor)) > 0.00001) {
+            throw new ErrorInventario("Escribe {$chica['nombre']} enteros.");
+        }
+
+        $unidades = $valor / $chica['por_unidad'];
+
+        return [$unidades, ...$this->cobrar($producto, $suelta, $unidades, $redondear)];
+    }
+
+    /**
+     * "Dame S/ 2 de arroz": se despacha lo que alcanza, redondeado hacia abajo a
+     * la medida chica.
+     *
+     * @return array{float, float, string}
+     */
+    private function porMonto(Producto $producto, Presentacion $suelta, float $monto): array
+    {
+        if ($monto <= 0) {
+            throw new ErrorInventario('Escribe cuánto pide el cliente.');
+        }
+
+        $porUnidad = $producto->unidad_base->medidaChica()['por_unidad'];
+        $unidades = floor($monto / $suelta->precio_venta * $porUnidad + 0.000001) / $porUnidad;
+
+        return [$unidades, $monto, 'lo que alcanza con ese monto'];
+    }
+
+    /** "12", "12.5", "0.125": hasta tres decimales, sin ceros de más. */
+    private function texto(float $valor): string
+    {
+        return rtrim(rtrim(number_format($valor, 3, '.', ''), '0'), '.');
+    }
+}
