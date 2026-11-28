@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/referencia.dart';
+import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/recepcion.dart';
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/carrito.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/compras_repository.dart';
 import '../components/components.dart';
 import '../utils/barcode_scanner.dart';
+import '../widgets/aviso.dart';
 import '../widgets/barra_total.dart';
 import '../widgets/campo_codigo.dart';
 import '../widgets/codigo_nuevo.dart';
@@ -18,6 +22,10 @@ import '../widgets/numeros.dart';
 /// elige de la lista), se revisan cantidades y costos, y se confirma todo junto.
 class RecepcionPage extends StatefulWidget {
   final CatalogoRepository catalogo;
+  final ComprasRepository compras;
+
+  /// Si puede registrar un código desconocido.
+  final bool puedeCrear;
 
   /// Abre la cámara apenas entra.
   final bool escanearAlAbrir;
@@ -25,6 +33,8 @@ class RecepcionPage extends StatefulWidget {
   const RecepcionPage({
     super.key,
     required this.catalogo,
+    required this.compras,
+    this.puedeCrear = false,
     this.escanearAlAbrir = false,
   });
 
@@ -37,6 +47,10 @@ class _RecepcionPageState extends State<RecepcionPage> {
   final _foco = FocusNode();
   List<LineaCompra> _lineas = [];
   String? _error;
+  bool _guardando = false;
+
+  /// Para no registrar dos veces lo mismo al reintentar.
+  String _referencia = nuevaReferencia();
 
   CatalogoRepository get _catalogo => widget.catalogo;
 
@@ -62,28 +76,28 @@ class _RecepcionPageState extends State<RecepcionPage> {
     if (codigo != null && mounted) await _leer(codigo);
   }
 
-  void _agregar(Hallazgo hallazgo) => setState(() {
-    _lineas = agregarLectura(_lineas, hallazgo);
+  void _cambiar(List<LineaCompra> lineas) => setState(() {
+    _lineas = lineas;
     _error = null;
+    _referencia = nuevaReferencia();
   });
+
+  void _agregar(Hallazgo hallazgo) =>
+      _cambiar(agregarLectura(_lineas, hallazgo));
 
   Future<void> _leer(String codigo) async {
     _codigo.clear();
-    final hallazgo = _catalogo.buscarPorCodigo(codigo);
-
-    if (hallazgo != null) {
-      _agregar(hallazgo);
-      // Deja el campo listo para la siguiente lectura de la pistola.
-      _foco.requestFocus();
-      return;
-    }
-
-    final registrado = await registrarCodigoNuevo(
+    final hallazgo = await resolverCodigo(
       context,
       catalogo: _catalogo,
       codigo: codigo,
+      puedeCrear: widget.puedeCrear,
     );
-    if (registrado != null && mounted) _agregar(registrado);
+    if (hallazgo == null || !mounted) return;
+
+    _agregar(hallazgo);
+    // Deja el campo listo para la siguiente lectura de la pistola.
+    _foco.requestFocus();
   }
 
   Future<void> _elegirSinCodigo() async {
@@ -97,25 +111,35 @@ class _RecepcionPageState extends State<RecepcionPage> {
     if (elegido != null && mounted) _agregar(elegido);
   }
 
-  void _confirmar() {
+  Future<void> _confirmar() async {
+    if (_lineas.any((l) => l.cantidad <= 0 || l.costoUnitario <= 0)) {
+      setState(() => _error = 'Completa la cantidad y el costo de cada uno.');
+      return;
+    }
+
+    final cuantos = _lineas.length;
+    final total = _total;
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
     try {
-      final cuantos = _lineas.length;
-      final total = _total;
-      _catalogo.recibir(_lineas);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          // Deja libre la esquina del botón "Acciones".
-          margin: const EdgeInsets.fromLTRB(16, 0, 96, 16),
-          content: Text(
-            'Compra registrada: $cuantos '
-            '${cuantos == 1 ? 'producto' : 'productos'} por '
-            '${formatMoney(total)}.',
-          ),
-        ),
+      await widget.compras.registrar(_lineas, referencia: _referencia);
+      if (!mounted) return;
+      avisar(
+        context,
+        'Compra registrada: $cuantos '
+        '${cuantos == 1 ? 'producto' : 'productos'} por '
+        '${formatMoney(total)}.',
       );
       Navigator.pop(context);
-    } on ErrorInventario catch (e) {
-      setState(() => _error = e.mensaje);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _guardando = false;
+          _error = e.mensaje;
+        });
+      }
     }
   }
 
@@ -168,25 +192,19 @@ class _RecepcionPageState extends State<RecepcionPage> {
                 for (final linea in _lineas)
                   Padding(
                     key: ValueKey(
-                      '${linea.productoId}-${linea.presentacion.id}',
+                      '${linea.producto.id}-${linea.presentacion.id}',
                     ),
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _TarjetaLinea(
-                      producto: _catalogo.producto(linea.productoId),
                       linea: linea,
-                      onCambio: (nueva) => setState(() {
-                        _lineas = [
-                          for (final l in _lineas)
-                            l.es(nueva.productoId, nueva.presentacion)
-                                ? nueva
-                                : l,
-                        ];
-                        _error = null;
-                      }),
-                      onQuitar: () => setState(() {
-                        _lineas = _lineas.where((l) => l != linea).toList();
-                        _error = null;
-                      }),
+                      onCambio: (nueva) => _cambiar([
+                        for (final l in _lineas)
+                          l.es(nueva.producto, nueva.presentacion) ? nueva : l,
+                      ]),
+                      onQuitar: () => _cambiar([
+                        for (final l in _lineas)
+                          if (!l.es(linea.producto, linea.presentacion)) l,
+                      ]),
                     ),
                   ),
               ],
@@ -198,8 +216,9 @@ class _RecepcionPageState extends State<RecepcionPage> {
         etiqueta: 'Total de la compra',
         total: _total,
         error: _error,
-        boton: 'Confirmar compra',
-        onPressed: _lineas.isEmpty ? null : _confirmar,
+        ocupado: _guardando,
+        boton: _guardando ? 'Guardando…' : 'Confirmar compra',
+        onPressed: _lineas.isEmpty || _guardando ? null : _confirmar,
       ),
     );
   }
@@ -207,13 +226,11 @@ class _RecepcionPageState extends State<RecepcionPage> {
 
 /// Un renglón de lo que llega: cuántos y a cuánto cada uno.
 class _TarjetaLinea extends StatefulWidget {
-  final Producto producto;
   final LineaCompra linea;
   final ValueChanged<LineaCompra> onCambio;
   final VoidCallback onQuitar;
 
   const _TarjetaLinea({
-    required this.producto,
     required this.linea,
     required this.onCambio,
     required this.onQuitar,
@@ -240,7 +257,7 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final linea = widget.linea;
-    final id = '${linea.productoId}-${linea.presentacion.id}';
+    final id = '${linea.producto.id}-${linea.presentacion.id}';
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
@@ -254,7 +271,7 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.producto.nombre,
+                      linea.producto.nombre,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -267,7 +284,7 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
                 ),
               ),
               IconButton(
-                tooltip: 'Quitar ${widget.producto.nombre}',
+                tooltip: 'Quitar ${linea.producto.nombre}',
                 onPressed: widget.onQuitar,
                 icon: const Icon(Icons.delete_outline),
               ),

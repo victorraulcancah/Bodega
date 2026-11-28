@@ -22,7 +22,8 @@ class ProductoResource extends JsonResource
             'unidad_base' => $this->unidad_base->value,
             'simbolo' => $this->unidad_base->simbolo(),
             'stock' => $this->stock,
-            'costo_promedio' => $this->costo_promedio,
+            // Los costos solo los ve quien puede ver ganancias o quien compra.
+            'costo_promedio' => $request->user()->puede('ganancias.ver', 'compras.crear') ? $this->costo_promedio : null,
             'categoria' => $nombre($this->categoria),
             'subcategoria' => $nombre($this->subcategoria),
             'marca' => $nombre($this->marca),

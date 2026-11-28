@@ -1,111 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
+import '../widgets/aviso.dart';
+import '../widgets/boton_enviar.dart';
 import '../widgets/campo_codigo.dart';
 import '../widgets/numeros.dart';
 import '../widgets/presentacion_sheet.dart';
-
-/// Un ejemplo que rellena el formulario para probar rápido.
-class _Ejemplo {
-  final String titulo;
-  final String nombre;
-  final String categoria;
-  final String subcategoria;
-  final UnidadBase unidad;
-  final double precioBase;
-  final double? precioCuarto;
-  final double? precioMedio;
-  final List<Presentacion> empaques;
-
-  const _Ejemplo({
-    required this.titulo,
-    required this.nombre,
-    required this.categoria,
-    required this.subcategoria,
-    required this.unidad,
-    required this.precioBase,
-    required this.empaques,
-    this.precioCuarto,
-    this.precioMedio,
-  });
-}
-
-const _ejemplos = [
-  _Ejemplo(
-    titulo: 'Saco → kilo',
-    nombre: 'Azúcar rubia a granel',
-    categoria: 'Abarrotes',
-    subcategoria: 'Azúcar',
-    unidad: UnidadBase.kilogramo,
-    precioBase: 3.8,
-    precioCuarto: 1.1,
-    precioMedio: 2,
-    empaques: [
-      Presentacion(
-        id: 2,
-        nombre: 'Saco 50 kg',
-        factor: 50,
-        codigoSunat: 'SA',
-        seCompra: true,
-        precioVenta: 170,
-      ),
-      Presentacion(
-        id: 3,
-        nombre: '½ quintal 23 kg',
-        factor: 23,
-        seCompra: true,
-        precioVenta: 80,
-      ),
-    ],
-  ),
-  _Ejemplo(
-    titulo: 'Empaquetado',
-    nombre: 'Arroz Costeño Integral bolsa 1 kg',
-    categoria: 'Abarrotes',
-    subcategoria: 'Arroz',
-    unidad: UnidadBase.unidad,
-    precioBase: 5.5,
-    empaques: [
-      Presentacion(
-        id: 2,
-        nombre: 'Fardo x 20',
-        factor: 20,
-        codigoSunat: 'BE',
-        seCompra: true,
-        precioVenta: 100,
-      ),
-    ],
-  ),
-  _Ejemplo(
-    titulo: 'Caja de galletas',
-    nombre: 'Galleta Wafer vainilla',
-    categoria: 'Galletas',
-    subcategoria: 'Dulces',
-    unidad: UnidadBase.unidad,
-    precioBase: 1,
-    empaques: [
-      Presentacion(
-        id: 2,
-        nombre: 'Display x 6',
-        factor: 6,
-        seCompra: false,
-        precioVenta: 5.5,
-      ),
-      Presentacion(
-        id: 3,
-        nombre: 'Caja x 36',
-        factor: 36,
-        codigoSunat: 'BX',
-        seCompra: true,
-        precioVenta: 31,
-      ),
-    ],
-  ),
-];
 
 class ProductoFormPage extends StatefulWidget {
   final CatalogoRepository catalogo;
@@ -142,7 +47,6 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
   /// Si llegó con un código escaneado, lo normal es que así se compre.
   late bool _compraSuelto = widget.codigoInicial != null;
   List<Presentacion> _empaques = [];
-  String? _error;
 
   CatalogoRepository get _catalogo => widget.catalogo;
 
@@ -156,25 +60,55 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
     super.dispose();
   }
 
-  List<String> _hijas(List<Clasificacion> lista, String? padre) => [
-    for (final c in lista)
-      if (c.nombre == padre) ...c.hijas,
+  Clasificacion? _buscar(List<Clasificacion> lista, String? nombre) {
+    for (final c in lista) {
+      if (c.nombre == nombre) return c;
+    }
+    return null;
+  }
+
+  List<String> _nombres(List<Clasificacion> lista) => [
+    for (final c in lista) c.nombre,
   ];
 
-  String _opcional(double? valor) => valor == null ? '' : textoCantidad(valor);
+  List<String> _hijas(List<Clasificacion> lista, String? padre) =>
+      _nombres(_buscar(lista, padre)?.hijas ?? const []);
 
-  void _usar(_Ejemplo ejemplo) => setState(() {
-    _nombre.text = ejemplo.nombre;
-    _categoria = ejemplo.categoria;
-    _subcategoria = ejemplo.subcategoria;
-    _unidad = ejemplo.unidad;
-    _precioBase.text = textoCantidad(ejemplo.precioBase);
-    _precioCuarto.text = _opcional(ejemplo.precioCuarto);
-    _precioMedio.text = _opcional(ejemplo.precioMedio);
-    _empaques = [...ejemplo.empaques];
-    _compraSuelto = widget.codigoInicial != null;
-    _error = null;
-  });
+  /// Crea una marca o categoría en el servidor y la deja elegida.
+  Future<void> _agregar(
+    TipoClasificacion tipo,
+    String nombre, {
+    String? padre,
+  }) async {
+    final lista = tipo == TipoClasificacion.marca
+        ? _catalogo.marcas
+        : _catalogo.categorias;
+    try {
+      final nueva = await _catalogo.crearClasificacion(
+        tipo,
+        nombre,
+        padreId: _buscar(lista, padre)?.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        // El servidor devuelve la que ya existía si el nombre se repite.
+        switch ((tipo, padre)) {
+          case (TipoClasificacion.categoria, null):
+            _categoria = nueva.nombre;
+            _subcategoria = null;
+          case (TipoClasificacion.categoria, _):
+            _subcategoria = nueva.nombre;
+          case (TipoClasificacion.marca, null):
+            _marca = nueva.nombre;
+            _submarca = null;
+          case (TipoClasificacion.marca, _):
+            _submarca = nueva.nombre;
+        }
+      });
+    } on ApiException catch (e) {
+      if (mounted) avisar(context, e.mensaje);
+    }
+  }
 
   void _cambiarUnidad(UnidadBase unidad) => setState(() {
     // Un saco de 50 kg no significa nada si ahora se cuenta en unidades.
@@ -211,46 +145,47 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
     if (nuevo != null) setState(() => _empaques = [..._empaques, nuevo]);
   }
 
-  void _guardar() {
-    if (_categoria == null) {
-      setState(() => _error = 'Elige la categoría.');
-      return;
+  Future<void> _guardar() async {
+    final categorias = _catalogo.categorias;
+    final categoria = _buscar(categorias, _categoria);
+    final marca = _buscar(_catalogo.marcas, _marca);
+    final nombre = _nombre.text.trim();
+
+    if (nombre.isEmpty) {
+      throw const ApiException('Escribe el nombre del producto.');
     }
+    if (categoria == null) throw const ApiException('Elige la categoría.');
 
     final precio = leerNumero(_precioBase.text) ?? 0;
     final codigo = _codigo.text.trim();
 
-    try {
-      final nuevo = _catalogo.crear(
-        Producto(
-          nombre: _nombre.text.trim(),
-          marca: _marca,
-          submarca: _submarca,
-          categoria: _categoria!,
-          subcategoria: _subcategoria,
-          unidadBase: _unidad,
-          presentaciones: [
-            Presentacion(
-              id: 1,
-              nombre: _unidad.nombre,
-              factor: 1,
-              codigoSunat: _unidad.codigoSunat,
-              seCompra: _compraSuelto,
-              seVende: precio > 0,
-              precioVenta: precio,
-              codigoBarras: codigo.isEmpty ? null : codigo,
-            ),
-            ..._fraccionesConPrecio(),
-            ..._empaques,
-          ],
-        ),
-      );
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('${nuevo.nombre} guardado.')));
-      Navigator.pop(context);
-    } on ErrorInventario catch (e) {
-      setState(() => _error = e.mensaje);
-    }
+    final nuevo = await _catalogo.crear(
+      NuevoProducto(
+        nombre: nombre,
+        categoriaId: categoria.id,
+        subcategoriaId: _buscar(categoria.hijas, _subcategoria)?.id,
+        marcaId: marca?.id,
+        submarcaId: _buscar(marca?.hijas ?? const [], _submarca)?.id,
+        unidadBase: _unidad,
+        presentaciones: [
+          Presentacion(
+            id: 1,
+            nombre: _unidad.nombre,
+            factor: 1,
+            codigoSunat: _unidad.codigoSunat,
+            seCompra: _compraSuelto,
+            seVende: precio > 0,
+            precioVenta: precio,
+            codigoBarras: codigo.isEmpty ? null : codigo,
+          ),
+          ..._fraccionesConPrecio(),
+          ..._empaques,
+        ],
+      ),
+    );
+    if (!mounted) return;
+    avisar(context, '${nuevo.nombre} guardado.');
+    Navigator.pop(context);
   }
 
   @override
@@ -289,22 +224,6 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Probar con un ejemplo',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final e in _ejemplos)
-                          ActionChip(
-                            label: Text(e.titulo),
-                            onPressed: () => _usar(e),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
                     AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,21 +248,14 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
                             etiqueta: 'Categoría',
-                            opciones: [
-                              for (final c in _catalogo.categorias) c.nombre,
-                            ],
+                            opciones: _nombres(_catalogo.categorias),
                             valor: _categoria,
                             onChanged: (v) => setState(() {
                               _categoria = v;
                               _subcategoria = null;
                             }),
-                            alAgregar: (nombre) {
-                              _catalogo.agregarCategoria(nombre);
-                              setState(() {
-                                _categoria = nombre;
-                                _subcategoria = null;
-                              });
-                            },
+                            alAgregar: (nombre) =>
+                                _agregar(TipoClasificacion.categoria, nombre),
                           ),
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
@@ -356,32 +268,23 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             onChanged: (v) => setState(() => _subcategoria = v),
                             alAgregar: _categoria == null
                                 ? null
-                                : (nombre) {
-                                    _catalogo.agregarCategoria(
-                                      nombre,
-                                      padre: _categoria,
-                                    );
-                                    setState(() => _subcategoria = nombre);
-                                  },
+                                : (nombre) => _agregar(
+                                    TipoClasificacion.categoria,
+                                    nombre,
+                                    padre: _categoria,
+                                  ),
                           ),
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
                             etiqueta: 'Marca',
-                            opciones: [
-                              for (final m in _catalogo.marcas) m.nombre,
-                            ],
+                            opciones: _nombres(_catalogo.marcas),
                             valor: _marca,
                             onChanged: (v) => setState(() {
                               _marca = v;
                               _submarca = null;
                             }),
-                            alAgregar: (nombre) {
-                              _catalogo.agregarMarca(nombre);
-                              setState(() {
-                                _marca = nombre;
-                                _submarca = null;
-                              });
-                            },
+                            alAgregar: (nombre) =>
+                                _agregar(TipoClasificacion.marca, nombre),
                           ),
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
@@ -394,13 +297,11 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             onChanged: (v) => setState(() => _submarca = v),
                             alAgregar: _marca == null
                                 ? null
-                                : (nombre) {
-                                    _catalogo.agregarMarca(
-                                      nombre,
-                                      padre: _marca,
-                                    );
-                                    setState(() => _submarca = nombre);
-                                  },
+                                : (nombre) => _agregar(
+                                    TipoClasificacion.marca,
+                                    nombre,
+                                    padre: _marca,
+                                  ),
                           ),
                         ],
                       ),
@@ -528,19 +429,12 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                         ],
                       ),
                     ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     SafeArea(
                       top: false,
-                      child: FilledButton(
-                        onPressed: _guardar,
-                        child: const Text('Guardar producto'),
+                      child: BotonEnviar(
+                        texto: 'Guardar producto',
+                        enviar: _guardar,
                       ),
                     ),
                   ],

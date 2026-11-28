@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/referencia.dart';
+import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
-import '../../domain/logic/venta.dart';
+import '../../domain/logic/carrito.dart';
+import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
+import '../state/cotizador.dart';
 import '../utils/barcode_scanner.dart';
 import '../widgets/barra_total.dart';
 import '../widgets/campo_codigo.dart';
@@ -17,10 +21,17 @@ import '../widgets/elegir_producto.dart';
 import '../widgets/operacion_sheet.dart';
 import 'nota_venta_page.dart';
 
-/// El mostrador: se arma el carrito leyendo códigos o buscando, y se cobra.
+/// El mostrador: se arma el carrito leyendo códigos o buscando, y se cobra. El
+/// total y el stock los confirma el servidor.
 class NuevaVentaPage extends StatefulWidget {
   final CatalogoRepository catalogo;
   final VentasRepository ventas;
+
+  /// Si puede registrar un código desconocido.
+  final bool puedeCrear;
+
+  /// Si puede cobrar un precio distinto al de lista.
+  final bool puedeRebajar;
 
   /// Pregunta apenas entra cuánto se vende de este producto.
   final int? productoInicial;
@@ -32,6 +43,8 @@ class NuevaVentaPage extends StatefulWidget {
     super.key,
     required this.catalogo,
     required this.ventas,
+    this.puedeCrear = false,
+    this.puedeRebajar = false,
     this.productoInicial,
     this.escanearAlAbrir = false,
   });
@@ -43,40 +56,68 @@ class NuevaVentaPage extends StatefulWidget {
 class _NuevaVentaPageState extends State<NuevaVentaPage> {
   final _codigo = TextEditingController();
   final _foco = FocusNode();
-
+  final _cotizador = Cotizador();
   List<LineaVenta> _carrito = [];
 
-  /// Por qué no se pudo agregar lo último.
+  /// Por qué no se pudo agregar o cobrar.
   String? _aviso;
+  bool _cobrando = false;
+
+  /// Para no cobrar dos veces el mismo carrito al reintentar.
+  String _referencia = nuevaReferencia();
 
   CatalogoRepository get _catalogo => widget.catalogo;
 
   @override
   void initState() {
     super.initState();
+    _cotizador.addListener(_repintar);
     final inicial = widget.productoInicial;
     if (inicial != null || widget.escanearAlAbrir) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        inicial != null ? _pedir(_catalogo.producto(inicial)) : _escanear();
+        final producto = inicial == null ? null : _catalogo.producto(inicial);
+        producto != null ? _pedir(producto) : _escanear();
       });
     }
   }
 
+  void _repintar() => setState(() {});
+
   @override
   void dispose() {
+    _cotizador.dispose();
     _codigo.dispose();
     _foco.dispose();
     super.dispose();
   }
 
-  void _poner(LineaVenta linea) => setState(() {
-    _carrito = agregarAlCarrito(_carrito, linea);
-    _aviso = null;
-  });
+  /// Cada cambio del carrito se vuelve a consultar.
+  void _cambiarCarrito(List<LineaVenta> carrito) {
+    setState(() {
+      _carrito = carrito;
+      _aviso = null;
+      _referencia = nuevaReferencia();
+    });
+
+    final valido = carrito.isNotEmpty && carrito.every((l) => l.cantidad > 0);
+    if (carrito.isNotEmpty && !valido) {
+      _cotizador.fallar('Escribe una cantidad mayor que cero.');
+    } else {
+      _cotizador.pedir(valido ? () => widget.ventas.cotizar(carrito) : null);
+    }
+  }
+
+  void _poner(LineaVenta linea) =>
+      _cambiarCarrito(agregarAlCarrito(_carrito, linea));
 
   /// Pregunta cuánto: suelto o en qué empaque.
   Future<void> _pedir(Producto producto) async {
-    final linea = await pedirLineaVenta(context, producto: producto);
+    final linea = await pedirLineaVenta(
+      context,
+      ventas: widget.ventas,
+      producto: producto,
+      puedeRebajar: widget.puedeRebajar,
+    );
     if (linea != null && mounted) _poner(linea);
   }
 
@@ -95,12 +136,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     }
 
     _poner(
-      LineaVenta(
-        productoId: producto.id,
-        presentacion: presentacion,
-        cantidad: 1,
-        precio: presentacion.precioVenta,
-      ),
+      LineaVenta(producto: producto, presentacion: presentacion, cantidad: 1),
     );
   }
 
@@ -111,13 +147,12 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
 
   Future<void> _leer(String codigo) async {
     _codigo.clear();
-    final hallazgo =
-        _catalogo.buscarPorCodigo(codigo) ??
-        await registrarCodigoNuevo(
-          context,
-          catalogo: _catalogo,
-          codigo: codigo,
-        );
+    final hallazgo = await resolverCodigo(
+      context,
+      catalogo: _catalogo,
+      codigo: codigo,
+      puedeCrear: widget.puedeCrear,
+    );
     if (hallazgo == null || !mounted) return;
 
     await _agregar(hallazgo);
@@ -145,44 +180,53 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     if (elegido != null && mounted) await _agregar(elegido);
   }
 
-  /// Por qué el carrito no se puede cobrar tal como está.
-  String? _problema() {
-    if (_carrito.isEmpty) return null;
-    try {
-      calcularVenta(_carrito, _catalogo.producto);
-      return null;
-    } on ErrorInventario catch (e) {
-      return e.mensaje;
-    }
-  }
-
-  Future<void> _cobrar() async {
-    final pago = await pedirPago(context, total: totalDe(_carrito));
+  Future<void> _cobrar(double total) async {
+    final pago = await pedirPago(context, total: total);
     if (pago == null || !mounted) return;
 
+    setState(() {
+      _cobrando = true;
+      _aviso = null;
+    });
     try {
-      final venta = widget.ventas.cobrar(_carrito, pago);
-      final catalogo = _catalogo;
-      final ventas = widget.ventas;
+      final venta = await widget.ventas.cobrar(
+        _carrito,
+        pago,
+        referencia: _referencia,
+      );
+      if (!mounted) return;
 
+      final anterior = widget;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => NotaVentaPage(
             venta: venta,
-            otraVenta: (_) =>
-                NuevaVentaPage(catalogo: catalogo, ventas: ventas),
+            otraVenta: (_) => NuevaVentaPage(
+              catalogo: anterior.catalogo,
+              ventas: anterior.ventas,
+              puedeCrear: anterior.puedeCrear,
+              puedeRebajar: anterior.puedeRebajar,
+            ),
           ),
         ),
       );
-    } on ErrorInventario catch (e) {
-      setState(() => _aviso = e.mensaje);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _cobrando = false;
+          _aviso = e.mensaje;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final problema = _problema();
+    final cotizacion = _cotizador.resultado;
+    final total =
+        cotizacion?.total ??
+        _carrito.fold<double>(0, (suma, l) => suma + l.importe);
 
     return Scaffold(
       body: Column(
@@ -230,18 +274,17 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _Renglon(
-                      producto: _catalogo.producto(linea.productoId),
                       linea: linea,
+                      importe:
+                          cotizacion != null && i < cotizacion.lineas.length
+                          ? cotizacion.lineas[i].importe
+                          : linea.importe,
                       posicion: i,
-                      onCantidad: (cantidad) => setState(() {
-                        _carrito = [..._carrito]
-                          ..[i] = linea.conCantidad(cantidad);
-                        _aviso = null;
-                      }),
-                      onQuitar: () => setState(() {
-                        _carrito = [..._carrito]..removeAt(i);
-                        _aviso = null;
-                      }),
+                      onCantidad: (cantidad) => _cambiarCarrito(
+                        [..._carrito]..[i] = linea.conCantidad(cantidad),
+                      ),
+                      onQuitar: () =>
+                          _cambiarCarrito([..._carrito]..removeAt(i)),
                     ),
                   ),
               ],
@@ -251,13 +294,14 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       ),
       bottomNavigationBar: BarraTotal(
         etiqueta: 'Total a cobrar',
-        total: totalDe(_carrito),
-        error: problema ?? _aviso,
-        boton: 'Cobrar',
-        onPressed:
-            _carrito.isEmpty || problema != null || totalDe(_carrito) <= 0
+        total: total,
+        ocupado: _cotizador.calculando || _cobrando,
+        error: _cotizador.error ?? _aviso,
+        boton: _cobrando ? 'Cobrando…' : 'Cobrar',
+        // Solo se cobra lo que el servidor ya revisó.
+        onPressed: cotizacion == null || _cobrando
             ? null
-            : _cobrar,
+            : () => _cobrar(cotizacion.total),
       ),
     );
   }
@@ -265,15 +309,15 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
 
 /// Un producto del carrito.
 class _Renglon extends StatelessWidget {
-  final Producto producto;
   final LineaVenta linea;
+  final double importe;
   final int posicion;
   final ValueChanged<double> onCantidad;
   final VoidCallback onQuitar;
 
   const _Renglon({
-    required this.producto,
     required this.linea,
+    required this.importe,
     required this.posicion,
     required this.onCantidad,
     required this.onQuitar,
@@ -282,10 +326,8 @@ class _Renglon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final importe = Text(
-      formatMoney(linea.importe),
-      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-    );
+    final nombre = linea.producto.nombre;
+    final suelta = linea.suelto != null;
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 14),
@@ -299,23 +341,23 @@ class _Renglon extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      producto.nombre,
+                      nombre,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      linea.suelta
-                          ? 'Suelto: ${describirLinea(linea, producto.unidadBase)}'
+                      suelta
+                          ? 'Suelto: ${describirLinea(linea)}'
                           : '${linea.presentacion.nombre} · '
-                                '${formatMoney(linea.precio)} c/u',
+                                '${formatMoney(linea.precioUnitario)} c/u',
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
               IconButton(
-                tooltip: 'Quitar ${producto.nombre}',
+                tooltip: 'Quitar $nombre',
                 onPressed: onQuitar,
                 icon: const Icon(Icons.delete_outline),
               ),
@@ -326,7 +368,7 @@ class _Renglon extends StatelessWidget {
             padding: const EdgeInsets.only(right: 6),
             child: Row(
               children: [
-                if (!linea.suelta)
+                if (!suelta)
                   Contador(
                     claveCampo: Key('venta-cantidad-$posicion'),
                     valor: linea.cantidad,
@@ -337,7 +379,12 @@ class _Renglon extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    child: importe,
+                    child: Text(
+                      formatMoney(importe),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
               ],

@@ -1,4 +1,6 @@
-/// Cómo paga el cliente.
+import 'producto.dart';
+
+/// Cómo paga el cliente. Los nombres coinciden con los de la API.
 enum MedioPago {
   efectivo('Efectivo'),
   yape('Yape'),
@@ -22,49 +24,42 @@ class Pago {
   const Pago(this.medio, {this.recibido, this.cliente});
 }
 
-/// Un renglón de la nota de venta, tal como se cobró.
-class DetalleVenta {
-  final String producto;
-
-  /// "2 × Fardo x 10" o "250 g".
-  final String cantidad;
-  final double importe;
-
-  const DetalleVenta({
-    required this.producto,
-    required this.cantidad,
-    required this.importe,
-  });
-}
-
-/// Una venta ya cobrada.
+/// Una venta ya cobrada, tal como la guardó el servidor.
 class Venta {
   final int id;
+
+  /// Número de la nota de venta; no es un comprobante de SUNAT.
+  final String numero;
   final DateTime fecha;
-  final List<DetalleVenta> detalle;
-  final Pago pago;
+  final List<Movimiento> lineas;
+  final MedioPago medio;
+  final double? recibido;
+  final double vuelto;
+  final String? cliente;
   final double total;
 
-  /// Lo cobrado menos lo que costó la mercadería.
-  final double ganancia;
+  /// null: sin permiso de ver ganancias.
+  final double? ganancia;
 
   const Venta({
     required this.id,
+    required this.numero,
     required this.fecha,
-    required this.detalle,
-    required this.pago,
+    required this.lineas,
+    required this.medio,
     required this.total,
-    required this.ganancia,
+    this.ganancia,
+    this.recibido,
+    this.vuelto = 0,
+    this.cliente,
   });
+}
 
-  /// Número interno de la nota de venta; no es un comprobante de SUNAT.
-  String get numero => 'NV-${id.toString().padLeft(6, '0')}';
+/// Totales de un grupo de ventas.
+class ResumenVentas {
+  final int cantidad;
+  final double total;
+  final double? ganancia;
 
-  /// Lo que se devuelve cuando paga en efectivo.
-  double get vuelto {
-    final recibido = pago.recibido;
-    return recibido == null
-        ? 0
-        : double.parse((recibido - total).toStringAsFixed(2));
-  }
+  const ResumenVentas({this.cantidad = 0, this.total = 0, this.ganancia});
 }

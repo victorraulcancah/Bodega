@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/utils/format.dart';
+import '../../domain/entities/producto.dart';
 import '../../domain/entities/venta.dart';
+import '../../domain/logic/medidas.dart';
 import '../components/components.dart';
 
 /// Una venta cobrada: lo que se llevó, el total y cómo se pagó.
@@ -14,6 +16,14 @@ class NotaVentaPage extends StatelessWidget {
 
   const NotaVentaPage({super.key, required this.venta, this.otraVenta});
 
+  /// "250 g" o "2 × Fardo x 10".
+  String _cantidad(Movimiento linea) {
+    final unidad = linea.unidad;
+    return linea.suelto && unidad != null
+        ? describirMedida(unidad, linea.unidadesBase)
+        : '${textoCantidad(linea.cantidad)} × ${linea.presentacion}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -23,7 +33,6 @@ class NotaVentaPage extends StatelessWidget {
     final fuerte = theme.textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w800,
     );
-    final pago = venta.pago;
     final siguiente = otraVenta;
 
     Widget fila(String etiqueta, String valor, [TextStyle? estilo]) => Padding(
@@ -63,7 +72,7 @@ class NotaVentaPage extends StatelessWidget {
                         style: apagado,
                       ),
                       const Divider(height: 24),
-                      for (final d in venta.detalle)
+                      for (final linea in venta.lineas)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Row(
@@ -73,13 +82,13 @@ class NotaVentaPage extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(d.producto),
-                                    Text(d.cantidad, style: apagado),
+                                    Text(linea.producto),
+                                    Text(_cantidad(linea), style: apagado),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Text(formatMoney(d.importe)),
+                              Text(formatMoney(linea.importe ?? 0)),
                             ],
                           ),
                         ),
@@ -91,13 +100,13 @@ class NotaVentaPage extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      fila('Pago', pago.medio.nombre),
-                      if (pago.recibido != null) ...[
-                        fila('Recibido', formatMoney(pago.recibido!)),
+                      fila('Pago', venta.medio.nombre),
+                      if (venta.recibido != null) ...[
+                        fila('Recibido', formatMoney(venta.recibido!)),
                         fila('Vuelto', formatMoney(venta.vuelto), fuerte),
                       ],
-                      if (pago.cliente != null)
-                        fila('Debe', pago.cliente!, fuerte),
+                      if (venta.cliente != null)
+                        fila('Debe', venta.cliente!, fuerte),
                       const SizedBox(height: 12),
                       Text(
                         'No es un comprobante de pago.',

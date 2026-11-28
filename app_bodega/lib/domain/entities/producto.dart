@@ -1,5 +1,6 @@
 /// La unidad en la que se cuenta el stock de un producto: la más pequeña que se
-/// vende. Los sacos, cajas o fardos son [Presentacion]es sobre ella.
+/// vende. Los sacos, cajas o fardos son [Presentacion]es sobre ella. Los
+/// nombres coinciden con los de la API.
 enum UnidadBase {
   unidad('Unidad', 'und', 'NIU', false),
   kilogramo('Kilo', 'kg', 'KGM', true),
@@ -81,24 +82,12 @@ class Presentacion {
 
   /// La presentación de la propia unidad base ("Kilo", "Unidad").
   bool get esBase => factor == 1;
-
-  Presentacion copyWith({bool? seCompra, String? codigoBarras}) => Presentacion(
-    id: id,
-    nombre: nombre,
-    factor: factor,
-    codigoSunat: codigoSunat,
-    seCompra: seCompra ?? this.seCompra,
-    seVende: seVende,
-    precioVenta: precioVenta,
-    codigoBarras: codigoBarras ?? this.codigoBarras,
-  );
 }
 
 /// Un producto y una de sus presentaciones: a lo que apunta un código de barras.
 typedef Hallazgo = ({Producto producto, Presentacion presentacion});
 
 class Producto {
-  /// 0 mientras no se haya guardado.
   final int id;
   final String nombre;
   final String? marca;
@@ -111,63 +100,90 @@ class Producto {
   /// Existencias, siempre en la unidad base.
   final double stock;
 
-  /// Costo promedio ponderado de una unidad base.
-  final double costoPromedio;
+  /// Costo promedio ponderado de una unidad base. null: sin permiso de verlo.
+  final double? costoPromedio;
 
   const Producto({
+    required this.id,
     required this.nombre,
     required this.categoria,
     required this.unidadBase,
     required this.presentaciones,
-    this.id = 0,
     this.marca,
     this.submarca,
     this.subcategoria,
     this.stock = 0,
-    this.costoPromedio = 0,
+    this.costoPromedio,
   });
 
-  Producto copyWith({
-    int? id,
-    List<Presentacion>? presentaciones,
-    double? stock,
-    double? costoPromedio,
-  }) => Producto(
-    id: id ?? this.id,
+  /// El mismo producto como quedaría con otro stock (vistas previas).
+  Producto conStock(double nuevo) => Producto(
+    id: id,
     nombre: nombre,
     marca: marca,
     submarca: submarca,
     categoria: categoria,
     subcategoria: subcategoria,
     unidadBase: unidadBase,
-    presentaciones: presentaciones ?? this.presentaciones,
-    stock: stock ?? this.stock,
-    costoPromedio: costoPromedio ?? this.costoPromedio,
+    presentaciones: presentaciones,
+    stock: nuevo,
+    costoPromedio: costoPromedio,
   );
 }
 
+/// Los datos para crear un producto.
+class NuevoProducto {
+  final String nombre;
+  final int categoriaId;
+  final int? subcategoriaId;
+  final int? marcaId;
+  final int? submarcaId;
+  final UnidadBase unidadBase;
+
+  /// Sus `id` no importan: los pone el servidor.
+  final List<Presentacion> presentaciones;
+
+  const NuevoProducto({
+    required this.nombre,
+    required this.categoriaId,
+    required this.unidadBase,
+    required this.presentaciones,
+    this.subcategoriaId,
+    this.marcaId,
+    this.submarcaId,
+  });
+}
+
+enum TipoClasificacion { marca, categoria }
+
 /// Una marca con sus submarcas, o una categoría con sus subcategorías.
 class Clasificacion {
+  final int id;
   final String nombre;
-  final List<String> hijas;
+  final List<Clasificacion> hijas;
 
-  const Clasificacion(this.nombre, [this.hijas = const []]);
+  const Clasificacion({
+    required this.id,
+    required this.nombre,
+    this.hijas = const [],
+  });
 }
 
 enum TipoMovimiento { compra, venta }
 
-/// Una línea del kardex.
+/// Una línea del kardex, de una compra o de una venta.
 class Movimiento {
   final TipoMovimiento tipo;
   final DateTime fecha;
+  final String producto;
   final String presentacion;
   final double cantidad;
 
   /// Cuánto entró o salió, en unidades base.
   final double unidadesBase;
 
-  /// Lo pagado en la compra o cobrado en la venta.
-  final double importe;
+  /// Lo pagado en la compra o cobrado en la venta. null: sin permiso de verlo.
+  final double? importe;
 
   /// Solo en las ventas: cobrado menos costo.
   final double? ganancia;
@@ -177,9 +193,13 @@ class Movimiento {
   /// Venta pesada o medida al momento (250 g), no un número de empaques.
   final bool suelto;
 
+  /// Viene en las líneas de ventas y compras.
+  final UnidadBase? unidad;
+
   const Movimiento({
     required this.tipo,
     required this.fecha,
+    required this.producto,
     required this.presentacion,
     required this.cantidad,
     required this.unidadesBase,
@@ -187,5 +207,6 @@ class Movimiento {
     required this.stockResultante,
     this.ganancia,
     this.suelto = false,
+    this.unidad,
   });
 }

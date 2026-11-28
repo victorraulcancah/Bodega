@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\ActualizarPerfilRequest;
+use App\Http\Requests\Auth\CambiarClaveRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -50,6 +52,18 @@ class AuthController extends Controller
     public function me(Request $request): UserResource
     {
         return $this->presentar($request->user());
+    }
+
+    public function actualizarPerfil(ActualizarPerfilRequest $request): UserResource
+    {
+        return $this->presentar($this->auth->actualizarPerfil($request->user(), $request->validated()));
+    }
+
+    public function cambiarClave(CambiarClaveRequest $request): Response
+    {
+        $this->auth->cambiarClave($request->user(), $request->validated('password'));
+
+        return response()->noContent();
     }
 
     public function logout(): Response

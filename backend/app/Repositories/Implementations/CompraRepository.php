@@ -12,7 +12,7 @@ class CompraRepository implements CompraRepositoryInterface
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator
     {
         return Compra::query()
-            ->with('lineas')
+            ->with('lineas.producto:id,unidad_base')
             ->when($filtros['desde'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '>=', "{$fecha} 00:00:00"))
             ->when($filtros['hasta'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '<=', "{$fecha} 23:59:59"))
             ->latest('id')
@@ -35,6 +35,6 @@ class CompraRepository implements CompraRepositoryInterface
 
     public function cargarDetalle(Compra $compra): Compra
     {
-        return $compra->load('lineas');
+        return $compra->load('lineas.producto:id,unidad_base');
     }
 }

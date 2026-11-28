@@ -19,9 +19,11 @@ class CotizacionLineaResource extends JsonResource
             'cantidad' => $this->resource->cantidad,
             'unidades_base' => $this->resource->unidadesBase,
             'importe' => $this->resource->importe,
-            'ganancia' => $this->resource->ganancia,
+            'ganancia' => $request->user()->puede('ganancias.ver') ? $this->resource->ganancia : null,
             'stock_resultante' => $this->resource->stockResultante,
-            'costo_promedio' => $this->resource->costoPromedio,
+            'costo_promedio' => $request->user()->puede('ganancias.ver', 'compras.crear')
+                ? $this->resource->costoPromedio
+                : null,
             'suelto' => $this->resource->suelto,
             'regla' => $this->resource->regla,
         ];

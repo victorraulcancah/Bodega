@@ -12,6 +12,7 @@ use App\Models\Venta;
 use App\Repositories\Interfaces\VentaRepositoryInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\VentaServiceInterface;
+use App\Services\Inventario\ErrorInventario;
 use App\Services\Inventario\ProcesadorLineas;
 use App\Services\Inventario\ReglasInventario;
 use App\Services\Inventario\ResultadoLinea;
@@ -44,9 +45,9 @@ class VentaService implements VentaServiceInterface
         return $this->ventas->cargarDetalle($venta);
     }
 
-    public function cotizar(array $data): array
+    public function cotizar(User $usuario, array $data): array
     {
-        $resultados = $this->calcular($data['lineas'], false);
+        $resultados = $this->calcular($usuario, $data['lineas'], false);
 
         return [
             'lineas' => $resultados,
@@ -64,7 +65,7 @@ class VentaService implements VentaServiceInterface
 
         try {
             [$venta, $productos] = DB::transaction(function () use ($usuario, $data) {
-                $resultados = $this->calcular($data['lineas'], true);
+                $resultados = $this->calcular($usuario, $data['lineas'], true);
                 $total = $this->sumar($resultados, 'importe');
                 // El pago se revisa antes de guardar: si no alcanza, no cambia nada.
                 $pago = $this->pago($data, $total);
@@ -100,7 +101,7 @@ class VentaService implements VentaServiceInterface
     }
 
     /** @return array<int, ResultadoLinea> */
-    private function calcular(array $lineas, bool $bloquear): array
+    private function calcular(User $usuario, array $lineas, bool $bloquear): array
     {
         return $this->procesador->procesar(
             $lineas,
@@ -115,10 +116,24 @@ class VentaService implements VentaServiceInterface
                     $producto,
                     $presentacion,
                     (float) $linea['cantidad'],
-                    isset($linea['precio']) ? (float) $linea['precio'] : null,
+                    $this->precio($usuario, $presentacion, $linea['precio'] ?? null),
                 ),
             $bloquear,
         );
+    }
+
+    /** Cobrar otro precio que el de la presentación necesita permiso. */
+    private function precio(User $usuario, Presentacion $presentacion, mixed $pedido): ?float
+    {
+        if ($pedido === null) {
+            return null;
+        }
+
+        if (abs((float) $pedido - $presentacion->precio_venta) > 0.001 && ! $usuario->puede('ventas.rebajar')) {
+            throw new ErrorInventario('No tienes permiso para cambiar el precio.');
+        }
+
+        return (float) $pedido;
     }
 
     /**

@@ -1,56 +1,46 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
+import '../../core/utils/referencia.dart';
+import '../../domain/entities/cotizacion.dart';
+import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
-import '../../domain/logic/venta.dart';
-import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/logic/medidas.dart';
+import '../../domain/repositories/compras_repository.dart';
+import '../../domain/repositories/ventas_repository.dart';
+import '../state/cotizador.dart';
 import 'numeros.dart';
-
-/// Lo que se anotó en la hoja de compra.
-typedef _Compra = ({Presentacion presentacion, double cantidad, double total});
 
 /// Hoja para registrar la compra de un producto: muestra antes de confirmar cómo
 /// quedan el stock y el costo, y la guarda.
 Future<void> abrirCompra(
   BuildContext context, {
-  required CatalogoRepository catalogo,
-  required int productoId,
-}) async {
-  final compra = await _mostrar<_Compra>(
-    context,
-    catalogo.producto(productoId),
-    TipoMovimiento.compra,
-  );
-  if (compra == null) return;
-
-  catalogo.comprar(
-    productoId,
-    compra.presentacion,
-    compra.cantidad,
-    compra.total,
-  );
-}
+  required ComprasRepository compras,
+  required Producto producto,
+}) => _mostrar<void>(context, _OperacionSheet.compra(producto, compras));
 
 /// Hoja para elegir cuánto se vende de un producto: suelto (por kilos, gramos o
 /// un monto en soles) o por empaque entero. No guarda nada: devuelve la línea
 /// para la venta.
 Future<LineaVenta?> pedirLineaVenta(
   BuildContext context, {
+  required VentasRepository ventas,
   required Producto producto,
-}) => _mostrar<LineaVenta>(context, producto, TipoMovimiento.venta);
-
-Future<T?> _mostrar<T>(
-  BuildContext context,
-  Producto producto,
-  TipoMovimiento tipo,
-) => showModalBottomSheet<T>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => _OperacionSheet(producto: producto, tipo: tipo),
+  required bool puedeRebajar,
+}) => _mostrar<LineaVenta>(
+  context,
+  _OperacionSheet.venta(producto, ventas, puedeRebajar: puedeRebajar),
 );
+
+Future<T?> _mostrar<T>(BuildContext context, Widget hoja) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => hoja,
+    );
 
 /// Las cantidades que más se piden, en kilos o litros.
 const _fracciones = [
@@ -64,9 +54,23 @@ const _fracciones = [
 
 class _OperacionSheet extends StatefulWidget {
   final Producto producto;
-  final TipoMovimiento tipo;
 
-  const _OperacionSheet({required this.producto, required this.tipo});
+  /// Una de las dos viene: dice si es compra o venta.
+  final ComprasRepository? compras;
+  final VentasRepository? ventas;
+
+  /// Si puede cobrar un precio distinto al de lista.
+  final bool puedeRebajar;
+
+  const _OperacionSheet.compra(this.producto, ComprasRepository this.compras)
+    : ventas = null,
+      puedeRebajar = false;
+
+  const _OperacionSheet.venta(
+    this.producto,
+    VentasRepository this.ventas, {
+    required this.puedeRebajar,
+  }) : compras = null;
 
   @override
   State<_OperacionSheet> createState() => _OperacionSheetState();
@@ -85,25 +89,37 @@ class _OperacionSheetState extends State<_OperacionSheet> {
   final _monto = TextEditingController();
   final _chica = TextEditingController(text: '250');
   final _pedido = TextEditingController(text: '2');
+  final _cotizador = Cotizador();
   ModoSuelto _modo = ModoSuelto.medida;
   bool _redondear = true;
+  bool _guardando = false;
+  String? _errorAlGuardar;
 
-  bool get _esCompra => widget.tipo == TipoMovimiento.compra;
+  /// Para no registrar dos veces la misma compra al reintentar.
+  String _referencia = nuevaReferencia();
 
-  bool get _esSuelto => !_esCompra && _presentacion == _suelta;
+  bool get _esCompra => widget.compras != null;
+
+  bool get _esSuelto => !_esCompra && _presentacion.id == _suelta?.id;
 
   /// En la venta a granel, lo suelto va primero y las fracciones con precio
   /// propio no se listan aparte: se aplican solas al elegir ese peso.
   List<Presentacion> _armarOpciones() {
     if (_esCompra) {
-      return _producto.presentaciones.where((p) => p.seCompra).toList();
+      final seCompran = _producto.presentaciones
+          .where((p) => p.seCompra)
+          .toList();
+      return seCompran.isNotEmpty
+          ? seCompran
+          : _producto.presentaciones.where((p) => p.factor >= 1).toList();
     }
 
     final suelta = _suelta;
     return [
       ?suelta,
       for (final p in _producto.presentaciones)
-        if (p.seVende && p != suelta && (suelta == null || p.factor > 1)) p,
+        if (p.seVende && p.id != suelta?.id && (suelta == null || p.factor > 1))
+          p,
     ];
   }
 
@@ -111,6 +127,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
   void initState() {
     super.initState();
     _ponerPrecio();
+    _cotizar();
   }
 
   void _ponerPrecio() {
@@ -123,79 +140,117 @@ class _OperacionSheetState extends State<_OperacionSheet> {
     _monto.dispose();
     _chica.dispose();
     _pedido.dispose();
+    _cotizador.dispose();
     super.dispose();
   }
 
-  /// Aplica las reglas sin guardar: de aquí salen la vista previa y los errores.
-  ({Resultado? resultado, String? error, String? regla}) _simular() {
-    try {
-      if (_esSuelto) return _simularSuelto();
+  LineaCompra _lineaCompra() => LineaCompra(
+    producto: _producto,
+    presentacion: _presentacion,
+    cantidad: leerNumero(_cantidad.text) ?? 0,
+    costoTotal: leerNumero(_monto.text) ?? 0,
+  );
 
-      final cantidad = leerNumero(_cantidad.text) ?? 0;
-      final monto = leerNumero(_monto.text) ?? 0;
-      return (
-        resultado: _esCompra
-            ? registrarCompra(_producto, _presentacion, cantidad, monto)
-            : registrarVenta(_producto, _presentacion, cantidad, precio: monto),
-        error: null,
-        regla: null,
+  LineaVenta _lineaVenta() {
+    if (_esSuelto) {
+      final texto = switch (_modo) {
+        ModoSuelto.medida => _cantidad.text,
+        ModoSuelto.chica => _chica.text,
+        ModoSuelto.monto => _pedido.text,
+      };
+      return LineaVenta.suelta(
+        producto: _producto,
+        presentacion: _presentacion,
+        cantidad: 0,
+        suelto: PedidoSuelto(
+          _modo,
+          leerNumero(texto) ?? 0,
+          redondear: _redondear,
+        ),
+        importe: 0,
       );
-    } on ErrorInventario catch (e) {
-      return (resultado: null, error: e.mensaje, regla: null);
     }
-  }
 
-  ({Resultado? resultado, String? error, String? regla}) _simularSuelto() {
-    final texto = switch (_modo) {
-      ModoSuelto.medida => _cantidad.text,
-      ModoSuelto.chica => _chica.text,
-      ModoSuelto.monto => _pedido.text,
-    };
-    final pesada = pesarSuelto(
-      _producto,
-      _modo,
-      leerNumero(texto) ?? 0,
-      redondear: _redondear,
-    );
-
-    return (
-      resultado: registrarVentaSuelta(
-        _producto,
-        pesada.unidades,
-        pesada.cobro.importe,
-      ),
-      error: null,
-      regla: pesada.cobro.regla,
+    final precio = leerNumero(_monto.text) ?? 0;
+    return LineaVenta(
+      producto: _producto,
+      presentacion: _presentacion,
+      cantidad: leerNumero(_cantidad.text) ?? 0,
+      precio: precio == _presentacion.precioVenta ? null : precio,
     );
   }
 
-  /// Devuelve a quien abrió la hoja lo que se anotó.
-  void _confirmar(Resultado simulado) {
-    final movimiento = simulado.movimiento;
-    final Object respuesta;
+  /// Pide al servidor la vista previa de lo que está escrito.
+  void _cotizar() {
+    final compras = widget.compras;
 
-    if (_esCompra) {
-      respuesta = (
-        presentacion: _presentacion,
-        cantidad: movimiento.cantidad,
-        total: movimiento.importe,
-      );
-    } else if (_esSuelto) {
-      respuesta = LineaVenta.suelta(
-        productoId: _producto.id,
-        presentacion: _presentacion,
-        cantidad: movimiento.unidadesBase,
-        importe: movimiento.importe,
-      );
+    if (compras != null) {
+      final linea = _lineaCompra();
+      if (linea.cantidad <= 0) {
+        _cotizador.fallar('Escribe una cantidad mayor que cero.');
+      } else if (linea.total <= 0) {
+        _cotizador.fallar('Escribe cuánto pagaste.');
+      } else {
+        _cotizador.pedir(() => compras.cotizar([linea]));
+      }
+      return;
+    }
+
+    final linea = _lineaVenta();
+    final cantidad = linea.suelto?.valor ?? linea.cantidad;
+    if (cantidad <= 0) {
+      _cotizador.fallar('Escribe una cantidad mayor que cero.');
+    } else if (linea.suelto == null && linea.precioUnitario <= 0) {
+      _cotizador.fallar('Falta el precio de venta.');
     } else {
-      respuesta = LineaVenta(
-        productoId: _producto.id,
-        presentacion: _presentacion,
-        cantidad: movimiento.cantidad,
-        precio: leerNumero(_monto.text)!,
-      );
+      _cotizador.pedir(() => widget.ventas!.cotizar([linea]));
     }
-    Navigator.pop(context, respuesta);
+  }
+
+  void _cambiar([VoidCallback? cambio]) {
+    setState(() {
+      cambio?.call();
+      _errorAlGuardar = null;
+      _referencia = nuevaReferencia();
+    });
+    _cotizar();
+  }
+
+  Future<void> _confirmar(LineaCotizada cotizada) async {
+    final compras = widget.compras;
+
+    if (compras == null) {
+      final linea = _lineaVenta();
+      Navigator.pop(
+        context,
+        linea.suelto == null
+            ? linea
+            : LineaVenta.suelta(
+                producto: _producto,
+                presentacion: _presentacion,
+                cantidad: cotizada.unidadesBase,
+                suelto: linea.suelto!,
+                importe: cotizada.importe,
+              ),
+      );
+      return;
+    }
+
+    setState(() {
+      _guardando = true;
+      _errorAlGuardar = null;
+    });
+    try {
+      await compras.registrar([_lineaCompra()], referencia: _referencia);
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _guardando = false;
+          _errorAlGuardar = e.mensaje;
+        });
+      }
+    }
   }
 
   Widget _numero(
@@ -203,15 +258,17 @@ class _OperacionSheetState extends State<_OperacionSheet> {
     TextEditingController control,
     String etiqueta, {
     bool soles = false,
+    bool fijo = false,
   }) => TextField(
     key: Key(clave),
     controller: control,
+    readOnly: fijo,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     decoration: InputDecoration(
       labelText: etiqueta,
       prefixText: soles ? 'S/ ' : null,
     ),
-    onChanged: (_) => setState(() {}),
+    onChanged: (_) => _cambiar(),
   );
 
   /// Los campos de la venta suelta.
@@ -223,7 +280,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
       SegmentedButton<ModoSuelto>(
         showSelectedIcon: false,
         selected: {_modo},
-        onSelectionChanged: (s) => setState(() => _modo = s.first),
+        onSelectionChanged: (s) => _cambiar(() => _modo = s.first),
         segments: [
           ButtonSegment(
             value: ModoSuelto.medida,
@@ -246,7 +303,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
                     label: Text('$texto ${unidad.simbolo}'),
                     selected: leerNumero(_cantidad.text) == valor,
                     onSelected: (_) =>
-                        setState(() => _cantidad.text = textoCantidad(valor)),
+                        _cambiar(() => _cantidad.text = textoCantidad(valor)),
                   ),
               ],
             ),
@@ -276,17 +333,56 @@ class _OperacionSheetState extends State<_OperacionSheet> {
           dense: true,
           title: const Text('Redondear a S/ 0.10 a favor del cliente'),
           value: _redondear,
-          onChanged: (v) => setState(() => _redondear = v),
+          onChanged: (v) => _cambiar(() => _redondear = v),
         ),
     ];
+  }
+
+  Widget _vistaPrevia(ThemeData theme, LineaCotizada linea) {
+    final unidad = _producto.unidadBase;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: theme.colorScheme.onPrimaryContainer),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${_esCompra ? 'Entran' : 'Salen'} '
+              '${describirMedida(unidad, linea.unidadesBase)}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            Text(
+              'Stock quedará en '
+              '${describirStock(_producto.conStock(linea.stockResultante))}',
+            ),
+            if (_esCompra) ...[
+              if (linea.costoPromedio != null)
+                Text(
+                  'Costo promedio: ${formatMoney(linea.costoPromedio!)} '
+                  'por ${unidad.simbolo}',
+                ),
+            ] else ...[
+              Text('Total a cobrar: ${formatMoney(linea.importe)}'),
+              if (linea.regla != null) Text('Precio: ${linea.regla}'),
+              if (linea.ganancia != null)
+                Text('Ganancia: ${formatMoney(linea.ganancia!)}'),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final simulacion = _simular();
-    final resultado = simulacion.resultado;
-    final unidad = _producto.unidadBase;
+    final error = TextStyle(color: theme.colorScheme.error);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -312,10 +408,10 @@ class _OperacionSheetState extends State<_OperacionSheet> {
                 for (final p in _opciones)
                   ChoiceChip(
                     label: Text(
-                      !_esCompra && p == _suelta ? 'Suelto' : p.nombre,
+                      !_esCompra && p.id == _suelta?.id ? 'Suelto' : p.nombre,
                     ),
-                    selected: p == _presentacion,
-                    onSelected: (_) => setState(() {
+                    selected: p.id == _presentacion.id,
+                    onSelected: (_) => _cambiar(() {
                       _presentacion = p;
                       _cantidad.text = '1';
                       _ponerPrecio();
@@ -340,56 +436,46 @@ class _OperacionSheetState extends State<_OperacionSheet> {
                     ? 'Total pagado'
                     : 'Precio por ${_presentacion.nombre}',
                 soles: true,
+                fijo: !_esCompra && !widget.puedeRebajar,
               ),
             ],
             const SizedBox(height: 12),
-            if (resultado == null)
-              Text(
-                simulacion.error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(color: theme.colorScheme.onPrimaryContainer),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${_esCompra ? 'Entran' : 'Salen'} '
-                        '${describirMedida(unidad, resultado.movimiento.unidadesBase)}',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+            ListenableBuilder(
+              listenable: _cotizador,
+              builder: (context, _) {
+                final linea = _cotizador.resultado?.lineas.firstOrNull;
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_cotizador.calculando)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: LinearProgressIndicator(),
                       ),
-                      Text(
-                        'Stock quedará en ${describirStock(resultado.producto)}',
-                      ),
-                      if (_esCompra)
-                        Text(
-                          'Costo promedio: ${formatMoney(resultado.producto.costoPromedio)} por ${unidad.simbolo}',
-                        )
-                      else ...[
-                        Text(
-                          'Total a cobrar: ${formatMoney(resultado.movimiento.importe)}',
-                        ),
-                        if (simulacion.regla != null)
-                          Text('Precio: ${simulacion.regla}'),
-                        Text(
-                          'Ganancia: ${formatMoney(resultado.movimiento.ganancia!)}',
-                        ),
-                      ],
+                    if (_cotizador.error != null)
+                      Text(_cotizador.error!, style: error),
+                    if (linea != null) _vistaPrevia(theme, linea),
+                    if (_errorAlGuardar != null) ...[
+                      const SizedBox(height: 8),
+                      Text(_errorAlGuardar!, style: error),
                     ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: resultado == null ? null : () => _confirmar(resultado),
-              child: Text(_esCompra ? 'Guardar compra' : 'Agregar a la venta'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: linea == null || _guardando
+                          ? null
+                          : () => _confirmar(linea),
+                      child: Text(
+                        _guardando
+                            ? 'Guardando…'
+                            : _esCompra
+                            ? 'Guardar compra'
+                            : 'Agregar a la venta',
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),

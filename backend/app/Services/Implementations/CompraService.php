@@ -90,7 +90,9 @@ class CompraService implements CompraServiceInterface
                 $producto,
                 $presentacion,
                 (float) $linea['cantidad'],
-                round((float) $linea['cantidad'] * (float) $linea['costo_unitario'], 2),
+                isset($linea['costo_total'])
+                    ? (float) $linea['costo_total']
+                    : round((float) $linea['cantidad'] * (float) $linea['costo_unitario'], 2),
             ),
             $bloquear,
         );

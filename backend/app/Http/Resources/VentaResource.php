@@ -22,7 +22,7 @@ class VentaResource extends JsonResource
             'vuelto' => $this->vuelto,
             'cliente' => $this->cliente,
             'total' => $this->total,
-            'ganancia' => $this->ganancia,
+            'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
         ];
     }

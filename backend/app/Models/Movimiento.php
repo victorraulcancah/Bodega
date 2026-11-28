@@ -6,6 +6,7 @@ use App\Enums\TipoMovimiento;
 use App\Models\Concerns\PerteneceAEmpresa;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Una línea del kardex. */
 #[Fillable([
@@ -30,5 +31,10 @@ class Movimiento extends Model
             'stock_resultante' => 'float',
             'suelto' => 'boolean',
         ];
+    }
+
+    public function producto(): BelongsTo
+    {
+        return $this->belongsTo(Producto::class);
     }
 }

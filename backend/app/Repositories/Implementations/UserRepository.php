@@ -13,6 +13,15 @@ class UserRepository implements UserRepositoryInterface
         return User::all();
     }
 
+    public function deEmpresa(int $empresaId): Collection
+    {
+        return User::where('empresa_id', $empresaId)
+            ->with('rolBodega')
+            ->orderByRaw("rol = 'dueno' desc")
+            ->orderBy('name')
+            ->get();
+    }
+
     public function find(int $id): ?User
     {
         return User::find($id);

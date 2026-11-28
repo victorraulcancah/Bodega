@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/resumen_dashboard.dart';
+import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
@@ -10,7 +11,12 @@ import '../modules/boton_acciones.dart';
 /// su módulo.
 class DashboardPage extends StatelessWidget {
   final AppModulo modulo;
-  final ResumenDashboard resumen;
+
+  /// De aquí salen lo vendido y ganado hoy; null si el rol no ve las ventas.
+  final VentasRepository? ventas;
+
+  /// Los módulos que el usuario puede abrir.
+  final Set<String> visibles;
 
   /// Abre otro módulo por su `slug`.
   final ValueChanged<String> onAbrir;
@@ -22,14 +28,50 @@ class DashboardPage extends StatelessWidget {
     super.key,
     required this.modulo,
     required this.onAbrir,
-    this.resumen = const ResumenDashboard(),
+    required this.visibles,
+    this.ventas,
     this.construidas = const {},
   });
 
-  static const _dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-
   @override
   Widget build(BuildContext context) {
+    final fuente = ventas;
+
+    return Stack(
+      children: [
+        Column(
+          children: [
+            AppPageHeader(
+              icon: modulo.iconoActivo,
+              title: modulo.titulo,
+              subtitle: 'Resumen de tu bodega',
+            ),
+            Expanded(
+              child: fuente == null
+                  ? _contenido(const ResumenDashboard())
+                  : ListenableBuilder(
+                      listenable: fuente,
+                      builder: (context, _) => RefreshIndicator(
+                        onRefresh: fuente.cargar,
+                        child: _contenido(
+                          ResumenDashboard(
+                            ventasHoy: fuente.resumen.total,
+                            gananciaHoy: fuente.resumen.ganancia ?? 0,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+        BotonAcciones(modulo: modulo, construidas: construidas),
+      ],
+    );
+  }
+
+  static const _dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+  Widget _contenido(ResumenDashboard resumen) {
     final indicadores = [
       (
         'ventas',
@@ -75,75 +117,62 @@ class DashboardPage extends StatelessWidget {
       ),
     ];
 
-    return Stack(
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      // Abajo queda libre para que "Acciones" no tape el final.
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
-        Column(
-          children: [
-            AppPageHeader(
-              icon: modulo.iconoActivo,
-              title: modulo.titulo,
-              subtitle: 'Resumen de tu bodega',
-            ),
-            Expanded(
-              child: ListView(
-                // Abajo queda libre para que "Acciones" no tape el final.
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
-                children: [
-                  LayoutBuilder(
-                    builder: (context, limites) {
-                      const separacion = 12.0;
-                      final columnas = limites.maxWidth >= 560 ? 3 : 2;
-                      final ancho =
-                          (limites.maxWidth - separacion * (columnas - 1)) /
-                          columnas;
+        LayoutBuilder(
+          builder: (context, limites) {
+            const separacion = 12.0;
+            final columnas = limites.maxWidth >= 560 ? 3 : 2;
+            final ancho =
+                (limites.maxWidth - separacion * (columnas - 1)) / columnas;
 
-                      // Wrap y no una grilla de alto fijo: así no se desborda
-                      // con la letra grande del teléfono.
-                      return Wrap(
-                        spacing: separacion,
-                        runSpacing: separacion,
-                        children: [
-                          for (final (slug, nombre, monto, icono, color)
-                              in indicadores)
-                            SizedBox(
-                              width: ancho,
-                              child: AppStatCard(
-                                icon: icono,
-                                label: nombre,
-                                value: formatMoney(monto),
-                                color: color,
-                                onTap: () => onAbrir(slug),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  _Seccion(
-                    titulo: 'Ventas de la semana',
-                    child: resumen.hayVentasEnLaSemana
-                        ? AppGroupedBarChart(
-                            labels: _dias,
-                            previous: resumen.ventasSemanaAnterior,
-                            current: resumen.ventasSemana,
-                          )
-                        : const _SinDatos('Sin ventas todavía'),
-                  ),
-                  const SizedBox(height: 16),
-                  _Seccion(
-                    titulo: 'Productos más vendidos',
-                    child: AppBarList(
-                      items: resumen.masVendidos,
-                      emptyText: 'Sin ventas todavía',
+            // Wrap y no una grilla de alto fijo: así no se desborda con la
+            // letra grande del teléfono.
+            return Wrap(
+              spacing: separacion,
+              runSpacing: separacion,
+              children: [
+                for (final (slug, nombre, monto, icono, color) in indicadores)
+                  // Cada quien ve solo las cifras de lo que puede abrir.
+                  if (visibles.contains(slug))
+                    SizedBox(
+                      width: ancho,
+                      child: AppStatCard(
+                        icon: icono,
+                        label: nombre,
+                        value: formatMoney(monto),
+                        color: color,
+                        onTap: () => onAbrir(slug),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         ),
-        BotonAcciones(modulo: modulo, construidas: construidas),
+        if (visibles.contains('ventas')) ...[
+          const SizedBox(height: 16),
+          _Seccion(
+            titulo: 'Ventas de la semana',
+            child: resumen.hayVentasEnLaSemana
+                ? AppGroupedBarChart(
+                    labels: _dias,
+                    previous: resumen.ventasSemanaAnterior,
+                    current: resumen.ventasSemana,
+                  )
+                : const _SinDatos('Todavía no hay datos'),
+          ),
+          const SizedBox(height: 16),
+          _Seccion(
+            titulo: 'Productos más vendidos',
+            child: AppBarList(
+              items: resumen.masVendidos,
+              emptyText: 'Todavía no hay datos',
+            ),
+          ),
+        ],
       ],
     );
   }

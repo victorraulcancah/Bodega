@@ -10,6 +10,9 @@ interface UserRepositoryInterface
     /** @return Collection<int, User> */
     public function all(): Collection;
 
+    /** @return Collection<int, User> el dueño primero y luego sus empleados */
+    public function deEmpresa(int $empresaId): Collection;
+
     public function find(int $id): ?User;
 
     public function findOrFail(int $id): User;

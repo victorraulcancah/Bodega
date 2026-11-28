@@ -1,0 +1,41 @@
+<?php
+
+/*
+ * Todo lo que un rol puede ver o hacer. La clave de cada permiso es
+ * "modulo.accion" y los módulos coinciden con los de la app. El dueño de la
+ * bodega tiene siempre todos.
+ */
+return [
+    'modulos' => [
+        'dashboard' => ['Dashboard', ['ver' => 'Ver el resumen']],
+        'ventas' => ['Ventas', [
+            'ver' => 'Ver las ventas',
+            'crear' => 'Vender y cobrar',
+            'rebajar' => 'Cambiar precios al vender',
+        ]],
+        'compras' => ['Compras', ['ver' => 'Ver las compras', 'crear' => 'Registrar compras']],
+        'almacen' => ['Almacén', ['ver' => 'Ver el almacén']],
+        'kardex' => ['Kardex', ['ver' => 'Ver los movimientos de cada producto']],
+        'lista-de-precios' => ['Lista de precios', ['ver' => 'Ver los precios']],
+        'caja' => ['Caja', ['ver' => 'Ver la caja']],
+        'cuentas-por-cobrar' => ['Cuentas por cobrar', ['ver' => 'Ver lo que deben']],
+        'cuentas-por-pagar' => ['Cuentas por pagar', ['ver' => 'Ver lo que se debe']],
+        'ganancias' => ['Ganancias', ['ver' => 'Ver costos y ganancias']],
+        'clientes' => ['Clientes', ['ver' => 'Ver clientes']],
+        'proveedores' => ['Proveedores', ['ver' => 'Ver proveedores']],
+        'productos' => ['Productos', [
+            'ver' => 'Ver productos',
+            'crear' => 'Crear productos y asignar códigos',
+        ]],
+        'comprobantes' => ['Boletas y facturas', [
+            'ver' => 'Ver comprobantes',
+            'emitir' => 'Emitir boletas, facturas y notas',
+        ]],
+    ],
+
+    // Lo que puede un empleado al que todavía no se le asignó un rol.
+    'sin_rol' => [
+        'dashboard.ver', 'ventas.ver', 'ventas.crear', 'productos.ver',
+        'comprobantes.ver', 'comprobantes.emitir',
+    ],
+];

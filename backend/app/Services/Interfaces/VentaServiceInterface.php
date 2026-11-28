@@ -21,7 +21,7 @@ interface VentaServiceInterface
      *
      * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float}
      */
-    public function cotizar(array $data): array;
+    public function cotizar(User $usuario, array $data): array;
 
     /** Cobra: descuenta el stock y guarda la nota de venta. Todo o nada. */
     public function registrar(User $usuario, array $data): Venta;

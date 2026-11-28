@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/medidas.dart';
 import 'campo_codigo.dart';
 import 'numeros.dart';
 

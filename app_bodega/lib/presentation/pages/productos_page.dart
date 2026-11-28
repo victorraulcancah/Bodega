@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/compras_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
 import '../utils/barcode_scanner.dart';
 import '../widgets/codigo_nuevo.dart';
+import '../widgets/estado_carga.dart';
 import 'producto_detalle_page.dart';
 import 'producto_form_page.dart';
 
@@ -17,14 +19,25 @@ class ProductosPage extends StatefulWidget {
   final AppModulo modulo;
   final CatalogoRepository catalogo;
 
-  /// Empieza una venta con el producto de ese id.
-  final ValueChanged<int> onVender;
+  /// null: el rol no permite comprar.
+  final ComprasRepository? compras;
+
+  /// Si puede crear productos y asignar códigos.
+  final bool puedeCrear;
+
+  /// Empieza una venta con el producto de ese id; null: no puede vender.
+  final ValueChanged<int>? onVender;
+
+  final bool verKardex;
 
   const ProductosPage({
     super.key,
     required this.modulo,
     required this.catalogo,
+    required this.compras,
+    required this.puedeCrear,
     required this.onVender,
+    this.verKardex = false,
   });
 
   @override
@@ -39,26 +52,30 @@ class _ProductosPageState extends State<ProductosPage> {
 
   void _nuevo() => _abrir(ProductoFormPage(catalogo: widget.catalogo));
 
-  void _ver(Producto producto) => _abrir(
-    ProductoDetallePage(
-      catalogo: widget.catalogo,
-      productoId: producto.id,
-      onVender: () => widget.onVender(producto.id),
-    ),
-  );
+  void _ver(Producto producto) {
+    final vender = widget.onVender;
+    _abrir(
+      ProductoDetallePage(
+        catalogo: widget.catalogo,
+        compras: widget.compras,
+        productoId: producto.id,
+        onVender: vender == null ? null : () => vender(producto.id),
+        verKardex: widget.verKardex,
+      ),
+    );
+  }
 
   /// Abre el producto del código leído; si nadie lo tiene, ofrece registrarlo.
   Future<void> _escanear() async {
     final codigo = await BarcodeScanner.scan(context);
     if (codigo == null || !mounted) return;
 
-    final hallazgo =
-        widget.catalogo.buscarPorCodigo(codigo) ??
-        await registrarCodigoNuevo(
-          context,
-          catalogo: widget.catalogo,
-          codigo: codigo,
-        );
+    final hallazgo = await resolverCodigo(
+      context,
+      catalogo: widget.catalogo,
+      codigo: codigo,
+      puedeCrear: widget.puedeCrear,
+    );
     if (hallazgo != null && mounted) _ver(hallazgo.producto);
   }
 
@@ -75,6 +92,51 @@ class _ProductosPageState extends State<ProductosPage> {
     return texto.contains(_busqueda.trim().toLowerCase());
   }
 
+  Widget _lista() {
+    final catalogo = widget.catalogo;
+
+    if (catalogo.productos.isEmpty &&
+        (catalogo.cargando || catalogo.error != null)) {
+      return EstadoCarga(
+        cargando: catalogo.cargando,
+        error: catalogo.error,
+        onReintentar: catalogo.cargar,
+      );
+    }
+
+    final productos = catalogo.productos.where(_coincide).toList();
+
+    return RefreshIndicator(
+      onRefresh: catalogo.cargar,
+      child: productos.isEmpty
+          ? ListView(
+              children: [
+                AppEmptyState(
+                  icon: Icons.search_off,
+                  title: catalogo.productos.isEmpty
+                      ? 'Todavía no hay productos'
+                      : 'Sin resultados',
+                  message: catalogo.productos.isNotEmpty
+                      ? 'Prueba con otro nombre.'
+                      : widget.puedeCrear
+                      ? 'Crea el primero desde "Acciones".'
+                      : 'Todavía no los registran.',
+                ),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+              itemCount: productos.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, i) => _TarjetaProducto(
+                producto: productos[i],
+                onTap: () => _ver(productos[i]),
+              ),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -84,7 +146,6 @@ class _ProductosPageState extends State<ProductosPage> {
             AppPageHeader(
               icon: widget.modulo.iconoActivo,
               title: widget.modulo.titulo,
-              subtitle: 'Demostración: se reinicia al cerrar la app',
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -100,29 +161,7 @@ class _ProductosPageState extends State<ProductosPage> {
             Expanded(
               child: ListenableBuilder(
                 listenable: widget.catalogo,
-                builder: (context, _) {
-                  final productos = widget.catalogo.productos
-                      .where(_coincide)
-                      .toList();
-
-                  if (productos.isEmpty) {
-                    return const AppEmptyState(
-                      icon: Icons.search_off,
-                      title: 'Sin resultados',
-                      message: 'Prueba con otro nombre.',
-                    );
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
-                    itemCount: productos.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) => _TarjetaProducto(
-                      producto: productos[i],
-                      onTap: () => _ver(productos[i]),
-                    ),
-                  );
-                },
+                builder: (context, _) => _lista(),
               ),
             ),
           ],
@@ -152,7 +191,10 @@ class _TarjetaProducto extends StatelessWidget {
     final venta = producto.presentaciones.where(
       (p) => p.seVende && p.precioVenta > 0,
     );
-    final principal = venta.isEmpty ? null : venta.first;
+    // El precio de la unidad (o del kilo); si no se vende así, el primero.
+    final principal = venta.isEmpty
+        ? null
+        : venta.firstWhere((p) => p.esBase, orElse: () => venta.first);
 
     return AppPressScale(
       child: AppCard(

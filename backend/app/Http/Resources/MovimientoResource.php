@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\TipoMovimiento;
 use App\Models\Movimiento;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,11 +19,16 @@ class MovimientoResource extends JsonResource
             'fecha' => $this->fecha->format('Y-m-d H:i:s'),
             'producto_id' => $this->producto_id,
             'producto' => $this->producto_nombre,
+            // Para escribir lo suelto ("250 g") en una nota de venta o compra.
+            'unidad_base' => $this->whenLoaded('producto', fn () => $this->producto->unidad_base->value),
             'presentacion' => $this->presentacion_nombre,
             'cantidad' => $this->cantidad,
             'unidades_base' => $this->unidades_base,
-            'importe' => $this->importe,
-            'ganancia' => $this->ganancia,
+            // El importe de una compra es un costo.
+            'importe' => $this->tipo === TipoMovimiento::Venta || $request->user()->puede('ganancias.ver', 'compras.ver')
+                ? $this->importe
+                : null,
+            'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'stock_resultante' => $this->stock_resultante,
             'suelto' => $this->suelto,
         ];

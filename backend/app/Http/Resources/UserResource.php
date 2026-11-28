@@ -17,6 +17,9 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'rol' => $this->rol->value,
+            'rol_nombre' => $this->nombreDelRol(),
+            // Las pantallas y acciones que la app debe mostrarle.
+            'permisos' => $this->permisos(),
             'empresa' => $this->whenLoaded('empresa', fn () => $this->empresa
                 ? new EmpresaResource($this->empresa)
                 : null),

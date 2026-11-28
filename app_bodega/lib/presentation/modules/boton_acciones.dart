@@ -31,6 +31,9 @@ class BotonAcciones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Sin nada que este rol pueda hacer, no hay botón.
+    if (modulo.acciones.isEmpty) return const SizedBox.shrink();
+
     return Positioned(
       right: 16,
       bottom: 16,

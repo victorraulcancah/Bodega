@@ -8,7 +8,9 @@ Envía siempre `Accept: application/json`.
 | Método | Ruta | Uso |
 |---|---|---|
 | POST | `/auth/login` | `{ "email", "password" }` → `{ token, tipo: "Bearer", expira_en, usuario }` |
-| GET | `/auth/me` | Usuario, empresa, situación y vencimiento |
+| GET | `/auth/me` | Usuario, empresa, vencimiento, `rol_nombre` y `permisos` |
+| PUT | `/auth/perfil` | `{ "name" }`: cambia tu nombre |
+| PUT | `/auth/password` | `{ "actual", "password" }` (mínimo 8) |
 | POST | `/auth/refresh` | Cambia el token por uno nuevo |
 | POST | `/auth/logout` | Anula el token |
 
@@ -121,7 +123,7 @@ Las descargas también necesitan `Authorization`.
 ## 6. Productos, marcas y códigos de barras
 
 Las reglas (stock, costo promedio, precios y vuelto) las calcula **el servidor**: la app solo muestra y envía datos.
-Consultar: dueño y vendedores. Crear o modificar: **solo el dueño**.
+Cada ruta pide un permiso (ver «Roles y permisos»).
 
 | Método | Ruta | Uso |
 |---|---|---|
@@ -152,7 +154,7 @@ Consultar: dueño y vendedores. Crear o modificar: **solo el dueño**.
 - Debe haber **una** presentación con `factor` 1. Las de factor menor que 1 son precios de fracciones.
 - Al menos una presentación se vende y al menos una se compra.
 
-## 7. Compras (solo el dueño)
+## 7. Compras
 
 | Método | Ruta | Uso |
 |---|---|---|
@@ -166,7 +168,7 @@ Consultar: dueño y vendedores. Crear o modificar: **solo el dueño**.
   "lineas": [ { "presentacion_id": 5, "cantidad": 3, "costo_unitario": 165 } ] }
 ```
 
-## 8. Ventas (dueño y vendedores)
+## 8. Ventas
 
 | Método | Ruta | Uso |
 |---|---|---|
@@ -194,7 +196,37 @@ Consultar: dueño y vendedores. Crear o modificar: **solo el dueño**.
 - Compras y ventas son **todo o nada**: si una línea falla, llega `422` en `errors["lineas.N"]` y no cambia el stock.
 - Envía una `referencia_externa` única por operación: si la app reintenta, recibe `200` con la ya guardada.
 
-## 9. Tiempo real (WebSocket)
+## 9. Roles y permisos
+
+- El **superadministrador** crea cada bodega con la cuenta de su dueño desde el panel web.
+- El **dueño** tiene todos los permisos. Crea roles y usuarios: estas rutas son **solo suyas**.
+- La app muestra pantallas y botones según `permisos` de `/auth/me`; el servidor vuelve a revisarlos en cada petición,
+  así que un cambio de rol se aplica al instante.
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/permisos` | Módulos y acciones que se pueden repartir |
+| GET | `/roles` | Roles de la bodega y cuántos usuarios tiene cada uno |
+| POST | `/roles` | `{ "nombre", "permisos": ["ventas.crear", "productos.ver"] }` |
+| PUT | `/roles/{id}` | Igual que crear |
+| DELETE | `/roles/{id}` | Solo si nadie lo usa |
+| GET | `/usuarios` | El dueño y sus usuarios |
+| POST | `/usuarios` | `{ "name", "email", "password", "rol_id" }` |
+| PUT | `/usuarios/{id}` | `{ "name"?, "rol_id"?, "activo"?, "password"? }` |
+
+| Permiso | Permite |
+|---|---|
+| `<modulo>.ver` | Ver esa pantalla (`dashboard`, `ventas`, `compras`, `almacen`, `kardex`, `lista-de-precios`, `caja`, `cuentas-por-cobrar`, `cuentas-por-pagar`, `clientes`, `proveedores`, `productos`, `comprobantes`) |
+| `ganancias.ver` | Ver costos y ganancias; sin él llegan como `null` |
+| `ventas.crear` | Vender y cotizar |
+| `ventas.rebajar` | Cobrar un precio distinto al de lista |
+| `compras.crear` | Registrar compras |
+| `productos.crear` | Crear productos, marcas, categorías y asignar códigos |
+| `comprobantes.emitir` | Emitir boletas, facturas y notas |
+
+El catálogo completo está en `config/permisos.php`. Un usuario sin rol puede vender y consultar (`sin_rol`).
+
+## 10. Tiempo real (WebSocket)
 
 Protocolo compatible con Pusher (en Flutter: paquetes como `dart_pusher_channels`).
 

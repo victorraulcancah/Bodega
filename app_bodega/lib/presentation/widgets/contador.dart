@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/medidas.dart';
 import 'numeros.dart';
 
 /// Cuántos van: botones − y + con la cantidad también escribible. Mientras el

@@ -15,6 +15,9 @@ class BarraTotal extends StatelessWidget {
   /// Por qué no se puede confirmar.
   final String? error;
 
+  /// Se está consultando o guardando en el servidor.
+  final bool ocupado;
+
   const BarraTotal({
     super.key,
     required this.etiqueta,
@@ -22,6 +25,7 @@ class BarraTotal extends StatelessWidget {
     required this.boton,
     required this.onPressed,
     this.error,
+    this.ocupado = false,
   });
 
   @override
@@ -35,6 +39,10 @@ class BarraTotal extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (ocupado) ...[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+            ],
             if (error != null) ...[
               Text(error!, style: TextStyle(color: theme.colorScheme.error)),
               const SizedBox(height: 8),

@@ -1,70 +1,83 @@
-import 'package:app_bodega/main.dart';
 import 'package:app_bodega/presentation/components/components.dart';
 import 'package:app_bodega/presentation/modules/modulos.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/servidor_falso.dart';
+
 void main() {
-  /// Pantalla del tamaño de un celular o de una tablet.
-  Future<void> abrirApp(
-    WidgetTester tester,
-    Size tamano, {
-    double letra = 1,
-  }) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = tamano;
-    tester.platformDispatcher.textScaleFactorTestValue = letra;
-    addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await tester.pumpWidget(const MyApp());
-    await tester.pumpAndSettle();
-  }
-
-  const celular = Size(360, 740);
-
-  Finder enLaBarra(String texto) => find.descendant(
-    of: find.byType(NavigationBar),
-    matching: find.text(texto),
-  );
-
   Finder encabezado(String titulo) =>
       find.widgetWithText(AppPageHeader, titulo);
 
-  Future<void> abrirDesdeMas(WidgetTester tester, String titulo) async {
-    await tester.tap(enLaBarra('Más'));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text(titulo), 100);
-    await tester.ensureVisible(find.text(titulo));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(titulo));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('arranca en el Dashboard con la barra de navegación', (
-    tester,
-  ) async {
-    await abrirApp(tester, celular);
+  testWidgets('el dueño ve todo, incluidos usuarios y roles', (tester) async {
+    await abrirApp(tester, ServidorFalso());
 
     for (final nombre in ['Inicio', 'Ventas', 'Compras', 'Almacén', 'Más']) {
       expect(enLaBarra(nombre), findsOneWidget);
     }
     expect(encabezado('Dashboard'), findsOneWidget);
-    expect(find.text('Ventas de hoy'), findsOneWidget);
     expect(find.text('Ganancia de hoy'), findsOneWidget);
+
+    await tocar(tester, enLaBarra('Más'));
+    for (final titulo in ['Usuarios', 'Roles y accesos', 'Perfil']) {
+      await tester.scrollUntilVisible(find.text(titulo), 100);
+      expect(find.text(titulo), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cada rol ve solo sus pantallas, acciones y cifras', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso(rol: 'vendedor');
+    await abrirApp(tester, servidor);
+
+    // Cinco módulos caben en la barra, sin "Más".
+    for (final nombre in ['Inicio', 'Ventas', 'Productos', 'Perfil']) {
+      expect(enLaBarra(nombre), findsOneWidget);
+    }
+    expect(enLaBarra('Compras'), findsNothing);
+    expect(enLaBarra('Más'), findsNothing);
+    expect(find.text('Ventas de hoy'), findsOneWidget);
+    expect(find.text('Ganancia de hoy'), findsNothing);
+
+    await irA(tester, 'Productos');
+    await tocar(tester, find.text('Acciones'));
+    expect(find.byTooltip('Escanear código'), findsOneWidget);
+    expect(find.byTooltip('Nuevo producto'), findsNothing);
+    expect(servidor.hechos('GET', 'roles'), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('con un solo permiso queda ese módulo y el perfil', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso(rol: 'vendedor', permisos: {'compras.ver'});
+    await abrirApp(tester, servidor);
+
+    expect(encabezado('Compras'), findsOneWidget);
+    expect(enLaBarra('Perfil'), findsOneWidget);
+    // Sin acciones permitidas no hay botón "Acciones".
+    expect(find.text('Acciones'), findsNothing);
+    expect(servidor.hechos('GET', 'ventas'), isEmpty);
+    expect(servidor.hechos('GET', 'productos'), isEmpty);
   });
 
   testWidgets('las tarjetas del Dashboard llevan a su módulo', (tester) async {
-    await abrirApp(tester, celular);
+    await abrirApp(tester, ServidorFalso());
 
-    await tester.tap(find.text('Ganancia de hoy'));
-    await tester.pumpAndSettle();
+    await tocar(tester, find.text('Ganancia de hoy'));
 
     expect(encabezado('Ganancias'), findsOneWidget);
   });
 
   testWidgets('el Dashboard no se desborda con letra grande', (tester) async {
-    await abrirApp(tester, const Size(320, 640), letra: 1.6);
+    await abrirApp(
+      tester,
+      ServidorFalso(),
+      tamano: const Size(320, 640),
+      letra: 1.6,
+    );
 
     await tester.scrollUntilVisible(
       find.text('Productos más vendidos'),
@@ -75,64 +88,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Ventas ofrece nota de venta y Compras registrar compra', (
-    tester,
-  ) async {
-    await abrirApp(tester, celular);
-
-    Future<void> elegir(String modulo, String accion) async {
-      await tester.tap(enLaBarra(modulo));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Acciones'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(accion));
-      await tester.pumpAndSettle();
-    }
-
-    await elegir('Ventas', 'Nueva boleta');
-    expect(find.text('Nueva boleta: próximamente'), findsOneWidget);
-
-    await elegir('Ventas', 'Nueva nota de venta');
-    expect(find.text('Nueva venta'), findsOneWidget);
-    await tester.tap(find.byTooltip('Cerrar'));
-    await tester.pumpAndSettle();
-
-    await elegir('Compras', 'Registrar compra');
-    expect(find.text('Recibir mercadería'), findsOneWidget);
-  });
-
-  testWidgets('"Más" lleva a los demás módulos', (tester) async {
-    await abrirApp(tester, celular);
-
-    for (final titulo in ['Kardex', 'Caja', 'Ganancias', 'Productos']) {
-      await abrirDesdeMas(tester, titulo);
-
-      expect(encabezado(titulo), findsOneWidget);
-    }
-  });
-
   testWidgets('cada módulo abre sus acciones sin desbordar la pantalla', (
     tester,
   ) async {
-    await abrirApp(tester, celular);
+    await abrirApp(tester, ServidorFalso());
 
-    for (var i = 0; i < modulosApp.length; i++) {
-      final modulo = modulosApp[i];
-
-      if (i < 4) {
-        await tester.tap(enLaBarra(modulo.corto ?? modulo.titulo));
-        await tester.pumpAndSettle();
-      } else {
-        await abrirDesdeMas(tester, modulo.titulo);
+    for (final modulo in modulosApp) {
+      await irA(
+        tester,
+        modulo.corto != null && enLaBarra(modulo.corto!).evaluate().isNotEmpty
+            ? modulo.corto!
+            : modulo.titulo,
+      );
+      if (modulo.acciones.isEmpty) continue;
+      if (modulo.acciones.length == 1) {
+        // Con una sola acción, el botón la nombra directamente.
+        expect(find.text(modulo.acciones.first.label), findsOneWidget);
+        continue;
       }
 
-      await tester.tap(find.text('Acciones'));
-      await tester.pumpAndSettle();
+      await tocar(tester, find.text('Acciones'));
       // La primera acción se ve; las que no caben salen al deslizar.
       expect(find.text(modulo.acciones.first.label), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
+      await tocar(tester, find.byIcon(Icons.close));
       expect(find.text(modulo.acciones.first.label), findsNothing);
     }
 
@@ -142,7 +121,7 @@ void main() {
   testWidgets('en tablet el riel lateral muestra todos los módulos', (
     tester,
   ) async {
-    await abrirApp(tester, const Size(1000, 1200));
+    await abrirApp(tester, ServidorFalso(), tamano: const Size(1000, 1200));
 
     final riel = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(riel.destinations.length, modulosApp.length);

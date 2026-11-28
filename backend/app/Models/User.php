@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\Rol;
+use App\Support\Permisos;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -13,7 +14,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
-#[Fillable(['empresa_id', 'name', 'email', 'password', 'rol', 'activo'])]
+#[Fillable(['empresa_id', 'name', 'email', 'password', 'rol', 'rol_id', 'activo'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements JWTSubject
 {
@@ -30,9 +31,50 @@ class User extends Authenticatable implements JWTSubject
         return $this->belongsTo(Empresa::class);
     }
 
+    /** El rol que le puso su bodega; el dueño no lo necesita. */
+    public function rolBodega(): BelongsTo
+    {
+        return $this->belongsTo(RolBodega::class, 'rol_id');
+    }
+
     public function esSuperAdmin(): bool
     {
         return $this->rol === Rol::SuperAdmin;
+    }
+
+    public function esDueno(): bool
+    {
+        return $this->rol === Rol::Dueno;
+    }
+
+    /**
+     * Lo que puede ver y hacer en su bodega.
+     *
+     * @return array<int, string>
+     */
+    public function permisos(): array
+    {
+        return match (true) {
+            $this->esSuperAdmin() => [],
+            $this->esDueno() => Permisos::todos(),
+            $this->rol_id === null => config('permisos.sin_rol'),
+            default => Permisos::completar($this->rolBodega?->permisos ?? []),
+        };
+    }
+
+    /** Si tiene al menos uno de esos permisos. */
+    public function puede(string ...$permisos): bool
+    {
+        return array_intersect($permisos, $this->permisos()) !== [];
+    }
+
+    public function nombreDelRol(): string
+    {
+        return match (true) {
+            $this->esSuperAdmin() => 'Superadministrador',
+            $this->esDueno() => 'Dueño',
+            default => $this->rolBodega?->nombre ?? 'Vendedor',
+        };
     }
 
     public function getJWTIdentifier(): mixed
@@ -63,6 +105,7 @@ class User extends Authenticatable implements JWTSubject
             'password' => 'hashed',
             'rol' => Rol::class,
             'activo' => 'boolean',
+            'rol_id' => 'integer',
         ];
     }
 }

@@ -63,6 +63,11 @@ class InventarioVentasTest extends TestCase
             $this->linea($this->arroz, 'Saco 50 kg', 1, ['costo_unitario' => 185]),
         ]])->assertCreated()->assertJsonPath('data.lineas.0.unidades_base', 50);
 
+        // También se puede indicar lo pagado por toda la línea.
+        $this->postJson('/api/compras/cotizar', ['lineas' => [
+            $this->linea($this->galletas, 'Caja x 48', 3, ['costo_total' => 100]),
+        ]])->assertOk()->assertJsonPath('data.total', 100);
+
         // (150 × 3.30 + 185) / 200
         $this->getJson("/api/productos/{$this->arroz['id']}")
             ->assertJsonPath('data.stock', 200)
@@ -84,6 +89,7 @@ class InventarioVentasTest extends TestCase
             ->assertJsonPath('data.total', 35.2)
             ->assertJsonPath('data.vuelto', 14.8)
             ->assertJsonPath('data.lineas.1.suelto', true)
+            ->assertJsonPath('data.lineas.1.unidad_base', 'kilogramo')
             ->assertJsonPath('data.lineas.1.unidades_base', 0.25);
 
         $this->assertStock($this->galletas, 192);

@@ -8,6 +8,7 @@ use App\Repositories\Implementations\ComprobanteRepository;
 use App\Repositories\Implementations\ConfiguracionSunatRepository;
 use App\Repositories\Implementations\EmpresaRepository;
 use App\Repositories\Implementations\ProductoRepository;
+use App\Repositories\Implementations\RolRepository;
 use App\Repositories\Implementations\SerieRepository;
 use App\Repositories\Implementations\SuscripcionRepository;
 use App\Repositories\Implementations\UserRepository;
@@ -18,6 +19,7 @@ use App\Repositories\Interfaces\ComprobanteRepositoryInterface;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
+use App\Repositories\Interfaces\RolRepositoryInterface;
 use App\Repositories\Interfaces\SerieRepositoryInterface;
 use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
@@ -32,8 +34,10 @@ use App\Services\Implementations\CatalogoService;
 use App\Services\Implementations\CompraService;
 use App\Services\Implementations\ComprobanteService;
 use App\Services\Implementations\ConfiguracionSunatService;
+use App\Services\Implementations\EmpleadoService;
 use App\Services\Implementations\EmpresaService;
 use App\Services\Implementations\NotificadorEnVivo;
+use App\Services\Implementations\RolService;
 use App\Services\Implementations\SuscripcionService;
 use App\Services\Implementations\UserService;
 use App\Services\Implementations\VentaService;
@@ -43,10 +47,12 @@ use App\Services\Interfaces\CatalogoServiceInterface;
 use App\Services\Interfaces\CompraServiceInterface;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
+use App\Services\Interfaces\EmpleadoServiceInterface;
 use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\ReglaAccesoInterface;
+use App\Services\Interfaces\RolServiceInterface;
 use App\Services\Interfaces\SunatGatewayInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
 use App\Services\Interfaces\UserServiceInterface;
@@ -81,6 +87,11 @@ class RepositoryServiceProvider extends ServiceProvider
         SuscripcionServiceInterface::class => SuscripcionService::class,
         VerificadorAccesoInterface::class => VerificadorAcceso::class,
         NotificadorInterface::class => NotificadorEnVivo::class,
+
+        // Roles y usuarios de cada bodega
+        RolRepositoryInterface::class => RolRepository::class,
+        RolServiceInterface::class => RolService::class,
+        EmpleadoServiceInterface::class => EmpleadoService::class,
 
         // Inventario y ventas
         CatalogoServiceInterface::class => CatalogoService::class,

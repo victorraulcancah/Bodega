@@ -1,0 +1,488 @@
+import 'dart:convert';
+
+import 'package:app_bodega/core/network/api_client.dart';
+import 'package:app_bodega/core/storage/almacen.dart';
+import 'package:app_bodega/data/api/sesion_api.dart';
+import 'package:app_bodega/data/repositorios.dart';
+import 'package:app_bodega/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const direccion = 'http://prueba/api';
+
+/// Todos los permisos, como los de config/permisos.php.
+const todos = {
+  'dashboard.ver', 'ventas.ver', 'ventas.crear', 'ventas.rebajar',
+  'compras.ver', 'compras.crear', 'almacen.ver', 'kardex.ver',
+  'lista-de-precios.ver', 'caja.ver', 'cuentas-por-cobrar.ver',
+  'cuentas-por-pagar.ver', 'ganancias.ver', 'clientes.ver',
+  'proveedores.ver', 'productos.ver', 'productos.crear', 'comprobantes.ver',
+  'comprobantes.emitir', //
+};
+
+/// Los de un vendedor sin rol propio.
+const deVendedor = {
+  'dashboard.ver', 'ventas.ver', 'ventas.crear', 'productos.ver',
+  'comprobantes.ver', 'comprobantes.emitir', //
+};
+
+class AlmacenEnMemoria implements Almacen {
+  final valores = <String, String>{};
+
+  @override
+  Future<String?> leer(String clave) async => valores[clave];
+
+  @override
+  Future<void> guardar(String clave, String? valor) async {
+    valor == null ? valores.remove(clave) : valores[clave] = valor;
+  }
+}
+
+class Pedido {
+  final String metodo;
+  final String ruta;
+  final Map<String, String> consulta;
+  final Json? cuerpo;
+  final String? token;
+
+  Pedido(this.metodo, this.ruta, this.consulta, this.cuerpo, this.token);
+
+  @override
+  String toString() => '$metodo $ruta';
+}
+
+http.Response json(Object cuerpo, [int estado = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(cuerpo)),
+  estado,
+  headers: {'content-type': 'application/json'},
+);
+
+http.Response invalido(String campo, String mensaje) => json({
+  'message': mensaje,
+  'errors': {
+    campo: [mensaje],
+  },
+}, 422);
+
+Json _presentacion(
+  int id,
+  String nombre,
+  num factor,
+  num precio, {
+  bool compra = false,
+  String? codigo,
+}) => {
+  'id': id,
+  'nombre': nombre,
+  'codigo_sunat': 'NIU',
+  'factor': factor,
+  'se_compra': compra,
+  'se_vende': true,
+  'precio_venta': precio,
+  'codigo_barras': codigo,
+};
+
+Json _producto(
+  int id,
+  String nombre,
+  String unidad,
+  num stock,
+  num costo,
+  List<Json> presentaciones,
+) => {
+  'id': id,
+  'nombre': nombre,
+  'unidad_base': unidad,
+  'stock': stock,
+  'costo_promedio': costo,
+  'categoria': {'id': 1, 'nombre': 'Abarrotes'},
+  'subcategoria': null,
+  'marca': null,
+  'submarca': null,
+  'presentaciones': presentaciones,
+};
+
+/// Imita la API con lo justo: guarda lo que la app envía y responde como el
+/// backend. Las reglas de verdad se prueban allá.
+class ServidorFalso {
+  ServidorFalso({this.rol = 'dueno', Set<String>? permisos})
+    : permisos = permisos ?? (rol == 'dueno' ? todos : deVendedor);
+
+  String rol;
+  Set<String> permisos;
+  final pedidos = <Pedido>[];
+
+  /// Respuestas que una prueba quiere cambiar, por "METODO ruta".
+  final respuestas = <String, http.Response Function(Pedido)>{};
+
+  final ventas = <Json>[];
+  final roles = <Json>[
+    {
+      'id': 7,
+      'nombre': 'Cajero',
+      'permisos': ['ventas.ver', 'ventas.crear'],
+      'usuarios': 0,
+    },
+  ];
+
+  final productos = <Json>[
+    _producto(1, 'Arroz a granel', 'kilogramo', 137.5, 3.3, [
+      _presentacion(11, '¼ kg', 0.25, 1.2),
+      _presentacion(12, 'Kilo', 1, 4.2),
+      _presentacion(13, 'Saco 50 kg', 50, 185, compra: true),
+    ]),
+    _producto(2, 'Arroz bolsa 5 kg', 'unidad', 37, 22, [
+      _presentacion(21, 'Unidad', 1, 24.9, codigo: '7750000000014'),
+      _presentacion(
+        22,
+        'Fardo x 10',
+        10,
+        235,
+        compra: true,
+        codigo: '7750000000021',
+      ),
+    ]),
+  ];
+
+  List<Pedido> hechos(String metodo, String ruta) => [
+    for (final p in pedidos)
+      if (p.metodo == metodo && p.ruta == ruta) p,
+  ];
+
+  Json get usuario => {
+    'id': rol == 'dueno' ? 1 : 2,
+    'name': 'Ana Prueba',
+    'email': 'ana@bodega.test',
+    'rol': rol,
+    'rol_nombre': rol == 'dueno' ? 'Dueño' : 'Vendedor',
+    'permisos': rol == 'superadmin' ? <String>[] : permisos.toList(),
+    'empresa': rol == 'superadmin'
+        ? null
+        : {
+            'nombre': 'Bodega de prueba',
+            'vence_el': '2027-11-28',
+            'situacion': 'vigente',
+            'dias_restantes': 365,
+          },
+  };
+
+  late final cliente = MockClient((peticion) async {
+    final ruta = peticion.url.path.replaceFirst('/api/', '');
+    final pedido = Pedido(
+      peticion.method,
+      ruta,
+      peticion.url.queryParameters,
+      peticion.body.isEmpty ? null : jsonDecode(peticion.body) as Json,
+      peticion.headers['Authorization']?.replaceFirst('Bearer ', ''),
+    );
+    pedidos.add(pedido);
+
+    final propia = respuestas['${pedido.metodo} $ruta'];
+    return propia != null ? propia(pedido) : _responder(pedido);
+  });
+
+  Json _buscar(int presentacion) => productos.firstWhere(
+    (p) => (p['presentaciones'] as List).any((x) => x['id'] == presentacion),
+  );
+
+  /// Lo que costaría cada línea, o el error de stock.
+  ({List<Json> lineas, double total, String? error}) _calcular(Json cuerpo) {
+    final lineas = <Json>[];
+    var total = 0.0;
+
+    for (final linea in (cuerpo['lineas'] as List).cast<Json>()) {
+      final suelto = linea['suelto'] as Json?;
+      final producto = suelto != null
+          ? productos.firstWhere((p) => p['id'] == linea['producto_id'])
+          : _buscar(linea['presentacion_id'] as int);
+      final presentaciones = (producto['presentaciones'] as List).cast<Json>();
+
+      late final double unidades, importe;
+      late final String nombre;
+      String? regla;
+      if (suelto != null) {
+        final valor = (suelto['valor'] as num).toDouble();
+        unidades = switch (suelto['modo']) {
+          'chica' => valor / 1000,
+          'monto' => 0.476,
+          _ => valor,
+        };
+        importe = switch (suelto['modo']) {
+          'monto' => valor,
+          _ when unidades == 0.25 => 1.2,
+          _ => (unidades * 42).floor() / 10,
+        };
+        regla = unidades == 0.25 ? 'precio de ¼ kg' : 'proporcional';
+        nombre = 'Kilo';
+      } else {
+        final presentacion = presentaciones.firstWhere(
+          (x) => x['id'] == linea['presentacion_id'],
+        );
+        final cantidad = (linea['cantidad'] as num).toDouble();
+        final precio =
+            (linea['costo_unitario'] ??
+                    linea['precio'] ??
+                    presentacion['precio_venta'])
+                as num;
+        unidades = cantidad * (presentacion['factor'] as num);
+        importe =
+            (linea['costo_total'] as num?)?.toDouble() ?? cantidad * precio;
+        nombre = presentacion['nombre'] as String;
+      }
+
+      final compra =
+          linea.containsKey('costo_unitario') ||
+          linea.containsKey('costo_total');
+      final stock =
+          (producto['stock'] as num) + (compra ? unidades : -unidades);
+      if (stock < 0) {
+        return (
+          lineas: lineas,
+          total: total,
+          error: '${producto['nombre']}: No alcanza el stock.',
+        );
+      }
+      total += importe;
+      lineas.add({
+        'producto_id': producto['id'],
+        'producto': producto['nombre'],
+        'unidad_base': producto['unidad_base'],
+        'presentacion': nombre,
+        'cantidad': suelto != null ? unidades : linea['cantidad'],
+        'unidades_base': unidades,
+        'importe': importe,
+        'ganancia': 1,
+        'stock_resultante': stock,
+        'costo_promedio': producto['costo_promedio'],
+        'suelto': suelto != null,
+        'regla': regla,
+      });
+    }
+    return (
+      lineas: lineas,
+      total: double.parse(total.toStringAsFixed(2)),
+      error: null,
+    );
+  }
+
+  http.Response _responder(Pedido p) {
+    final ruta = p.ruta;
+
+    switch ('${p.metodo} $ruta') {
+      case 'POST auth/login':
+        return p.cuerpo!['password'] == 'secreta123'
+            ? json({'token': 't1', 'usuario': usuario})
+            : invalido('email', 'El correo o la contraseña no son correctos.');
+      case 'GET auth/me':
+        return json({'data': usuario});
+      case 'POST auth/refresh':
+        return json({'token': 't2'});
+      case 'POST auth/logout':
+        return http.Response('', 204);
+      case 'PUT auth/perfil':
+        return json({
+          'data': {...usuario, 'name': p.cuerpo!['name']},
+        });
+      case 'GET productos':
+        return json({
+          'data': productos,
+          'meta': {'last_page': 1},
+        });
+      case 'GET clasificaciones':
+        return json({
+          'data': p.consulta['tipo'] == 'categoria'
+              ? [
+                  {'id': 1, 'nombre': 'Abarrotes', 'hijas': <Json>[]},
+                ]
+              : <Json>[],
+        });
+      case 'POST productos':
+        final nuevo = {
+          ..._producto(9, p.cuerpo!['nombre'] as String, 'unidad', 0, 0, []),
+          'presentaciones': [
+            for (final (i, x)
+                in (p.cuerpo!['presentaciones'] as List).cast<Json>().indexed)
+              {...x, 'id': 90 + i},
+          ],
+        };
+        productos.add(nuevo);
+        return json({'data': nuevo}, 201);
+      case 'GET ventas':
+        return json({
+          'data': ventas,
+          'resumen': {
+            'cantidad': ventas.length,
+            'total': ventas.fold<num>(0, (s, v) => s + (v['total'] as num)),
+            'ganancia': permisos.contains('ganancias.ver')
+                ? ventas.length
+                : null,
+          },
+        });
+      case 'POST ventas/cotizar' || 'POST compras/cotizar':
+        final c = _calcular(p.cuerpo!);
+        return c.error != null
+            ? invalido('lineas.0', c.error!)
+            : json({
+                'data': {'total': c.total, 'ganancia': 1, 'lineas': c.lineas},
+              });
+      case 'POST ventas':
+        final c = _calcular(p.cuerpo!);
+        if (c.error != null) return invalido('lineas.0', c.error!);
+        final recibido = p.cuerpo!['recibido'] as num?;
+        final venta = {
+          'id': ventas.length + 1,
+          'numero_completo': 'NV-00000${ventas.length + 1}',
+          'fecha': '2026-11-28 10:00:00',
+          'medio_pago': p.cuerpo!['medio_pago'],
+          'recibido': recibido,
+          'vuelto': recibido == null
+              ? 0
+              : double.parse((recibido - c.total).toStringAsFixed(2)),
+          'cliente': p.cuerpo!['cliente'],
+          'total': c.total,
+          'ganancia': 1,
+          'lineas': [
+            for (final l in c.lineas)
+              {...l, 'tipo': 'venta', 'fecha': '2026-11-28 10:00:00'},
+          ],
+        };
+        ventas.insert(0, venta);
+        return json({'data': venta}, 201);
+      case 'POST compras':
+        return json({
+          'data': {'id': 1},
+        }, 201);
+      case 'GET permisos':
+        return json({
+          'data': [
+            {
+              'modulo': 'ventas',
+              'nombre': 'Ventas',
+              'acciones': [
+                {'clave': 'ventas.ver', 'nombre': 'Ver las ventas'},
+                {'clave': 'ventas.crear', 'nombre': 'Vender y cobrar'},
+              ],
+            },
+          ],
+        });
+      case 'GET roles':
+        return json({'data': roles});
+      case 'POST roles':
+        roles.add({'id': 8, 'usuarios': 0, ...p.cuerpo!});
+        return json({'data': roles.last}, 201);
+      case 'GET usuarios':
+        return json({
+          'data': [
+            {
+              'id': 1,
+              'name': 'Ana Prueba',
+              'email': 'ana@bodega.test',
+              'es_dueno': true,
+              'rol_id': null,
+              'rol_nombre': 'Dueño',
+              'activo': true,
+            },
+          ],
+        });
+      case 'POST usuarios':
+        return json({'data': <String, Object>{}}, 201);
+    }
+
+    final codigo = RegExp(r'^productos/codigo/(.+)$').firstMatch(ruta);
+    if (codigo != null) {
+      for (final producto in productos) {
+        if ((producto['presentaciones'] as List).any(
+          (x) => x['codigo_barras'] == codigo[1],
+        )) {
+          return json({'data': producto});
+        }
+      }
+      return json({'message': 'El código no está registrado.'}, 404);
+    }
+
+    final asignar = RegExp(r'^presentaciones/(\d+)/codigo$').firstMatch(ruta);
+    if (asignar != null) {
+      final id = int.parse(asignar[1]!);
+      final producto = _buscar(id);
+      (producto['presentaciones'] as List).firstWhere(
+        (x) => x['id'] == id,
+      )['codigo_barras'] = p.cuerpo!['codigo_barras'];
+      return json({'data': producto});
+    }
+
+    if (ruta.endsWith('/movimientos')) return json({'data': <Json>[]});
+
+    final uno = RegExp(r'^productos/(\d+)$').firstMatch(ruta);
+    if (uno != null) {
+      return json({
+        'data': productos.firstWhere((x) => x['id'] == int.parse(uno[1]!)),
+      });
+    }
+
+    return json({'message': 'Sin imitar: $p'}, 500);
+  }
+}
+
+/// La app entera sobre el servidor imitado.
+Future<AlmacenEnMemoria> abrirApp(
+  WidgetTester tester,
+  ServidorFalso servidor, {
+  bool conSesion = true,
+  Size tamano = const Size(360, 740),
+  double letra = 1,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = tamano;
+  tester.platformDispatcher.textScaleFactorTestValue = letra;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+  final almacen = AlmacenEnMemoria();
+  if (conSesion) almacen.valores['token'] = 't1';
+  final api = ApiClient(
+    almacen: almacen,
+    cliente: servidor.cliente,
+    servidorPorDefecto: direccion,
+  );
+
+  await tester.pumpWidget(
+    MyApp(
+      sesion: SesionApi(api),
+      crearRepositorios: () => Repositorios.api(api),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return almacen;
+}
+
+Future<void> tocar(WidgetTester tester, Finder objetivo) async {
+  await tester.ensureVisible(objetivo);
+  await tester.pumpAndSettle();
+  await tester.tap(objetivo);
+  await tester.pumpAndSettle();
+}
+
+Finder enLaBarra(String texto) =>
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(texto));
+
+/// Abre un módulo desde la barra o desde "Más".
+Future<void> irA(WidgetTester tester, String titulo) async {
+  if (enLaBarra(titulo).evaluate().isNotEmpty) {
+    return tocar(tester, enLaBarra(titulo));
+  }
+  await tocar(tester, enLaBarra('Más'));
+  await tester.scrollUntilVisible(find.text(titulo), 100);
+  await tocar(tester, find.text(titulo));
+}
+
+/// Lo que hace una pistola lectora: escribe el código y manda Enter.
+Future<void> pistola(WidgetTester tester, String codigo) async {
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Escanea o escribe el código'),
+    codigo,
+  );
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pumpAndSettle();
+}

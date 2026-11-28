@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../data/catalogo_demo.dart';
-import '../../data/ventas_demo.dart';
-import '../../domain/repositories/catalogo_repository.dart';
-import '../../domain/repositories/ventas_repository.dart';
+import '../../data/repositorios.dart';
+import '../../domain/entities/sesion.dart';
+import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
@@ -13,31 +12,33 @@ import 'dashboard_page.dart';
 import 'mas_modulos_page.dart';
 import 'modulo_page.dart';
 import 'nueva_venta_page.dart';
+import 'perfil_page.dart';
 import 'producto_form_page.dart';
 import 'productos_page.dart';
 import 'recepcion_page.dart';
+import 'roles_page.dart';
+import 'usuarios_page.dart';
 import 'ventas_page.dart';
 
 /// Cuántos lugares tiene la barra inferior del celular; si hay más módulos, el
 /// último es "Más".
 const _maxEnBarra = 5;
 
-/// Contenedor principal: la navegación y el módulo abierto. No tiene barra
-/// superior: cada módulo pone su encabezado (`AppPageHeader`).
+/// Contenedor principal: la navegación y el módulo abierto. Muestra solo los
+/// módulos y acciones que permite el rol. No tiene barra superior: cada módulo
+/// pone su encabezado (`AppPageHeader`).
 class MainShellPage extends StatefulWidget {
+  final Usuario usuario;
+  final SesionRepository sesion;
+  final Repositorios repositorios;
   final List<AppModulo> modulos;
-
-  /// De dónde salen los productos. Sin uno, usa el de demostración.
-  final CatalogoRepository? catalogo;
-
-  /// Dónde se guardan las ventas. Sin uno, usa el de demostración.
-  final VentasRepository? ventas;
 
   const MainShellPage({
     super.key,
+    required this.usuario,
+    required this.sesion,
+    required this.repositorios,
     this.modulos = modulosApp,
-    this.catalogo,
-    this.ventas,
   });
 
   @override
@@ -45,12 +46,25 @@ class MainShellPage extends StatefulWidget {
 }
 
 class _MainShellPageState extends State<MainShellPage> {
-  late final CatalogoRepository _catalogo = widget.catalogo ?? CatalogoDemo();
-  late final VentasRepository _ventas = widget.ventas ?? VentasDemo(_catalogo);
   int _index = 0;
 
   /// Muestra la lista "Más" en vez de un módulo.
   bool _mostrandoMas = false;
+
+  Usuario get _usuario => widget.usuario;
+  Repositorios get _datos => widget.repositorios;
+
+  @override
+  void initState() {
+    super.initState();
+    // Se pide solo lo que el rol deja ver.
+    if (_usuario.puede('productos.ver') ||
+        _usuario.puede('ventas.crear') ||
+        _usuario.puede('compras.crear')) {
+      _datos.catalogo.cargar();
+    }
+    if (_usuario.puede('ventas.ver')) _datos.ventas.cargar();
+  }
 
   void _abrir(int index) {
     setState(() {
@@ -59,23 +73,27 @@ class _MainShellPageState extends State<MainShellPage> {
     });
   }
 
-  void _abrirPorSlug(String slug) {
-    final index = widget.modulos.indexWhere((m) => m.slug == slug);
-    if (index >= 0) _abrir(index);
-  }
-
   void _empujar(Widget pagina) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => pagina));
 
-  void _recibir({bool escanear = false}) =>
-      _empujar(RecepcionPage(catalogo: _catalogo, escanearAlAbrir: escanear));
+  void _recibir({bool escanear = false}) => _empujar(
+    RecepcionPage(
+      catalogo: _datos.catalogo,
+      compras: _datos.compras,
+      puedeCrear: _usuario.puede('productos.crear'),
+      escanearAlAbrir: escanear,
+    ),
+  );
 
-  void _nuevoProducto() => _empujar(ProductoFormPage(catalogo: _catalogo));
+  void _nuevoProducto() =>
+      _empujar(ProductoFormPage(catalogo: _datos.catalogo));
 
   void _vender({int? productoId, bool escanear = false}) => _empujar(
     NuevaVentaPage(
-      catalogo: _catalogo,
-      ventas: _ventas,
+      catalogo: _datos.catalogo,
+      ventas: _datos.ventas,
+      puedeCrear: _usuario.puede('productos.crear'),
+      puedeRebajar: _usuario.puede('ventas.rebajar'),
       productoInicial: productoId,
       escanearAlAbrir: escanear,
     ),
@@ -83,42 +101,59 @@ class _MainShellPageState extends State<MainShellPage> {
 
   /// La pantalla de cada módulo. Los que aún no tienen la suya muestran la
   /// genérica.
-  Widget _contenido(AppModulo modulo) => switch (modulo.slug) {
-    'dashboard' => DashboardPage(
-      modulo: modulo,
-      onAbrir: _abrirPorSlug,
-      construidas: {
-        'Nueva nota de venta': _vender,
-        'Registrar compra': _recibir,
-        'Nuevo producto': _nuevoProducto,
-      },
-    ),
-    'ventas' => VentasPage(
-      modulo: modulo,
-      ventas: _ventas,
-      onNuevaVenta: _vender,
-    ),
-    'compras' => ModuloPage(
-      modulo: modulo,
-      mensaje:
-          'Para recibir mercadería usa "Acciones" → "Registrar compra". '
-          'El historial de compras está en construcción.',
-      construidas: {
-        'Registrar compra': _recibir,
-        'Escanear producto': () => _recibir(escanear: true),
-      },
-    ),
-    'productos' => ProductosPage(
-      modulo: modulo,
-      catalogo: _catalogo,
-      onVender: (id) => _vender(productoId: id),
-    ),
-    _ => ModuloPage(modulo: modulo),
-  };
+  Widget _contenido(AppModulo modulo, List<AppModulo> visibles) {
+    return switch (modulo.slug) {
+      'dashboard' => DashboardPage(
+        modulo: modulo,
+        ventas: _usuario.puede('ventas.ver') ? _datos.ventas : null,
+        visibles: {for (final m in visibles) m.slug},
+        onAbrir: (slug) => _abrir(visibles.indexWhere((m) => m.slug == slug)),
+        construidas: {
+          'Nueva nota de venta': _vender,
+          'Registrar compra': _recibir,
+          'Nuevo producto': _nuevoProducto,
+        },
+      ),
+      'ventas' => VentasPage(
+        modulo: modulo,
+        ventas: _datos.ventas,
+        onNuevaVenta: _usuario.puede('ventas.crear') ? _vender : null,
+      ),
+      'compras' => ModuloPage(
+        modulo: modulo,
+        mensaje: _usuario.puede('compras.crear')
+            ? 'Para recibir mercadería usa "Acciones" → "Registrar compra". '
+                  'El historial de compras está en construcción.'
+            : 'El historial de compras está en construcción.',
+        construidas: {
+          'Registrar compra': _recibir,
+          'Escanear producto': () => _recibir(escanear: true),
+        },
+      ),
+      'productos' => ProductosPage(
+        modulo: modulo,
+        catalogo: _datos.catalogo,
+        compras: _usuario.puede('compras.crear') ? _datos.compras : null,
+        puedeCrear: _usuario.puede('productos.crear'),
+        verKardex: _usuario.puede('kardex.ver'),
+        onVender: _usuario.puede('ventas.crear')
+            ? (id) => _vender(productoId: id)
+            : null,
+      ),
+      'usuarios' => UsuariosPage(modulo: modulo, acceso: _datos.acceso),
+      'roles' => RolesPage(modulo: modulo, acceso: _datos.acceso),
+      'perfil' => PerfilPage(
+        modulo: modulo,
+        usuario: _usuario,
+        sesion: widget.sesion,
+      ),
+      _ => ModuloPage(modulo: modulo),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final modulos = widget.modulos;
+    final modulos = modulosPara(_usuario, widget.modulos);
     final index = _index.clamp(0, modulos.length - 1);
     final actual = modulos[index];
 
@@ -158,9 +193,10 @@ class _MainShellPageState extends State<MainShellPage> {
               ? MasModulosPage(
                   modulos: modulos.skip(enBarra).toList(),
                   actual: actual,
-                  onSelect: (m) => _abrir(modulos.indexOf(m)),
+                  onSelect: (m) =>
+                      _abrir(modulos.indexWhere((x) => x.slug == m.slug)),
                 )
-              : _contenido(actual),
+              : _contenido(actual, modulos),
         ),
       ),
     );

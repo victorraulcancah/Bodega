@@ -3,11 +3,11 @@ import 'package:intl/intl.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/venta.dart';
-import '../../domain/logic/venta.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
+import '../widgets/estado_carga.dart';
 import 'nota_venta_page.dart';
 
 /// Lo vendido hoy, el botón para vender y las ventas hechas.
@@ -15,8 +15,9 @@ class VentasPage extends StatelessWidget {
   final AppModulo modulo;
   final VentasRepository ventas;
 
-  /// Abre el mostrador; con [escanear], abre además la cámara.
-  final void Function({bool escanear}) onNuevaVenta;
+  /// Abre el mostrador; con [escanear], abre además la cámara. null: el rol no
+  /// permite vender.
+  final void Function({bool escanear})? onNuevaVenta;
 
   const VentasPage({
     super.key,
@@ -27,46 +28,58 @@ class VentasPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vender = onNuevaVenta;
+
     return Stack(
       children: [
         Column(
           children: [
-            AppPageHeader(
-              icon: modulo.iconoActivo,
-              title: modulo.titulo,
-              subtitle: 'Demostración: se reinicia al cerrar la app',
-            ),
+            AppPageHeader(icon: modulo.iconoActivo, title: modulo.titulo),
             Expanded(
               child: ListenableBuilder(
                 listenable: ventas,
                 builder: (context, _) {
-                  final todas = ventas.ventas;
-                  final hoy = ventasDelDia(todas, DateTime.now());
+                  final lista = ventas.ventas;
 
-                  return ListView(
-                    // Abajo queda libre para que "Acciones" no tape el final.
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
-                    children: [
-                      _Resumen(hoy: hoy),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: onNuevaVenta,
-                        icon: const Icon(Icons.add_shopping_cart),
-                        label: const Text('Nueva venta'),
-                      ),
-                      const SizedBox(height: 12),
-                      if (todas.isEmpty)
-                        const AppEmptyState(
-                          icon: Icons.receipt_long,
-                          title: 'Todavía no hay ventas',
-                          message: 'Las que cobres aparecerán aquí.',
-                        ),
-                      for (final venta in todas)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _TarjetaVenta(venta: venta),
-                        ),
-                    ],
+                  if (lista.isEmpty && ventas.error != null) {
+                    return EstadoCarga(
+                      cargando: ventas.cargando,
+                      error: ventas.error,
+                      onReintentar: ventas.cargar,
+                    );
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: ventas.cargar,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      // Abajo queda libre para que "Acciones" no tape el final.
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+                      children: [
+                        _Resumen(resumen: ventas.resumen),
+                        const SizedBox(height: 12),
+                        if (vender != null)
+                          FilledButton.icon(
+                            onPressed: vender,
+                            icon: const Icon(Icons.add_shopping_cart),
+                            label: const Text('Nueva venta'),
+                          ),
+                        const SizedBox(height: 12),
+                        if (ventas.cargando && lista.isEmpty)
+                          const Center(child: CircularProgressIndicator())
+                        else if (lista.isEmpty)
+                          const AppEmptyState(
+                            icon: Icons.receipt_long,
+                            title: 'Todavía no hay ventas hoy',
+                            message: 'Las que cobres aparecerán aquí.',
+                          ),
+                        for (final venta in lista)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _TarjetaVenta(venta: venta),
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -76,8 +89,10 @@ class VentasPage extends StatelessWidget {
         BotonAcciones(
           modulo: modulo,
           construidas: {
-            'Nueva nota de venta': onNuevaVenta,
-            'Escanear producto': () => onNuevaVenta(escanear: true),
+            if (vender != null) ...{
+              'Nueva nota de venta': vender,
+              'Escanear producto': () => vender(escanear: true),
+            },
           },
         ),
       ],
@@ -86,9 +101,9 @@ class VentasPage extends StatelessWidget {
 }
 
 class _Resumen extends StatelessWidget {
-  final List<Venta> hoy;
+  final ResumenVentas resumen;
 
-  const _Resumen({required this.hoy});
+  const _Resumen({required this.resumen});
 
   @override
   Widget build(BuildContext context) {
@@ -96,8 +111,7 @@ class _Resumen extends StatelessWidget {
     final apagado = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final total = hoy.fold<double>(0, (suma, v) => suma + v.total);
-    final ganancia = hoy.fold<double>(0, (suma, v) => suma + v.ganancia);
+    final ganancia = resumen.ganancia;
 
     return AppCard(
       child: Column(
@@ -105,14 +119,17 @@ class _Resumen extends StatelessWidget {
         children: [
           Text('Vendido hoy', style: apagado),
           Text(
-            formatMoney(total),
+            formatMoney(resumen.total),
             style: theme.textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),
           ),
           Text(
-            '${hoy.length} ${hoy.length == 1 ? 'venta' : 'ventas'} · '
-            'ganancia ${formatMoney(ganancia)}',
+            [
+              '${resumen.cantidad} '
+                  '${resumen.cantidad == 1 ? 'venta' : 'ventas'}',
+              if (ganancia != null) 'ganancia ${formatMoney(ganancia)}',
+            ].join(' · '),
             style: apagado,
           ),
         ],
@@ -132,9 +149,9 @@ class _TarjetaVenta extends StatelessWidget {
     final apagado = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final primero = venta.detalle.first.producto;
-    final otros = venta.detalle.length - 1;
-    final cliente = venta.pago.cliente;
+    final primero = venta.lineas.firstOrNull?.producto ?? 'Venta';
+    final otros = venta.lineas.length - 1;
+    final cliente = venta.cliente;
 
     return AppPressScale(
       child: AppCard(
@@ -149,19 +166,18 @@ class _TarjetaVenta extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${venta.numero} · ${DateFormat('HH:mm').format(venta.fecha)}',
+                    '${venta.numero} · '
+                    '${DateFormat('HH:mm').format(venta.fecha)}',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   Text(
-                    otros == 0 ? primero : '$primero y $otros más',
+                    otros <= 0 ? primero : '$primero y $otros más',
                     style: apagado,
                   ),
                   Text(
-                    cliente == null
-                        ? venta.pago.medio.nombre
-                        : 'Fiado · $cliente',
+                    cliente == null ? venta.medio.nombre : 'Fiado · $cliente',
                     style: apagado,
                   ),
                 ],

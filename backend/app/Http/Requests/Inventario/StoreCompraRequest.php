@@ -15,7 +15,9 @@ class StoreCompraRequest extends FormRequest
             'lineas' => ['required', 'array', 'min:1', 'max:200'],
             'lineas.*.presentacion_id' => ['required', 'integer'],
             'lineas.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],
-            'lineas.*.costo_unitario' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            // Lo que costó cada uno, o lo pagado por toda la línea.
+            'lineas.*.costo_unitario' => ['required_without:lineas.*.costo_total', 'numeric', 'gt:0', 'max:999999'],
+            'lineas.*.costo_total' => ['nullable', 'numeric', 'gt:0', 'max:9999999'],
         ];
     }
 }

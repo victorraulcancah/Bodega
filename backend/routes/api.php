@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\Acceso\EmpleadoController;
+use App\Http\Controllers\Api\Acceso\RolController;
 use App\Http\Controllers\Api\Admin\EmpresaController;
 use App\Http\Controllers\Api\Admin\SuscripcionController;
 use App\Http\Controllers\Api\AuthController;
@@ -20,6 +22,8 @@ Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('throt
 // Todo lo demás exige token y acceso vigente. Las rutas de las bodegas van aquí.
 Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me']);
+    Route::put('auth/perfil', [AuthController::class, 'actualizarPerfil']);
+    Route::put('auth/password', [AuthController::class, 'cambiarClave'])->middleware('throttle:6,1');
 
     Route::middleware('rol:superadmin')->prefix('admin')->group(function () {
         Route::get('empresas/resumen', [EmpresaController::class, 'resumen']);
@@ -37,53 +41,75 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
         Route::post('series', [ConfiguracionController::class, 'guardarSerie']);
     });
 
-    // Emisión y consulta: dueño y vendedores. Cada empresa ve solo lo suyo.
-    Route::middleware('rol:dueno,vendedor')->group(function () {
-        Route::get('facturacion/catalogos', [ComprobanteController::class, 'catalogos']);
+    // Emisión y consulta de comprobantes. Cada empresa ve solo lo suyo.
+    Route::get('facturacion/catalogos', [ComprobanteController::class, 'catalogos'])
+        ->middleware('permiso:comprobantes.ver,comprobantes.emitir');
 
-        Route::controller(ComprobanteController::class)->prefix('comprobantes')->group(function () {
+    Route::controller(ComprobanteController::class)->prefix('comprobantes')->group(function () {
+        Route::middleware('permiso:comprobantes.ver')->group(function () {
             Route::get('/', 'index');
-            Route::post('/', 'store')->middleware('throttle:60,1');
             Route::get('{comprobante}', 'show');
-            Route::post('{comprobante}/enviar', 'enviar')->middleware('throttle:30,1');
             Route::get('{comprobante}/pdf', 'pdf');
             Route::get('{comprobante}/xml', 'xml');
             Route::get('{comprobante}/cdr', 'cdr');
         });
-
-        Route::post('notas', [ComprobanteController::class, 'storeNota'])->middleware('throttle:60,1');
+        Route::middleware('permiso:comprobantes.emitir')->group(function () {
+            Route::post('/', 'store')->middleware('throttle:60,1');
+            Route::post('{comprobante}/enviar', 'enviar')->middleware('throttle:30,1');
+        });
     });
 
-    // Catálogo y ventas: consultar y vender, dueño y vendedores.
-    Route::middleware('rol:dueno,vendedor')->group(function () {
+    Route::post('notas', [ComprobanteController::class, 'storeNota'])
+        ->middleware(['permiso:comprobantes.emitir', 'throttle:60,1']);
+
+    // Catálogo: lo consulta quien lo ve, quien vende o quien compra.
+    Route::middleware('permiso:productos.ver,ventas.crear,compras.crear')->group(function () {
         Route::get('clasificaciones', [ClasificacionController::class, 'index']);
-
-        Route::controller(ProductoController::class)->prefix('productos')->group(function () {
-            Route::get('/', 'index');
-            Route::get('codigo/{codigo}', 'porCodigo');
-            Route::get('{producto}', 'show');
-            Route::get('{producto}/movimientos', 'movimientos');
-        });
-
-        Route::controller(VentaController::class)->prefix('ventas')->group(function () {
-            Route::get('/', 'index');
-            Route::post('/', 'store')->middleware('throttle:120,1');
-            Route::post('cotizar', 'cotizar');
-            Route::get('{venta}', 'show');
-        });
+        Route::get('productos', [ProductoController::class, 'index']);
+        Route::get('productos/codigo/{codigo}', [ProductoController::class, 'porCodigo']);
+        Route::get('productos/{producto}', [ProductoController::class, 'show']);
     });
 
-    // Lo que cambia el catálogo o los costos: solo el dueño.
-    Route::middleware('rol:dueno')->group(function () {
+    Route::get('productos/{producto}/movimientos', [ProductoController::class, 'movimientos'])
+        ->middleware('permiso:kardex.ver');
+
+    Route::middleware('permiso:productos.crear')->group(function () {
         Route::post('clasificaciones', [ClasificacionController::class, 'store']);
         Route::post('productos', [ProductoController::class, 'store']);
         Route::put('presentaciones/{presentacion}/codigo', [ProductoController::class, 'asignarCodigo']);
+    });
 
-        Route::controller(CompraController::class)->prefix('compras')->group(function () {
+    Route::controller(VentaController::class)->prefix('ventas')->group(function () {
+        Route::middleware('permiso:ventas.ver')->group(function () {
             Route::get('/', 'index');
-            Route::post('/', 'store')->middleware('throttle:60,1');
+            Route::get('{venta}', 'show');
+        });
+        Route::middleware('permiso:ventas.crear')->group(function () {
+            Route::post('/', 'store')->middleware('throttle:120,1');
             Route::post('cotizar', 'cotizar');
+        });
+    });
+
+    Route::controller(CompraController::class)->prefix('compras')->group(function () {
+        Route::middleware('permiso:compras.ver')->group(function () {
+            Route::get('/', 'index');
             Route::get('{compra}', 'show');
         });
+        Route::middleware('permiso:compras.crear')->group(function () {
+            Route::post('/', 'store')->middleware('throttle:60,1');
+            Route::post('cotizar', 'cotizar');
+        });
+    });
+
+    // Roles y usuarios de la bodega: solo el dueño reparte permisos.
+    Route::middleware('rol:dueno')->group(function () {
+        Route::get('permisos', [RolController::class, 'permisos']);
+        Route::get('roles', [RolController::class, 'index']);
+        Route::post('roles', [RolController::class, 'store']);
+        Route::put('roles/{rol}', [RolController::class, 'update']);
+        Route::delete('roles/{rol}', [RolController::class, 'destroy']);
+        Route::get('usuarios', [EmpleadoController::class, 'index']);
+        Route::post('usuarios', [EmpleadoController::class, 'store'])->middleware('throttle:30,1');
+        Route::put('usuarios/{usuario}', [EmpleadoController::class, 'update']);
     });
 });

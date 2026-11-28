@@ -78,6 +78,17 @@ class AuthService implements AuthServiceInterface
         return ['usuario' => $usuario, 'token' => $token, 'recordar' => (bool) $datos->get('recordar')];
     }
 
+    public function actualizarPerfil(User $usuario, array $data): User
+    {
+        return $this->usuarios->update($usuario, ['name' => trim($data['name'])]);
+    }
+
+    public function cambiarClave(User $usuario, string $password): void
+    {
+        // La encripta el cast 'hashed' del modelo.
+        $this->usuarios->update($usuario, ['password' => $password]);
+    }
+
     public function cerrarSesion(): void
     {
         $manager = $this->jwt->manager();

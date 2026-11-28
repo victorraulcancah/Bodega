@@ -31,8 +31,14 @@ class VentaController extends Controller
             'por_pagina' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
+        $resumen = $this->ventas->resumen($filtros);
+
+        if (! $request->user()->puede('ganancias.ver')) {
+            $resumen['ganancia'] = null;
+        }
+
         return VentaResource::collection($this->ventas->listar($filtros, (int) ($filtros['por_pagina'] ?? 20)))
-            ->additional(['resumen' => $this->ventas->resumen($filtros)]);
+            ->additional(['resumen' => $resumen]);
     }
 
     public function show(Venta $venta): VentaResource
@@ -42,11 +48,11 @@ class VentaController extends Controller
 
     public function cotizar(CotizarVentaRequest $request): JsonResponse
     {
-        $cotizacion = $this->ventas->cotizar($request->validated());
+        $cotizacion = $this->ventas->cotizar($request->user(), $request->validated());
 
         return response()->json(['data' => [
             'total' => $cotizacion['total'],
-            'ganancia' => $cotizacion['ganancia'],
+            'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
         ]]);
     }

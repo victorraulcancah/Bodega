@@ -38,6 +38,11 @@ interface AuthServiceInterface
      */
     public function renovarToken(): array;
 
+    /** Lo que cada quien puede cambiar de su propia cuenta. */
+    public function actualizarPerfil(User $usuario, array $data): User;
+
+    public function cambiarClave(User $usuario, string $password): void;
+
     /** Anula el token actual para que no pueda usarse ni renovarse. */
     public function cerrarSesion(): void;
 }

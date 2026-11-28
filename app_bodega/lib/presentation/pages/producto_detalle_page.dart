@@ -2,25 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
-import '../../domain/logic/reglas_inventario.dart';
+import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/compras_repository.dart';
 import '../components/components.dart';
+import '../widgets/datos_remotos.dart';
 import '../widgets/operacion_sheet.dart';
 
 /// Stock, costo, márgenes por presentación y el kardex de un producto, con los
-/// botones para comprar y vender.
+/// botones para comprar y vender que permita el rol.
 class ProductoDetallePage extends StatelessWidget {
   final CatalogoRepository catalogo;
   final int productoId;
 
-  /// Empieza una venta con este producto.
-  final VoidCallback onVender;
+  /// null: el rol no permite comprar.
+  final ComprasRepository? compras;
+
+  /// Empieza una venta con este producto; null: no puede vender.
+  final VoidCallback? onVender;
+
+  final bool verKardex;
 
   const ProductoDetallePage({
     super.key,
     required this.catalogo,
     required this.productoId,
-    required this.onVender,
+    this.compras,
+    this.onVender,
+    this.verKardex = false,
   });
 
   @override
@@ -38,8 +47,12 @@ class ProductoDetallePage extends StatelessWidget {
         listenable: catalogo,
         builder: (context, _) {
           final p = catalogo.producto(productoId);
+          // Se está cerrando la sesión.
+          if (p == null) return const SizedBox.shrink();
+
           final simbolo = p.unidadBase.simbolo;
-          final movimientos = catalogo.movimientos(productoId);
+          final costo = p.costoPromedio;
+          final comprar = compras;
 
           return Column(
             children: [
@@ -75,64 +88,67 @@ class ProductoDetallePage extends StatelessWidget {
                             ),
                           ),
                           Text(describirStock(p), style: apagado),
-                          const Divider(height: 24),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                          if (costo != null) ...[
+                            const Divider(height: 24),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Costo promedio por $simbolo',
+                                        style: apagado,
+                                      ),
+                                      Text(formatMoney(costo), style: fuerte),
+                                    ],
+                                  ),
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
+                                    Text('Valor en almacén', style: apagado),
                                     Text(
-                                      'Costo promedio por $simbolo',
-                                      style: apagado,
-                                    ),
-                                    Text(
-                                      formatMoney(p.costoPromedio),
+                                      formatMoney(p.stock * costo),
                                       style: fuerte,
                                     ),
                                   ],
                                 ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text('Valor en almacén', style: apagado),
-                                  Text(
-                                    formatMoney(p.stock * p.costoPromedio),
-                                    style: fuerte,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52),
+                        if (comprar != null)
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52),
+                              ),
+                              onPressed: () => abrirCompra(
+                                context,
+                                compras: comprar,
+                                producto: p,
+                              ),
+                              icon: const Icon(Icons.add_shopping_cart),
+                              label: const Text('Comprar'),
                             ),
-                            onPressed: () => abrirCompra(
-                              context,
-                              catalogo: catalogo,
-                              productoId: productoId,
+                          ),
+                        if (comprar != null && onVender != null)
+                          const SizedBox(width: 12),
+                        if (onVender != null)
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: onVender,
+                              icon: const Icon(Icons.point_of_sale),
+                              label: const Text('Vender'),
                             ),
-                            icon: const Icon(Icons.add_shopping_cart),
-                            label: const Text('Comprar'),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: onVender,
-                            icon: const Icon(Icons.point_of_sale),
-                            label: const Text('Vender'),
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -146,28 +162,40 @@ class ProductoDetallePage extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('Kardex', style: fuerte),
-                          if (movimientos.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Text(
-                                'Sin movimientos. Empieza registrando una compra.',
-                                style: apagado,
+                    if (verKardex) ...[
+                      const SizedBox(height: 12),
+                      AppCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Kardex', style: fuerte),
+                            DatosRemotos<List<Movimiento>>(
+                              // Si el stock cambió, hay movimientos nuevos.
+                              key: ValueKey(p.stock),
+                              cargar: () => catalogo.movimientos(productoId),
+                              builder: (context, movimientos, _) => Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (movimientos.isEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        'Sin movimientos todavía.',
+                                        style: apagado,
+                                      ),
+                                    ),
+                                  for (final m in movimientos)
+                                    _FilaMovimiento(
+                                      movimiento: m,
+                                      unidad: p.unidadBase,
+                                    ),
+                                ],
                               ),
                             ),
-                          for (final m in movimientos)
-                            _FilaMovimiento(
-                              movimiento: m,
-                              unidad: p.unidadBase,
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -199,7 +227,7 @@ class _FilaPresentacion extends StatelessWidget {
       subtitle: Text(
         [
           '= ${textoCantidad(p.factor)} ${producto.unidadBase.simbolo}',
-          if (costo > 0) 'cuesta ${formatMoney(costo)}',
+          if (costo != null && costo > 0) 'cuesta ${formatMoney(costo)}',
           if (p.seCompra) 'se compra',
           if (p.codigoBarras != null) 'cód. ${p.codigoBarras}',
         ].join(' · '),
@@ -241,6 +269,7 @@ class _FilaMovimiento extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final m = movimiento;
     final compra = m.tipo == TipoMovimiento.compra;
+    final importe = m.importe;
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -259,7 +288,7 @@ class _FilaMovimiento extends StatelessWidget {
           if (m.ganancia != null) 'ganó ${formatMoney(m.ganancia!)}',
         ].join(' · '),
       ),
-      trailing: Text(formatMoney(m.importe)),
+      trailing: importe == null ? null : Text(formatMoney(importe)),
     );
   }
 }

@@ -1,18 +1,44 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../pages/producto_form_page.dart';
+import 'aviso.dart';
 import 'elegir_producto.dart';
 
-/// Qué hacer con un código que nadie tiene: crear el producto o ponérselo a uno
-/// que ya existe. Devuelve a qué quedó apuntando el código, o null si se
-/// canceló.
-Future<Hallazgo?> registrarCodigoNuevo(
+/// Lee un código y dice a qué apunta. Si nadie lo tiene y el rol lo permite,
+/// ofrece crear el producto o ponérselo a uno que ya existe. Devuelve null si no
+/// se resolvió.
+Future<Hallazgo?> resolverCodigo(
   BuildContext context, {
   required CatalogoRepository catalogo,
   required String codigo,
+  required bool puedeCrear,
 }) async {
+  try {
+    final conocido = await catalogo.buscarPorCodigo(codigo);
+    if (conocido != null || !context.mounted) return conocido;
+
+    if (!puedeCrear) {
+      avisar(
+        context,
+        'El código $codigo no está registrado. Pide que lo agreguen.',
+      );
+      return null;
+    }
+    return await _registrar(context, catalogo, codigo);
+  } on ApiException catch (e) {
+    if (context.mounted) avisar(context, e.mensaje);
+    return null;
+  }
+}
+
+Future<Hallazgo?> _registrar(
+  BuildContext context,
+  CatalogoRepository catalogo,
+  String codigo,
+) async {
   final crear = await showModalBottomSheet<bool>(
     context: context,
     showDragHandle: true,
@@ -65,11 +91,7 @@ Future<Hallazgo?> registrarCodigoNuevo(
           h.presentacion.codigoBarras == null && h.presentacion.factor >= 1,
     );
     if (elegido == null) return null;
-    catalogo.asignarCodigo(
-      elegido.producto.id,
-      elegido.presentacion.id,
-      codigo,
-    );
+    await catalogo.asignarCodigo(elegido.presentacion.id, codigo);
   }
 
   // Al crear, el código pudo quedar en cualquiera de las presentaciones.

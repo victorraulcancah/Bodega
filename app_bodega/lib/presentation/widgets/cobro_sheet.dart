@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/venta.dart';
-import '../../domain/logic/reglas_inventario.dart';
-import '../../domain/logic/venta.dart';
 import 'numeros.dart';
 
 /// Los billetes con los que se suele pagar.
@@ -54,14 +52,14 @@ class _CobroSheetState extends State<_CobroSheet> {
     MedioPago.yape || MedioPago.plin => Pago(_medio),
   };
 
-  String? _problema(Pago pago) {
-    try {
-      validarPago(widget.total, pago);
-      return null;
-    } on ErrorInventario catch (e) {
-      return e.mensaje;
-    }
-  }
+  /// Lo que falta para poder confirmar. El servidor lo vuelve a revisar.
+  String? _problema(Pago pago) => switch (pago.medio) {
+    MedioPago.efectivo when pago.recibido! < widget.total - 0.001 =>
+      'Faltan ${formatMoney(widget.total - pago.recibido!)}.',
+    MedioPago.fiado when pago.cliente!.isEmpty =>
+      'Escribe quién se lleva fiado.',
+    _ => null,
+  };
 
   Widget _billete(String texto, double monto) => ActionChip(
     label: Text(texto),
