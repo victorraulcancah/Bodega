@@ -18,10 +18,14 @@ class ProductoFormPage extends StatefulWidget {
   /// Código recién escaneado con el que se está creando el producto.
   final String? codigoInicial;
 
+  /// El que se está cambiando; null para crear uno nuevo.
+  final Producto? editar;
+
   const ProductoFormPage({
     super.key,
     required this.catalogo,
     this.codigoInicial,
+    this.editar,
   });
 
   @override
@@ -29,25 +33,49 @@ class ProductoFormPage extends StatefulWidget {
 }
 
 class _ProductoFormPageState extends State<ProductoFormPage> {
-  final _nombre = TextEditingController();
-  final _precioBase = TextEditingController();
+  Producto? get _editando => widget.editar;
+
+  /// La presentación de la unidad base del que se edita.
+  late final Presentacion? _base = _presentacion(1);
+  late final Presentacion? _cuarto = _presentacion(0.25);
+  late final Presentacion? _medio = _presentacion(0.5);
+
+  Presentacion? _presentacion(double factor) {
+    for (final p in _editando?.presentaciones ?? const <Presentacion>[]) {
+      if (p.factor == factor) return p;
+    }
+    return null;
+  }
+
+  static String? _precioDe(Presentacion? p) =>
+      p == null || p.precioVenta <= 0 ? null : p.precioVenta.toStringAsFixed(2);
+
+  late final _nombre = TextEditingController(text: _editando?.nombre);
+  late final _precioBase = TextEditingController(text: _precioDe(_base));
 
   /// El código de barras de la unidad base; el de cada empaque va con él.
-  late final _codigo = TextEditingController(text: widget.codigoInicial);
+  late final _codigo = TextEditingController(
+    text: _base?.codigoBarras ?? widget.codigoInicial,
+  );
 
   /// Precios propios de ¼ y ½ (opcionales), solo para lo que se pesa o mide.
-  final _precioCuarto = TextEditingController();
-  final _precioMedio = TextEditingController();
-  String? _marca;
-  String? _submarca;
-  String? _categoria;
-  String? _subcategoria;
-  UnidadBase _unidad = UnidadBase.unidad;
+  late final _precioCuarto = TextEditingController(text: _precioDe(_cuarto));
+  late final _precioMedio = TextEditingController(text: _precioDe(_medio));
+  late String? _marca = _editando?.marca;
+  late String? _submarca = _editando?.submarca;
+  late String? _categoria = _editando?.categoria;
+  late String? _subcategoria = _editando?.subcategoria;
+  late UnidadBase _unidad = _editando?.unidadBase ?? UnidadBase.unidad;
 
   /// Si llegó con un código escaneado, lo normal es que así se compre.
-  late bool _compraSuelto = widget.codigoInicial != null;
-  List<Presentacion> _empaques = [];
+  late bool _compraSuelto = _base?.seCompra ?? widget.codigoInicial != null;
 
+  /// Las demás presentaciones; las nuevas llevan un id negativo.
+  late List<Presentacion> _empaques = [
+    for (final p in _editando?.presentaciones ?? const <Presentacion>[])
+      if (p.id != _base?.id && p.id != _cuarto?.id && p.id != _medio?.id) p,
+  ];
+  int _siguiente = -1;
   CatalogoRepository get _catalogo => widget.catalogo;
 
   @override
@@ -125,24 +153,44 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
     if (!_unidad.fraccionable) return const [];
 
     return [
-      for (final (id, nombre, factor, control) in [
-        (901, '¼', 0.25, _precioCuarto),
-        (902, '½', 0.5, _precioMedio),
+      for (final (anterior, id, nombre, factor, control) in [
+        (_cuarto, -901, '¼', 0.25, _precioCuarto),
+        (_medio, -902, '½', 0.5, _precioMedio),
       ])
         if ((leerNumero(control.text) ?? 0) > 0)
           Presentacion(
-            id: id,
-            nombre: '$nombre ${_unidad.simbolo}',
+            id: anterior?.id ?? id,
+            nombre: anterior?.nombre ?? '$nombre ${_unidad.simbolo}',
             factor: factor,
+            codigoSunat: anterior?.codigoSunat ?? 'NIU',
+            codigoBarras: anterior?.codigoBarras,
             precioVenta: leerNumero(control.text)!,
           ),
     ];
   }
 
   Future<void> _agregarEmpaque() async {
-    final id = _empaques.fold(1, (mayor, p) => p.id > mayor ? p.id : mayor) + 1;
-    final nuevo = await pedirPresentacion(context, unidad: _unidad, id: id);
+    final nuevo = await pedirPresentacion(
+      context,
+      unidad: _unidad,
+      id: _siguiente--,
+    );
     if (nuevo != null) setState(() => _empaques = [..._empaques, nuevo]);
+  }
+
+  Future<void> _cambiarEmpaque(Presentacion anterior) async {
+    final nuevo = await pedirPresentacion(
+      context,
+      unidad: _unidad,
+      id: anterior.id,
+      inicial: anterior,
+    );
+    if (nuevo == null) return;
+    setState(
+      () => _empaques = [
+        for (final p in _empaques) p.id == anterior.id ? nuevo : p,
+      ],
+    );
   }
 
   Future<void> _guardar() async {
@@ -159,32 +207,35 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
     final precio = leerNumero(_precioBase.text) ?? 0;
     final codigo = _codigo.text.trim();
 
-    final nuevo = await _catalogo.crear(
-      NuevoProducto(
-        nombre: nombre,
-        categoriaId: categoria.id,
-        subcategoriaId: _buscar(categoria.hijas, _subcategoria)?.id,
-        marcaId: marca?.id,
-        submarcaId: _buscar(marca?.hijas ?? const [], _submarca)?.id,
-        unidadBase: _unidad,
-        presentaciones: [
-          Presentacion(
-            id: 1,
-            nombre: _unidad.nombre,
-            factor: 1,
-            codigoSunat: _unidad.codigoSunat,
-            seCompra: _compraSuelto,
-            seVende: precio > 0,
-            precioVenta: precio,
-            codigoBarras: codigo.isEmpty ? null : codigo,
-          ),
-          ..._fraccionesConPrecio(),
-          ..._empaques,
-        ],
-      ),
+    final datos = NuevoProducto(
+      nombre: nombre,
+      categoriaId: categoria.id,
+      subcategoriaId: _buscar(categoria.hijas, _subcategoria)?.id,
+      marcaId: marca?.id,
+      submarcaId: _buscar(marca?.hijas ?? const [], _submarca)?.id,
+      unidadBase: _unidad,
+      presentaciones: [
+        Presentacion(
+          id: _base?.id ?? -1000,
+          nombre: _base?.nombre ?? _unidad.nombre,
+          factor: 1,
+          codigoSunat: _base?.codigoSunat ?? _unidad.codigoSunat,
+          seCompra: _compraSuelto,
+          seVende: precio > 0,
+          precioVenta: precio,
+          codigoBarras: codigo.isEmpty ? null : codigo,
+        ),
+        ..._fraccionesConPrecio(),
+        ..._empaques,
+      ],
     );
+
+    final editando = _editando;
+    final guardado = editando == null
+        ? await _catalogo.crear(datos)
+        : await _catalogo.actualizar(editando.id, datos);
     if (!mounted) return;
-    avisar(context, '${nuevo.nombre} guardado.');
+    avisar(context, '${guardado.nombre} guardado.');
     Navigator.pop(context);
   }
 
@@ -207,8 +258,8 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
       body: Column(
         children: [
           AppPageHeader(
-            icon: Icons.add_box,
-            title: 'Nuevo producto',
+            icon: _editando == null ? Icons.add_box : Icons.edit,
+            title: _editando == null ? 'Nuevo producto' : 'Editar producto',
             trailing: IconButton(
               tooltip: 'Cerrar',
               color: Colors.white,
@@ -400,6 +451,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(p.nombre),
+                              onTap: () => _cambiarEmpaque(p),
                               subtitle: Text(
                                 [
                                   '= ${textoCantidad(p.factor)} ${_unidad.simbolo}',

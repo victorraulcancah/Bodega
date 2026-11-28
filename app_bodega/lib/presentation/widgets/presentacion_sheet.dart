@@ -5,25 +5,31 @@ import '../../domain/logic/medidas.dart';
 import 'campo_codigo.dart';
 import 'numeros.dart';
 
-/// Hoja para agregar una presentación (saco, caja, fardo...). Devuelve la
-/// [Presentacion] creada, o null si se cierra.
+/// Hoja para agregar una presentación (saco, caja, fardo...) o cambiar la
+/// [inicial]. Devuelve la [Presentacion], o null si se cierra.
 Future<Presentacion?> pedirPresentacion(
   BuildContext context, {
   required UnidadBase unidad,
   required int id,
+  Presentacion? inicial,
 }) => showModalBottomSheet<Presentacion>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _PresentacionSheet(unidad: unidad, id: id),
+  builder: (_) => _PresentacionSheet(unidad: unidad, id: id, inicial: inicial),
 );
 
 class _PresentacionSheet extends StatefulWidget {
   final UnidadBase unidad;
   final int id;
+  final Presentacion? inicial;
 
-  const _PresentacionSheet({required this.unidad, required this.id});
+  const _PresentacionSheet({
+    required this.unidad,
+    required this.id,
+    this.inicial,
+  });
 
   @override
   State<_PresentacionSheet> createState() => _PresentacionSheetState();
@@ -31,12 +37,20 @@ class _PresentacionSheet extends StatefulWidget {
 
 class _PresentacionSheetState extends State<_PresentacionSheet> {
   TipoEmpaque? _tipo;
-  final _nombre = TextEditingController();
-  final _factor = TextEditingController();
-  final _precio = TextEditingController();
-  final _codigo = TextEditingController();
-  bool _seCompra = true;
-  bool _seVende = true;
+  Presentacion? get _inicial => widget.inicial;
+
+  late final _nombre = TextEditingController(text: _inicial?.nombre);
+  late final _factor = TextEditingController(
+    text: _inicial == null ? '' : textoCantidad(_inicial!.factor),
+  );
+  late final _precio = TextEditingController(
+    text: (_inicial?.precioVenta ?? 0) > 0
+        ? _inicial!.precioVenta.toStringAsFixed(2)
+        : '',
+  );
+  late final _codigo = TextEditingController(text: _inicial?.codigoBarras);
+  late bool _seCompra = _inicial?.seCompra ?? true;
+  late bool _seVende = _inicial?.seVende ?? true;
   String? _error;
 
   /// Mientras la persona no escriba un nombre propio, se arma solo.
@@ -112,7 +126,11 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
         id: widget.id,
         nombre: _nombre.text.trim(),
         factor: factor!,
-        codigoSunat: (_tipo ?? TipoEmpaque.otro).codigoSunat,
+        // Sin elegir otro tipo se conserva su código.
+        codigoSunat:
+            _tipo?.codigoSunat ??
+            _inicial?.codigoSunat ??
+            TipoEmpaque.otro.codigoSunat,
         seCompra: _seCompra,
         seVende: _seVende,
         precioVenta: _seVende ? precio : 0,
@@ -139,7 +157,7 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Nueva presentación',
+              _inicial == null ? 'Nueva presentación' : _inicial!.nombre,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
@@ -212,7 +230,10 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
               ),
             ],
             const SizedBox(height: 16),
-            FilledButton(onPressed: _guardar, child: const Text('Agregar')),
+            FilledButton(
+              onPressed: _guardar,
+              child: Text(_inicial == null ? 'Agregar' : 'Guardar'),
+            ),
           ],
         ),
       ),

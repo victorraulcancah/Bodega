@@ -27,4 +27,9 @@ interface VentaRepositoryInterface
     public function crear(array $data, array $movimientos): Venta;
 
     public function cargarDetalle(Venta $venta): Venta;
+
+    /** La reserva hasta que termine la transacción y la trae al día. */
+    public function bloquear(Venta $venta): Venta;
+
+    public function actualizar(Venta $venta, array $data): Venta;
 }

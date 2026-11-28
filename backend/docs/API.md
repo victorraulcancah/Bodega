@@ -301,3 +301,50 @@ Protocolo compatible con Pusher (en Flutter: paquetes como `dart_pusher_channels
 | `empresa.actualizada` | `id, estado` | Llamar a `/auth/me`; si responde `403`, cerrar sesión |
 
 El tiempo real es solo un aviso: al reconectar, vuelve a consultar la API.
+
+## 13. Anular, editar y eliminar
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/ventas/{id}/anular` `{ "motivo" }` | `ventas.anular` |
+| POST | `/compras/{id}/anular` `{ "motivo" }` | `compras.anular` |
+| POST | `/caja/movimientos/{id}/anular` | `caja.movimientos` |
+| PUT / DELETE | `/productos/{id}` | `productos.editar` |
+| PUT / DELETE | `/clasificaciones/{id}` | `productos.editar` |
+| DELETE | `/medios-pago/{id}` | `metodos-de-pago.crear` |
+| PUT | `/presentaciones/{id}/precio` `{ "precio_venta" }` | `lista-de-precios.editar` o `productos.editar` |
+| POST | `/productos/{id}/ajustes` `{ "stock", "motivo" }` | `almacen.ajustar` |
+
+- **Anular una venta** devuelve el stock a su costo de entonces. El efectivo deja de contar en el turno abierto o,
+  si el turno ya se cerró, sale de la caja actual. Con boleta o factura aceptada emite la nota de crédito; si aún no
+  llegó a SUNAT hay que enviarla primero. Repetir la anulación reintenta una nota rechazada.
+- **Anular una compra** saca el stock (si ya se vendió, no se puede) y borra su deuda.
+- No se anula una venta o compra con cobros o pagos registrados: primero se anulan esos.
+- Un producto con stock no se elimina. Con historial solo sale de la venta; si nunca se movió, se borra.
+
+## 14. Clientes, proveedores y cuentas
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET / POST | `/clientes`, `/proveedores` | Listar (`?buscar=`) y crear |
+| PUT / DELETE | `/clientes/{id}`, `/proveedores/{id}` | Cambiar y eliminar (con historial se oculta) |
+| GET | `/cuentas-por-cobrar`, `/cuentas-por-pagar` | `total` y `cuentas` por persona, con sus documentos y abonos |
+| POST | `/cuentas-por-cobrar/cobros`, `/cuentas-por-pagar/pagos` | `{ "contacto_id", "monto", "medio_pago_id", "de_caja"?, "referencia_externa" }` |
+| POST | `/abonos/{id}/anular` | Anula un cobro o un pago |
+| POST / DELETE | `/cuentas-por-pagar/deudas` | Deuda anotada a mano |
+
+- El abono se reparte desde la cuenta más antigua. El cobro en efectivo entra a la caja abierta; un pago sale de ella
+  solo con `de_caja`.
+- Lo fiado y las boletas con documento crean el cliente solos. `POST /ventas` acepta `cliente_id`.
+- `POST /compras` acepta `proveedor_id`, `credito` y `vence`.
+
+## 15. Kardex y reportes
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/movimientos?producto_id=&tipo=&desde=&hasta=` | `kardex.ver` |
+| GET | `/almacen/resumen` | `almacen.ver` |
+| GET | `/reportes/ganancias?desde=&hasta=` | `ganancias.ver` |
+| GET | `/reportes/dashboard` | `dashboard.ver` (cada cifra es `null` si el rol no la ve) |
+
+Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_compra` y `ajuste` (con signo).

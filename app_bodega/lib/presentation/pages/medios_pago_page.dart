@@ -8,6 +8,7 @@ import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
 import '../widgets/boton_enviar.dart';
 import '../widgets/datos_remotos.dart';
+import '../widgets/dialogos.dart';
 import '../widgets/hoja_formulario.dart';
 
 /// El icono de cada tipo de pago.
@@ -153,6 +154,25 @@ class _FormularioState extends State<_Formulario> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  String? _error;
+
+  Future<void> _eliminar() async {
+    final medio = widget.medio!;
+    final seguro = await confirmar(
+      context,
+      titulo: '¿Eliminar ${medio.nombre}?',
+      mensaje: 'Solo se puede si nunca se usó; si no, apágalo.',
+    );
+    if (!seguro) return;
+
+    try {
+      await widget.medios.eliminar(medio.id);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final nuevo = widget.medio == null;
@@ -203,6 +223,17 @@ class _FormularioState extends State<_Formulario> {
           ),
         const SizedBox(height: 16),
         BotonEnviar(texto: 'Guardar método', enviar: _guardar),
+        if (!nuevo)
+          TextButton.icon(
+            onPressed: _eliminar,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Eliminar método'),
+          ),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     );
   }

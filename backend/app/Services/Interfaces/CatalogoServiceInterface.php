@@ -29,4 +29,23 @@ interface CatalogoServiceInterface
     public function asignarCodigo(Presentacion $presentacion, string $codigo): Producto;
 
     public function movimientos(Producto $producto, int $porPagina): LengthAwarePaginator;
+
+    public function kardex(array $filtros, int $porPagina): LengthAwarePaginator;
+
+    public function actualizarProducto(Producto $producto, array $data): Producto;
+
+    /** Lo borra; si tiene historial solo lo saca de la venta. */
+    public function eliminarProducto(Producto $producto): void;
+
+    public function cambiarPrecio(Presentacion $presentacion, float $precio): Producto;
+
+    /** Deja el stock en lo que se contó, anotando la diferencia en el kardex. */
+    public function ajustarStock(User $usuario, Producto $producto, float $contado, string $motivo): Producto;
+
+    /** @return array{productos: int, sin_stock: int, valor: float} */
+    public function resumenAlmacen(): array;
+
+    public function renombrarClasificacion(Clasificacion $clasificacion, string $nombre): Clasificacion;
+
+    public function eliminarClasificacion(Clasificacion $clasificacion): void;
 }

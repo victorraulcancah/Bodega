@@ -10,10 +10,14 @@ use Illuminate\Database\Eloquent\Builder;
 
 class VentaRepository implements VentaRepositoryInterface
 {
+    private const DETALLE = [
+        'lineas.producto:id,unidad_base', 'comprobantes.notasCredito', 'abonos', 'anuladaPor:id,name',
+    ];
+
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator
     {
         return $this->filtradas($filtros)
-            ->with(['lineas.producto:id,unidad_base', 'comprobantes'])
+            ->with(self::DETALLE)
             ->latest('id')
             ->paginate($porPagina)
             ->withQueryString();
@@ -22,6 +26,8 @@ class VentaRepository implements VentaRepositoryInterface
     public function resumen(array $filtros): array
     {
         $fila = $this->filtradas($filtros)
+            // Lo anulado se lista pero no se suma.
+            ->whereNull('anulada_el')
             ->toBase()
             ->selectRaw('COUNT(*) cantidad, COALESCE(SUM(total), 0) total, COALESCE(SUM(ganancia), 0) ganancia')
             ->first();
@@ -60,7 +66,19 @@ class VentaRepository implements VentaRepositoryInterface
 
     public function cargarDetalle(Venta $venta): Venta
     {
-        return $venta->load(['lineas.producto:id,unidad_base', 'comprobantes']);
+        return $venta->load(self::DETALLE);
+    }
+
+    public function bloquear(Venta $venta): Venta
+    {
+        return Venta::whereKey($venta->id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function actualizar(Venta $venta, array $data): Venta
+    {
+        $venta->update($data);
+
+        return $venta;
     }
 
     private function filtradas(array $filtros): Builder

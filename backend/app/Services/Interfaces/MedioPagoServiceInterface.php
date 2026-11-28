@@ -18,4 +18,7 @@ interface MedioPagoServiceInterface
 
     /** El medio con el que se va a cobrar; falla si no es de la bodega o está apagado. */
     public function paraCobrar(User $usuario, int $id): MedioPago;
+
+    /** Solo el que nunca se usó; los demás se apagan. */
+    public function eliminar(MedioPago $medio): void;
 }

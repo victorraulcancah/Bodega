@@ -3,7 +3,9 @@
 namespace App\Repositories\Implementations;
 
 use App\Enums\TipoPago;
+use App\Models\Abono;
 use App\Models\MedioPago;
+use App\Models\Venta;
 use App\Repositories\Interfaces\MedioPagoRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -61,6 +63,17 @@ class MedioPagoRepository implements MedioPagoRepositoryInterface
         $medio->update($data);
 
         return $medio;
+    }
+
+    public function enUso(MedioPago $medio): bool
+    {
+        return Venta::where('medio_pago_id', $medio->id)->exists()
+            || Abono::where('medio_pago_id', $medio->id)->exists();
+    }
+
+    public function eliminar(MedioPago $medio): void
+    {
+        $medio->delete();
     }
 
     private function de(int $empresaId): Builder

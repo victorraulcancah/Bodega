@@ -37,6 +37,8 @@ class CajaResource extends JsonResource
                 'motivo' => $m->motivo,
                 'fecha' => $m->fecha->format('Y-m-d H:i:s'),
                 'usuario' => $m->usuario?->name,
+                'automatico' => $m->automatico,
+                'anulado' => $m->anulado_el !== null,
             ])->values(),
         ];
     }

@@ -16,4 +16,9 @@ interface CompraRepositoryInterface
     public function crear(array $data, array $movimientos): Compra;
 
     public function cargarDetalle(Compra $compra): Compra;
+
+    /** La reserva hasta que termine la transacción y la trae al día. */
+    public function bloquear(Compra $compra): Compra;
+
+    public function actualizar(Compra $compra, array $data): Compra;
 }

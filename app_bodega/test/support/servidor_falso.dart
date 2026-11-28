@@ -21,7 +21,10 @@ const todos = {
   'lista-de-precios.ver', 'caja.ver', 'cuentas-por-cobrar.ver',
   'cuentas-por-pagar.ver', 'ganancias.ver', 'clientes.ver',
   'proveedores.ver', 'productos.ver', 'productos.crear', 'comprobantes.ver',
-  'comprobantes.emitir', //
+  'comprobantes.emitir', 'ventas.anular', 'compras.anular', 'productos.editar',
+  'almacen.ajustar', 'lista-de-precios.editar', 'clientes.crear',
+  'proveedores.crear', 'cuentas-por-cobrar.cobrar',
+  'cuentas-por-pagar.pagar', //
 };
 
 /// Los de un vendedor sin rol propio.
@@ -115,6 +118,57 @@ Json _medio(int id, String nombre, String tipo, {String? detalle}) => {
   'activo': true,
 };
 
+Json _contacto(int id, String nombre, {String? documento}) => {
+  'id': id,
+  'nombre': nombre,
+  'documento': documento,
+  'telefono': null,
+  'direccion': null,
+};
+
+Json _movimiento(
+  int id,
+  String tipo,
+  String producto,
+  String presentacion,
+  num importe,
+) => {
+  'id': id,
+  'tipo': tipo,
+  'fecha': '2026-11-28 09:00:00',
+  'producto': producto,
+  'unidad_base': 'kilogramo',
+  'presentacion': presentacion,
+  'cantidad': 1,
+  'unidades_base': 50,
+  'importe': importe,
+  'ganancia': null,
+  'stock_resultante': 137.5,
+  'suelto': false,
+};
+
+Json _cuentas(int contacto, String nombre, String concepto, num saldo) => {
+  'total': saldo,
+  'cuentas': [
+    <String, dynamic>{
+      'contacto': {'id': contacto, 'nombre': nombre, 'telefono': null},
+      'saldo': saldo,
+      'documentos': [
+        <String, dynamic>{
+          'id': 9,
+          'concepto': concepto,
+          'fecha': '2026-11-20 09:00:00',
+          'vence': null,
+          'manual': false,
+          'total': saldo,
+          'saldo': saldo,
+          'abonos': <Json>[],
+        },
+      ],
+    },
+  ],
+};
+
 /// Imita la API con lo justo: guarda lo que la app envía y responde como el
 /// backend. Las reglas de verdad se prueban allá.
 class ServidorFalso {
@@ -159,6 +213,31 @@ class ServidorFalso {
         '${pedido['tipo'] == 'factura' ? 'F' : 'B'}001-$_emitidos',
     'estado': estadoSunat,
     'mensaje': estadoSunat == 'aceptado' ? null : 'Sin conexión con SUNAT.',
+  };
+
+  final contactos = <String, List<Json>>{
+    'clientes': [_contacto(1, 'Rosa Quispe', documento: '45678912')],
+    'proveedores': [
+      _contacto(2, 'Distribuidora Sur', documento: '20111111111'),
+    ],
+  };
+
+  final compras = <Json>[
+    {
+      'id': 1,
+      'fecha': '2026-11-28 09:00:00',
+      'total': 185,
+      'proveedor': 'Distribuidora Sur',
+      'deuda': {'monto': 185, 'pagado': 0, 'vence': '2026-12-13'},
+      'anulada': null,
+      'lineas': [_movimiento(1, 'compra', 'Arroz a granel', 'Saco 50 kg', 185)],
+    },
+  ];
+
+  /// Lo que se debe, por ruta.
+  final cuentas = <String, Json>{
+    'cuentas-por-cobrar': _cuentas(1, 'Rosa Quispe', 'NV-000009', 30),
+    'cuentas-por-pagar': _cuentas(2, 'Distribuidora Sur', 'Compra', 185),
   };
 
   /// El turno abierto; null con la caja cerrada.
@@ -320,7 +399,195 @@ class ServidorFalso {
     );
   }
 
+  /// Compras, cuentas, contactos, almacén y reportes. null: no es de aquí.
+  http.Response? _gestion(Pedido p) {
+    final ruta = p.ruta;
+    int numero(int parte) => int.parse(ruta.split('/')[parte]);
+    final anulada = {
+      'fecha': '2026-11-28 11:00:00',
+      'motivo': p.cuerpo?['motivo'],
+      'por': 'Ana Prueba',
+    };
+
+    switch ('${p.metodo} $ruta') {
+      case 'GET reportes/dashboard':
+        num? si(String permiso, num valor) =>
+            permisos.contains(permiso) ? valor : null;
+        final vendido = ventas.fold<num>(0, (s, v) => s + (v['total'] as num));
+        return json({
+          'data': {
+            'ventas_hoy': si('ventas.ver', vendido),
+            'ganancia_hoy': si('ganancias.ver', ventas.length),
+            'compras_hoy': si('compras.ver', 185),
+            'en_caja': permisos.contains('caja.ver')
+                ? (caja?['esperado'])
+                : null,
+            'por_cobrar': si('cuentas-por-cobrar.ver', 30),
+            'por_pagar': si('cuentas-por-pagar.ver', 185),
+            'semana': [
+              for (var dia = 22; dia <= 28; dia++)
+                {'fecha': '2026-11-$dia', 'total': dia == 28 ? vendido : 0},
+            ],
+            'mas_vendidos': <Json>[],
+          },
+        });
+      case 'GET reportes/ganancias':
+        return json({
+          'data': {
+            'cantidad': 3,
+            'total': 147.6,
+            'costo': 122.39,
+            'ganancia': 25.21,
+            'por_dia': [
+              {'fecha': '2026-11-28', 'total': 147.6, 'ganancia': 25.21},
+            ],
+            'por_producto': [
+              {
+                'producto': 'Arroz a granel',
+                'unidad_base': 'kilogramo',
+                'unidades': 12.5,
+                'importe': 52.5,
+                'ganancia': 11.25,
+              },
+            ],
+          },
+        });
+      case 'GET almacen/resumen':
+        return json({
+          'data': {'productos': 2, 'sin_stock': 0, 'valor': 1267.75},
+        });
+      case 'GET movimientos':
+        return json({
+          'data': [
+            _movimiento(2, 'ajuste', 'Arroz a granel', 'Kilo', 6.6)
+              ..['unidades_base'] = -2
+              ..['motivo'] = 'Se malogró',
+          ],
+        });
+      case 'GET compras':
+        return json({'data': compras});
+      case 'GET cuentas-por-cobrar' || 'GET cuentas-por-pagar':
+        return json({'data': cuentas[ruta]});
+      case 'POST cuentas-por-cobrar/cobros' || 'POST cuentas-por-pagar/pagos':
+        final cual = ruta.substring(0, ruta.lastIndexOf('/'));
+        final persona = (cuentas[cual]!['cuentas'] as List).first as Json;
+        final documento = (persona['documentos'] as List).first as Json;
+        final monto = p.cuerpo!['monto'] as num;
+        for (final fila in [cuentas[cual]!, persona, documento]) {
+          final campo = fila.containsKey('total') && fila.containsKey('cuentas')
+              ? 'total'
+              : 'saldo';
+          fila[campo] = (fila[campo] as num) - monto;
+        }
+        (documento['abonos'] as List).add(<String, dynamic>{
+          'id': 5,
+          'monto': monto,
+          'medio': 'Efectivo',
+          'fecha': '2026-11-28 12:00:00',
+        });
+        return json({'data': cuentas[cual]});
+      case 'POST cuentas-por-pagar/deudas':
+        return json({'data': cuentas['cuentas-por-pagar']}, 201);
+    }
+
+    if (RegExp(r'^abonos/\d+/anular$').hasMatch(ruta)) {
+      return json({'data': cuentas['cuentas-por-cobrar']});
+    }
+
+    if (RegExp(r'^compras/\d+/anular$').hasMatch(ruta)) {
+      final compra = compras.firstWhere((c) => c['id'] == numero(1));
+      compra['anulada'] = anulada;
+      return json({'data': compra});
+    }
+
+    if (RegExp(r'^ventas/\d+/anular$').hasMatch(ruta)) {
+      final venta = ventas.firstWhere((v) => v['id'] == numero(1));
+      venta['anulada'] = anulada;
+      final comprobante = venta['comprobante'] as Json?;
+      comprobante?['nota_credito'] = <String, dynamic>{
+        'id': 99,
+        'tipo': 'nota_credito',
+        'numero_completo': 'BC01-1',
+        'estado': 'aceptado',
+        'mensaje': null,
+      };
+      return json({'data': venta});
+    }
+
+    final contacto = RegExp(r'^(clientes|proveedores)(?:/(\d+))?$')
+        .firstMatch(ruta);
+    if (contacto != null) {
+      final lista = contactos[contacto[1]]!;
+      final id = int.tryParse(contacto[2] ?? '');
+      switch (p.metodo) {
+        case 'GET':
+          return json({'data': lista});
+        case 'POST':
+          lista.add({...p.cuerpo!, 'id': 10 + lista.length});
+          return json({'data': lista.last}, 201);
+        case 'PUT':
+          final actual = lista.firstWhere((c) => c['id'] == id)
+            ..addAll(p.cuerpo!);
+          return json({'data': actual});
+        case 'DELETE':
+          lista.removeWhere((c) => c['id'] == id);
+          return http.Response('', 204);
+      }
+    }
+
+    if (RegExp(r'^caja/movimientos/\d+/anular$').hasMatch(ruta)) {
+      final movimiento = (caja!['movimientos'] as List).cast<Json>().firstWhere(
+        (m) => m['id'] == numero(2),
+      )..['anulado'] = true;
+      caja!['egresos'] = 0;
+      caja!['esperado'] =
+          (caja!['esperado'] as num) + (movimiento['monto'] as num);
+      return json({'data': caja});
+    }
+
+    if (p.metodo == 'DELETE' && ruta.startsWith('medios-pago/')) {
+      medios.removeWhere((m) => m['id'] == numero(1));
+      return http.Response('', 204);
+    }
+
+    if (ruta.startsWith('clasificaciones/')) {
+      return p.metodo == 'DELETE'
+          ? invalido('clasificacion', 'Hay productos que la usan.')
+          : json({
+              'data': {'id': numero(1), 'nombre': p.cuerpo!['nombre']},
+            });
+    }
+
+    if (RegExp(r'^productos/\d+$').hasMatch(ruta) && p.metodo != 'GET') {
+      final producto = productos.firstWhere((x) => x['id'] == numero(1));
+      if (p.metodo == 'DELETE') {
+        productos.remove(producto);
+        return http.Response('', 204);
+      }
+      producto['nombre'] = p.cuerpo!['nombre'];
+      return json({'data': producto});
+    }
+
+    if (RegExp(r'^productos/\d+/ajustes$').hasMatch(ruta)) {
+      final producto = productos.firstWhere((x) => x['id'] == numero(1))
+        ..['stock'] = p.cuerpo!['stock'] as num;
+      return json({'data': producto});
+    }
+
+    if (RegExp(r'^presentaciones/\d+/precio$').hasMatch(ruta)) {
+      final producto = _buscar(numero(1));
+      (producto['presentaciones'] as List).firstWhere(
+        (x) => x['id'] == numero(1),
+      )['precio_venta'] = p.cuerpo!['precio_venta'] as num;
+      return json({'data': producto});
+    }
+
+    return null;
+  }
+
   http.Response _responder(Pedido p) {
+    final propia = _gestion(p);
+    if (propia != null) return propia;
     final ruta = p.ruta;
 
     switch ('${p.metodo} $ruta') {
@@ -493,6 +760,7 @@ class ServidorFalso {
             (caja!['esperado'] as num) + (ingreso ? monto : -monto);
         (caja!['movimientos'] as List).insert(0, <String, dynamic>{
           ...p.cuerpo!,
+          'id': (caja!['movimientos'] as List).length + 1,
           'fecha': '2026-11-28 09:00:00',
           'usuario': 'Ana Prueba',
         });

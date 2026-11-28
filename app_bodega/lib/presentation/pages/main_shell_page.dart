@@ -4,20 +4,30 @@ import 'package:flutter/services.dart';
 import '../../core/constants/app_constants.dart';
 import '../../data/repositorios.dart';
 import '../../domain/entities/facturacion.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/sesion.dart';
+import '../../domain/repositories/contactos_repository.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
+import '../widgets/elegir_contacto.dart';
+import 'almacen_page.dart';
 import 'caja_page.dart';
+import 'compras_page.dart';
+import 'contactos_page.dart';
+import 'cuentas_page.dart';
 import 'dashboard_page.dart';
 import 'facturacion_page.dart';
+import 'ganancias_page.dart';
+import 'kardex_page.dart';
 import 'mas_modulos_page.dart';
 import 'medios_pago_page.dart';
 import 'modulo_page.dart';
 import 'nueva_venta_page.dart';
 import 'perfil_page.dart';
+import 'precios_page.dart';
 import 'producto_form_page.dart';
 import 'productos_page.dart';
 import 'recepcion_page.dart';
@@ -63,14 +73,27 @@ class _MainShellPageState extends State<MainShellPage> {
   void initState() {
     super.initState();
     // Se pide solo lo que el rol deja ver.
-    if (_usuario.puede('productos.ver') ||
-        _usuario.puede('ventas.crear') ||
-        _usuario.puede('compras.crear')) {
+    if (_puedeAlguno(const [
+      'productos.ver',
+      'ventas.crear',
+      'compras.crear',
+      'almacen.ver',
+      'kardex.ver',
+      'lista-de-precios.ver',
+    ])) {
       _datos.catalogo.cargar();
     }
     if (_usuario.puede('ventas.ver')) _datos.ventas.cargar();
     if (_usuario.puede('caja.ver')) _datos.caja.cargar();
   }
+
+  bool _puedeAlguno(List<String> permisos) => permisos.any(_usuario.puede);
+
+  /// Quien vende o cobra puede ver a los clientes.
+  ContactosRepository? get _clientes =>
+      _puedeAlguno(const ['clientes.ver', 'ventas.crear'])
+      ? _datos.contactos
+      : null;
 
   void _abrir(int index) {
     setState(() {
@@ -88,6 +111,8 @@ class _MainShellPageState extends State<MainShellPage> {
       compras: _datos.compras,
       puedeCrear: _usuario.puede('productos.crear'),
       escanearAlAbrir: escanear,
+      contactos: _datos.contactos,
+      puedeCrearProveedor: _usuario.puede('proveedores.crear'),
     ),
   );
 
@@ -111,6 +136,9 @@ class _MainShellPageState extends State<MainShellPage> {
       facturacion: _facturacion,
       puedeEmitir: _puedeEmitir,
       comprobante: comprobante,
+      contactos: _clientes,
+      puedeCrearCliente: _usuario.puede('clientes.crear'),
+      puedeAnular: _usuario.puede('ventas.anular'),
       catalogo: _datos.catalogo,
       ventas: _datos.ventas,
       medios: _datos.medios,
@@ -128,8 +156,11 @@ class _MainShellPageState extends State<MainShellPage> {
     return switch (modulo.slug) {
       'dashboard' => DashboardPage(
         modulo: modulo,
-        ventas: _usuario.puede('ventas.ver') ? _datos.ventas : null,
-        caja: _usuario.puede('caja.ver') ? _datos.caja : null,
+        reportes: _datos.reportes,
+        cambios: [
+          if (_usuario.puede('ventas.ver')) _datos.ventas,
+          if (_usuario.puede('caja.ver')) _datos.caja,
+        ],
         visibles: {for (final m in visibles) m.slug},
         onAbrir: (slug) => _abrir(visibles.indexWhere((m) => m.slug == slug)),
         construidas: {
@@ -146,17 +177,58 @@ class _MainShellPageState extends State<MainShellPage> {
         onNuevaVenta: _usuario.puede('ventas.crear') ? _vender : null,
         facturacion: _facturacion,
         puedeEmitir: _puedeEmitir,
+        puedeAnular: _usuario.puede('ventas.anular'),
       ),
-      'compras' => ModuloPage(
+      'compras' => ComprasPage(
         modulo: modulo,
-        mensaje: _usuario.puede('compras.crear')
-            ? 'Para recibir mercadería usa "Acciones" → "Registrar compra". '
-                  'El historial de compras está en construcción.'
-            : 'El historial de compras está en construcción.',
-        construidas: {
-          'Registrar compra': _recibir,
-          'Escanear producto': () => _recibir(escanear: true),
-        },
+        compras: _datos.compras,
+        puedeAnular: _usuario.puede('compras.anular'),
+        onRecibir: _usuario.puede('compras.crear') ? _recibir : null,
+        onNuevoProveedor: _usuario.puede('proveedores.crear')
+            ? () => editarContacto(
+                context,
+                contactos: _datos.contactos,
+                tipo: TipoContacto.proveedor,
+              )
+            : null,
+      ),
+      'almacen' => AlmacenPage(
+        modulo: modulo,
+        catalogo: _datos.catalogo,
+        puedeAjustar: _usuario.puede('almacen.ajustar'),
+        onIngresar: _usuario.puede('compras.crear') ? _recibir : null,
+      ),
+      'kardex' => KardexPage(modulo: modulo, catalogo: _datos.catalogo),
+      'lista-de-precios' => PreciosPage(
+        modulo: modulo,
+        catalogo: _datos.catalogo,
+        puedeEditar: _puedeAlguno(const [
+          'lista-de-precios.editar',
+          'productos.editar',
+        ]),
+      ),
+      'ganancias' => GananciasPage(modulo: modulo, reportes: _datos.reportes),
+      'clientes' || 'proveedores' => ContactosPage(
+        modulo: modulo,
+        contactos: _datos.contactos,
+        tipo: modulo.slug == 'clientes'
+            ? TipoContacto.cliente
+            : TipoContacto.proveedor,
+        puedeEditar: _usuario.puede('${modulo.slug}.crear'),
+      ),
+      'cuentas-por-cobrar' || 'cuentas-por-pagar' => CuentasPage(
+        modulo: modulo,
+        tipo: modulo.slug == TipoCuenta.cobrar.ruta
+            ? TipoCuenta.cobrar
+            : TipoCuenta.pagar,
+        cuentas: _datos.cuentas,
+        medios: _datos.medios,
+        contactos: _datos.contactos,
+        puedeAbonar: _usuario.puede(
+          modulo.slug == TipoCuenta.cobrar.ruta
+              ? 'cuentas-por-cobrar.cobrar'
+              : 'cuentas-por-pagar.pagar',
+        ),
       ),
       'productos' => ProductosPage(
         modulo: modulo,
@@ -164,6 +236,8 @@ class _MainShellPageState extends State<MainShellPage> {
         compras: _usuario.puede('compras.crear') ? _datos.compras : null,
         puedeCrear: _usuario.puede('productos.crear'),
         verKardex: _usuario.puede('kardex.ver'),
+        puedeEditar: _usuario.puede('productos.editar'),
+        puedeAjustar: _usuario.puede('almacen.ajustar'),
         onVender: _usuario.puede('ventas.crear')
             ? (id) => _vender(productoId: id)
             : null,

@@ -11,6 +11,7 @@ import '../modules/boton_acciones.dart';
 import '../utils/barcode_scanner.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/estado_carga.dart';
+import 'clasificaciones_page.dart';
 import 'producto_detalle_page.dart';
 import 'producto_form_page.dart';
 
@@ -29,6 +30,8 @@ class ProductosPage extends StatefulWidget {
   final ValueChanged<int>? onVender;
 
   final bool verKardex;
+  final bool puedeEditar;
+  final bool puedeAjustar;
 
   const ProductosPage({
     super.key,
@@ -38,6 +41,8 @@ class ProductosPage extends StatefulWidget {
     required this.puedeCrear,
     required this.onVender,
     this.verKardex = false,
+    this.puedeEditar = false,
+    this.puedeAjustar = false,
   });
 
   @override
@@ -61,6 +66,8 @@ class _ProductosPageState extends State<ProductosPage> {
         productoId: producto.id,
         onVender: vender == null ? null : () => vender(producto.id),
         verKardex: widget.verKardex,
+        puedeEditar: widget.puedeEditar,
+        puedeAjustar: widget.puedeAjustar,
       ),
     );
   }
@@ -168,7 +175,12 @@ class _ProductosPageState extends State<ProductosPage> {
         ),
         BotonAcciones(
           modulo: widget.modulo,
-          construidas: {'Nuevo producto': _nuevo, 'Escanear código': _escanear},
+          construidas: {
+            'Nuevo producto': _nuevo,
+            'Escanear código': _escanear,
+            'Categorías y marcas': () =>
+                _abrir(ClasificacionesPage(catalogo: widget.catalogo)),
+          },
         ),
       ],
     );

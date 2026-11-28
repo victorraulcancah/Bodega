@@ -7,9 +7,12 @@ use App\Repositories\Implementations\ClasificacionRepository;
 use App\Repositories\Implementations\CompraRepository;
 use App\Repositories\Implementations\ComprobanteRepository;
 use App\Repositories\Implementations\ConfiguracionSunatRepository;
+use App\Repositories\Implementations\ContactoRepository;
+use App\Repositories\Implementations\CuentaRepository;
 use App\Repositories\Implementations\EmpresaRepository;
 use App\Repositories\Implementations\MedioPagoRepository;
 use App\Repositories\Implementations\ProductoRepository;
+use App\Repositories\Implementations\ReporteRepository;
 use App\Repositories\Implementations\RolRepository;
 use App\Repositories\Implementations\SerieRepository;
 use App\Repositories\Implementations\SuscripcionRepository;
@@ -20,9 +23,12 @@ use App\Repositories\Interfaces\ClasificacionRepositoryInterface;
 use App\Repositories\Interfaces\CompraRepositoryInterface;
 use App\Repositories\Interfaces\ComprobanteRepositoryInterface;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
+use App\Repositories\Interfaces\ContactoRepositoryInterface;
+use App\Repositories\Interfaces\CuentaRepositoryInterface;
 use App\Repositories\Interfaces\EmpresaRepositoryInterface;
 use App\Repositories\Interfaces\MedioPagoRepositoryInterface;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
+use App\Repositories\Interfaces\ReporteRepositoryInterface;
 use App\Repositories\Interfaces\RolRepositoryInterface;
 use App\Repositories\Interfaces\SerieRepositoryInterface;
 use App\Repositories\Interfaces\SuscripcionRepositoryInterface;
@@ -39,10 +45,13 @@ use App\Services\Implementations\CatalogoService;
 use App\Services\Implementations\CompraService;
 use App\Services\Implementations\ComprobanteService;
 use App\Services\Implementations\ConfiguracionSunatService;
+use App\Services\Implementations\ContactoService;
+use App\Services\Implementations\CuentaService;
 use App\Services\Implementations\EmpleadoService;
 use App\Services\Implementations\EmpresaService;
 use App\Services\Implementations\MedioPagoService;
 use App\Services\Implementations\NotificadorEnVivo;
+use App\Services\Implementations\ReporteService;
 use App\Services\Implementations\RolService;
 use App\Services\Implementations\SuscripcionService;
 use App\Services\Implementations\UserService;
@@ -54,12 +63,15 @@ use App\Services\Interfaces\CatalogoServiceInterface;
 use App\Services\Interfaces\CompraServiceInterface;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
+use App\Services\Interfaces\ContactoServiceInterface;
+use App\Services\Interfaces\CuentaServiceInterface;
 use App\Services\Interfaces\EmpleadoServiceInterface;
 use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
 use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\ReglaAccesoInterface;
+use App\Services\Interfaces\ReporteServiceInterface;
 use App\Services\Interfaces\RolServiceInterface;
 use App\Services\Interfaces\SunatGatewayInterface;
 use App\Services\Interfaces\SuscripcionServiceInterface;
@@ -111,6 +123,14 @@ class RepositoryServiceProvider extends ServiceProvider
         CatalogoServiceInterface::class => CatalogoService::class,
         CompraServiceInterface::class => CompraService::class,
         VentaServiceInterface::class => VentaService::class,
+
+        // Clientes, proveedores, cuentas y reportes
+        ContactoRepositoryInterface::class => ContactoRepository::class,
+        ContactoServiceInterface::class => ContactoService::class,
+        CuentaRepositoryInterface::class => CuentaRepository::class,
+        CuentaServiceInterface::class => CuentaService::class,
+        ReporteRepositoryInterface::class => ReporteRepository::class,
+        ReporteServiceInterface::class => ReporteService::class,
 
         // Facturación
         ConfiguracionSunatServiceInterface::class => ConfiguracionSunatService::class,

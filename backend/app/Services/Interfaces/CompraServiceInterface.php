@@ -21,4 +21,7 @@ interface CompraServiceInterface
     public function cotizar(array $data): array;
 
     public function registrar(User $usuario, array $data): Compra;
+
+    /** Saca del stock lo comprado y borra su deuda. */
+    public function anular(User $usuario, Compra $compra, string $motivo): Compra;
 }

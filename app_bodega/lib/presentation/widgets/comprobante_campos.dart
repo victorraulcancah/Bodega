@@ -235,7 +235,7 @@ class _FormularioEmitirState extends State<_FormularioEmitir> {
         Wrap(
           spacing: 8,
           children: [
-            for (final tipo in TipoComprobante.values)
+            for (final tipo in TipoComprobante.deVenta)
               ChoiceChip(
                 label: Text(tipo.nombre),
                 selected: _tipo == tipo,

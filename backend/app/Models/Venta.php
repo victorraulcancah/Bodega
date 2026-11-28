@@ -2,16 +2,19 @@
 
 namespace App\Models;
 
+use App\Enums\TipoMovimiento;
 use App\Enums\TipoPago;
 use App\Models\Concerns\PerteneceAEmpresa;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Una nota de venta ya cobrada. */
 #[Fillable([
     'empresa_id', 'usuario_id', 'caja_id', 'numero', 'fecha', 'medio_pago_id', 'medio_pago_nombre',
-    'medio_pago_tipo', 'recibido', 'vuelto', 'cliente', 'total', 'ganancia', 'referencia_externa',
+    'medio_pago_tipo', 'recibido', 'vuelto', 'cliente', 'cliente_id', 'total', 'ganancia', 'referencia_externa',
+    'anulada_el', 'anulada_por', 'motivo_anulacion',
 ])]
 class Venta extends Model
 {
@@ -28,12 +31,25 @@ class Venta extends Model
             'vuelto' => 'float',
             'total' => 'float',
             'ganancia' => 'float',
+            'cliente_id' => 'integer',
+            'anulada_el' => 'datetime',
         ];
     }
 
     public function lineas(): HasMany
     {
-        return $this->hasMany(Movimiento::class)->orderBy('id');
+        return $this->hasMany(Movimiento::class)->where('tipo', TipoMovimiento::Venta->value)->orderBy('id');
+    }
+
+    /** Los pagos a cuenta de lo fiado, sin los anulados. */
+    public function abonos(): HasMany
+    {
+        return $this->hasMany(Abono::class)->whereNull('anulado_el')->orderBy('id');
+    }
+
+    public function anuladaPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'anulada_por');
     }
 
     /**
@@ -43,7 +59,7 @@ class Venta extends Model
     public function comprobantes(): HasMany
     {
         return $this->hasMany(Comprobante::class)
-            ->select(['id', 'empresa_id', 'venta_id', 'tipo_doc', 'serie', 'numero', 'estado', 'sunat_mensaje'])
+            ->select(['id', 'empresa_id', 'venta_id', 'tipo_doc', 'serie', 'numero', 'estado', 'sunat_mensaje', 'total'])
             ->orderBy('id');
     }
 

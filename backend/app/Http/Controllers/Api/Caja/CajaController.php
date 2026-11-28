@@ -9,6 +9,7 @@ use App\Http\Requests\Caja\MovimientoCajaRequest;
 use App\Http\Resources\CajaCerradaResource;
 use App\Http\Resources\CajaResource;
 use App\Models\Caja;
+use App\Models\CajaMovimiento;
 use App\Services\Interfaces\CajaServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,11 @@ class CajaController extends Controller
         $estado = $this->cajas->mover($request->user(), $request->validated());
 
         return (new CajaResource($estado))->response()->setStatusCode(200);
+    }
+
+    public function anularMovimiento(Request $request, CajaMovimiento $movimiento): CajaResource
+    {
+        return new CajaResource($this->cajas->anularMovimiento($request->user(), $movimiento));
     }
 
     public function cerrar(CerrarCajaRequest $request): JsonResponse

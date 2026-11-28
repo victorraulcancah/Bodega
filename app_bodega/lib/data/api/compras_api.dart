@@ -1,6 +1,8 @@
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/utils/format.dart';
 import '../../domain/entities/cotizacion.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../../domain/repositories/compras_repository.dart';
@@ -24,9 +26,15 @@ class ComprasApi implements ComprasRepository {
   Future<void> registrar(
     List<LineaCompra> lineas, {
     required String referencia,
+    int? proveedorId,
+    bool credito = false,
+    DateTime? vence,
   }) async {
     await _api.enviar('compras', {
       'referencia_externa': referencia,
+      'proveedor_id': ?proveedorId,
+      if (credito) 'credito': true,
+      if (credito && vence != null) 'vence': fechaApi(vence),
       'lineas': lineas.map(lineaCompraAJson).toList(),
     });
 
@@ -36,5 +44,29 @@ class ComprasApi implements ComprasRepository {
     } on ApiException {
       return;
     }
+  }
+
+  @override
+  Future<List<Compra>> listar(DateTime desde, DateTime hasta) async {
+    final respuesta = await _api.obtener('compras', {
+      'desde': fechaApi(desde),
+      'hasta': fechaApi(hasta),
+      'por_pagina': '100',
+    });
+    return lista(respuesta['data']).map(compraDe).toList();
+  }
+
+  @override
+  Future<Compra> anular(int id, String motivo) async {
+    final respuesta = await _api.enviar('compras/$id/anular', {
+      'motivo': motivo,
+    });
+
+    try {
+      await _catalogo.cargar();
+    } on ApiException {
+      // Ya quedó anulada.
+    }
+    return compraDe(respuesta['data'] as Json);
   }
 }

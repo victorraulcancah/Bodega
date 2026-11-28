@@ -27,6 +27,11 @@ class CobroCaja {
 }
 
 class MovimientoCaja {
+  final int id;
+
+  /// Lo anotó el sistema (un cobro, una devolución): no se anula a mano.
+  final bool automatico;
+  final bool anulado;
   final TipoCaja tipo;
   final double monto;
   final String motivo;
@@ -34,6 +39,9 @@ class MovimientoCaja {
   final String? usuario;
 
   const MovimientoCaja({
+    required this.id,
+    this.automatico = false,
+    this.anulado = false,
     required this.tipo,
     required this.monto,
     required this.motivo,

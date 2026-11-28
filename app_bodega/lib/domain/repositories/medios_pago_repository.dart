@@ -18,4 +18,7 @@ abstract class MediosPagoRepository {
     required bool activo,
     String? detalle,
   });
+
+  /// Solo el que nunca se usó.
+  Future<void> eliminar(int id);
 }

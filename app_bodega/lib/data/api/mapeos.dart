@@ -8,8 +8,10 @@ import '../../domain/entities/acceso.dart';
 import '../../domain/entities/caja.dart';
 import '../../domain/entities/cotizacion.dart';
 import '../../domain/entities/facturacion.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
+import '../../domain/entities/resumen_dashboard.dart';
 import '../../domain/entities/sesion.dart';
 import '../../domain/entities/venta.dart';
 
@@ -78,6 +80,8 @@ Json nuevoProductoAJson(NuevoProducto p) => {
   'presentaciones': [
     for (final x in p.presentaciones)
       {
+        // Solo las que ya existen dicen cuál son.
+        if (x.id > 0) 'id': x.id,
         'nombre': x.nombre,
         'codigo_sunat': x.codigoSunat,
         'factor': x.factor,
@@ -99,7 +103,7 @@ Movimiento movimientoDe(Json json) {
   final unidad = json['unidad_base'] as String?;
 
   return Movimiento(
-    tipo: TipoMovimiento.values.byName(json['tipo'] as String),
+    tipo: TipoMovimiento.values.firstWhere((t) => t.clave == json['tipo']),
     fecha: DateTime.parse(json['fecha'] as String),
     producto: json['producto'] as String,
     presentacion: json['presentacion'] as String,
@@ -110,6 +114,7 @@ Movimiento movimientoDe(Json json) {
     stockResultante: _numero(json['stock_resultante']),
     suelto: json['suelto'] as bool? ?? false,
     unidad: unidad == null ? null : UnidadBase.values.byName(unidad),
+    motivo: json['motivo'] as String?,
   );
 }
 
@@ -129,14 +134,33 @@ Venta ventaDe(Json json) => Venta(
     final Json c => _comprobante(c, c),
     _ => null,
   },
+  pagado: _numero(json['pagado']),
+  anulada: anulacionDe(json['anulada']),
 );
+
+Anulacion? anulacionDe(Object? json) => json is Json
+    ? Anulacion(
+        fecha: DateTime.parse(json['fecha'] as String),
+        motivo: json['motivo'] as String? ?? '',
+        por: json['por'] as String?,
+      )
+    : null;
+
+/// "nota_credito" es [TipoComprobante.notaCredito].
+TipoComprobante _tipoComprobante(String clave) => clave == 'nota_credito'
+    ? TipoComprobante.notaCredito
+    : TipoComprobante.values.byName(clave);
 
 ComprobanteVenta _comprobante(Json json, Json sunat) => ComprobanteVenta(
   id: json['id'] as int,
-  tipo: TipoComprobante.values.byName(json['tipo'] as String),
+  tipo: _tipoComprobante(json['tipo'] as String),
   numero: json['numero_completo'] as String,
   estado: EstadoSunat.values.byName(sunat['estado'] as String),
   mensaje: sunat['mensaje'] as String?,
+  notaCredito: switch (json['nota_credito']) {
+    final Json nota => _comprobante(nota, nota),
+    _ => null,
+  },
 );
 
 /// Un comprobante completo: lo de SUNAT viene aparte.
@@ -327,6 +351,9 @@ Caja cajaDe(Json json) {
     movimientos: [
       for (final m in lista(json['movimientos']))
         MovimientoCaja(
+          id: m['id'] as int? ?? 0,
+          automatico: m['automatico'] as bool? ?? false,
+          anulado: m['anulado'] as bool? ?? false,
           tipo: TipoCaja.values.byName(m['tipo'] as String),
           monto: _numero(m['monto']),
           motivo: m['motivo'] as String,
@@ -345,4 +372,118 @@ CajaCerrada cajaCerradaDe(Json json) => CajaCerrada(
   esperado: _numero(json['esperado']),
   contado: _numero(json['monto_contado']),
   diferencia: _numero(json['diferencia']),
+);
+
+Compra compraDe(Json json) {
+  final deuda = json['deuda'] as Json?;
+  final vence = deuda?['vence'] as String?;
+
+  return Compra(
+    id: json['id'] as int,
+    fecha: DateTime.parse(json['fecha'] as String),
+    total: _numero(json['total']),
+    lineas: [for (final l in lista(json['lineas'])) movimientoDe(l)],
+    proveedor: json['proveedor'] as String?,
+    deuda: deuda == null
+        ? null
+        : DeudaCompra(
+            monto: _numero(deuda['monto']),
+            pagado: _numero(deuda['pagado']),
+            vence: vence == null ? null : DateTime.parse(vence),
+          ),
+    anulada: anulacionDe(json['anulada']),
+  );
+}
+
+Contacto contactoDe(Json json) => Contacto(
+  id: json['id'] as int,
+  nombre: json['nombre'] as String,
+  documento: json['documento'] as String?,
+  telefono: json['telefono'] as String?,
+  direccion: json['direccion'] as String?,
+);
+
+Cuentas cuentasDe(Json json) => Cuentas(
+  total: _numero(json['total']),
+  personas: [
+    for (final c in lista(json['cuentas']))
+      CuentaPersona(
+        contactoId: (c['contacto'] as Json)['id'] as int?,
+        nombre: (c['contacto'] as Json)['nombre'] as String,
+        telefono: (c['contacto'] as Json)['telefono'] as String?,
+        saldo: _numero(c['saldo']),
+        documentos: [for (final d in lista(c['documentos'])) _documentoDe(d)],
+      ),
+  ],
+);
+
+DocumentoCuenta _documentoDe(Json json) {
+  final vence = json['vence'] as String?;
+
+  return DocumentoCuenta(
+    id: json['id'] as int,
+    concepto: json['concepto'] as String,
+    fecha: DateTime.parse(json['fecha'] as String),
+    vence: vence == null ? null : DateTime.parse(vence),
+    manual: json['manual'] as bool? ?? false,
+    total: _numero(json['total']),
+    saldo: _numero(json['saldo']),
+    abonos: [
+      for (final a in lista(json['abonos']))
+        Abono(
+          id: a['id'] as int,
+          monto: _numero(a['monto']),
+          medio: a['medio'] as String,
+          fecha: DateTime.parse(a['fecha'] as String),
+        ),
+    ],
+  );
+}
+
+ResumenDashboard resumenDashboardDe(Json json) => ResumenDashboard(
+  ventasHoy: _numeroONulo(json['ventas_hoy']),
+  comprasHoy: _numeroONulo(json['compras_hoy']),
+  gananciaHoy: _numeroONulo(json['ganancia_hoy']),
+  enCaja: _numeroONulo(json['en_caja']),
+  porCobrar: _numeroONulo(json['por_cobrar']),
+  porPagar: _numeroONulo(json['por_pagar']),
+  semana: [
+    for (final d in lista(json['semana']))
+      (fecha: DateTime.parse(d['fecha'] as String), total: _numero(d['total'])),
+  ],
+  masVendidos: [
+    for (final p in lista(json['mas_vendidos']))
+      (label: p['producto'] as String, value: _numero(p['importe'])),
+  ],
+);
+
+Ganancias gananciasDe(Json json) => Ganancias(
+  cantidad: json['cantidad'] as int,
+  total: _numero(json['total']),
+  costo: _numero(json['costo']),
+  ganancia: _numero(json['ganancia']),
+  porDia: [
+    for (final d in lista(json['por_dia']))
+      (
+        fecha: DateTime.parse(d['fecha'] as String),
+        total: _numero(d['total']),
+        ganancia: _numero(d['ganancia']),
+      ),
+  ],
+  porProducto: [
+    for (final p in lista(json['por_producto']))
+      (
+        producto: p['producto'] as String,
+        unidad: UnidadBase.values.byName(p['unidad_base'] as String),
+        unidades: _numero(p['unidades']),
+        importe: _numero(p['importe']),
+        ganancia: _numero(p['ganancia']),
+      ),
+  ],
+);
+
+ResumenAlmacen resumenAlmacenDe(Json json) => ResumenAlmacen(
+  productos: json['productos'] as int,
+  sinStock: json['sin_stock'] as int,
+  valor: _numeroONulo(json['valor']),
 );

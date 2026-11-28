@@ -3,6 +3,7 @@
 namespace App\Services\Implementations;
 
 use App\Enums\TipoClasificacion;
+use App\Enums\TipoMovimiento;
 use App\Enums\UnidadBase;
 use App\Models\Clasificacion;
 use App\Models\Presentacion;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Repositories\Interfaces\ClasificacionRepositoryInterface;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
 use App\Services\Interfaces\CatalogoServiceInterface;
+use App\Services\Interfaces\NotificadorInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,6 +24,7 @@ class CatalogoService implements CatalogoServiceInterface
     public function __construct(
         private readonly ProductoRepositoryInterface $productos,
         private readonly ClasificacionRepositoryInterface $clasificaciones,
+        private readonly NotificadorInterface $notificador,
     ) {}
 
     public function clasificaciones(TipoClasificacion $tipo): Collection
@@ -118,6 +121,153 @@ class CatalogoService implements CatalogoServiceInterface
         return $this->productos->movimientos($producto, $porPagina);
     }
 
+    public function kardex(array $filtros, int $porPagina): LengthAwarePaginator
+    {
+        return $this->productos->kardex($filtros, $porPagina);
+    }
+
+    public function actualizarProducto(Producto $producto, array $data): Producto
+    {
+        $this->exigirActivo($producto);
+        $nombre = trim($data['nombre']);
+
+        if ($this->productos->existeNombre($nombre, $producto->id)) {
+            $this->fallar('nombre', 'Ya existe un producto con ese nombre.');
+        }
+
+        $this->validarClasificaciones($data);
+        $unidad = UnidadBase::from($data['unidad_base']);
+
+        if ($unidad !== $producto->unidad_base
+            && ($producto->stock > 0 || $this->productos->tieneMovimientos($producto))) {
+            $this->fallar('unidad_base', 'La unidad no se cambia cuando el producto ya tiene movimientos.');
+        }
+
+        $presentaciones = $this->prepararPresentaciones($unidad, $data['presentaciones'], $producto);
+
+        try {
+            DB::transaction(function () use ($producto, $data, $nombre, $unidad, $presentaciones) {
+                $this->productos->actualizar($producto, [
+                    'nombre' => $nombre,
+                    'categoria_id' => $data['categoria_id'],
+                    'subcategoria_id' => $data['subcategoria_id'] ?? null,
+                    'marca_id' => $data['marca_id'] ?? null,
+                    'submarca_id' => $data['submarca_id'] ?? null,
+                    'unidad_base' => $unidad,
+                ]);
+                $this->productos->sincronizarPresentaciones($producto, $presentaciones);
+            });
+        } catch (UniqueConstraintViolationException) {
+            $this->fallar('nombre', 'Ese nombre o código de barras ya está registrado.');
+        }
+
+        $this->notificador->stockActualizado($producto->empresa_id, [$producto]);
+
+        return $this->detalle($producto->refresh());
+    }
+
+    public function eliminarProducto(Producto $producto): void
+    {
+        $this->exigirActivo($producto);
+
+        if ($producto->stock > 0.0005) {
+            $this->fallar('producto', 'Aún tiene stock: ajústalo a cero antes de eliminarlo.');
+        }
+
+        $this->productos->tieneMovimientos($producto)
+            ? $this->productos->ocultar($producto)
+            : $this->productos->eliminar($producto);
+    }
+
+    public function cambiarPrecio(Presentacion $presentacion, float $precio): Producto
+    {
+        $this->exigirActivo($presentacion->producto);
+
+        if (! $presentacion->se_vende) {
+            $this->fallar('precio_venta', 'Esa presentación no se vende.');
+        }
+
+        $this->productos->actualizarPresentacion($presentacion, ['precio_venta' => round($precio, 2)]);
+
+        return $this->detalle($presentacion->producto);
+    }
+
+    public function ajustarStock(User $usuario, Producto $producto, float $contado, string $motivo): Producto
+    {
+        $ajustado = DB::transaction(function () use ($usuario, $producto, $contado, $motivo) {
+            $producto = $this->productos->porIds([$producto->id], true)->first();
+            $this->exigirActivo($producto);
+            $contado = round($contado, 3);
+
+            if (! $producto->unidad_base->fraccionable() && abs($contado - round($contado)) > 0.00001) {
+                $this->fallar('stock', 'Se cuenta en unidades enteras.');
+            }
+
+            $diferencia = round($contado - $producto->stock, 3);
+
+            if (abs($diferencia) < 0.0005) {
+                $this->fallar('stock', 'Es el mismo stock que ya figura.');
+            }
+
+            $producto->stock = $contado;
+            $this->productos->guardar($producto);
+            $this->productos->anotarMovimientos([[
+                'empresa_id' => $producto->empresa_id,
+                'producto_id' => $producto->id,
+                'usuario_id' => $usuario->id,
+                'tipo' => TipoMovimiento::Ajuste,
+                'fecha' => now(),
+                'producto_nombre' => $producto->nombre,
+                'presentacion_nombre' => $producto->unidad_base->nombre(),
+                'cantidad' => $diferencia,
+                // Con signo: negativo es lo que faltaba.
+                'unidades_base' => $diferencia,
+                'importe' => round(abs($diferencia) * $producto->costo_promedio, 2),
+                'stock_resultante' => $contado,
+                'motivo' => $motivo,
+            ]]);
+
+            return $producto;
+        }, 3);
+
+        $this->notificador->stockActualizado($usuario->empresa_id, [$ajustado]);
+
+        return $this->detalle($ajustado);
+    }
+
+    public function resumenAlmacen(): array
+    {
+        return $this->productos->resumenAlmacen();
+    }
+
+    public function renombrarClasificacion(Clasificacion $clasificacion, string $nombre): Clasificacion
+    {
+        $nombre = trim($nombre);
+        $otra = $this->clasificaciones->porNombre($clasificacion->tipo, $clasificacion->padre_id, $nombre);
+
+        if ($otra !== null && $otra->id !== $clasificacion->id) {
+            $this->fallar('nombre', 'Ya existe una con ese nombre.');
+        }
+
+        return $this->clasificaciones->actualizar($clasificacion, ['nombre' => $nombre]);
+    }
+
+    public function eliminarClasificacion(Clasificacion $clasificacion): void
+    {
+        if ($this->clasificaciones->enUso($clasificacion)) {
+            $this->fallar('clasificacion', 'Hay productos que la usan: cámbialos antes de borrarla.');
+        }
+
+        $this->clasificaciones->eliminar($clasificacion);
+    }
+
+    private function exigirActivo(Producto $producto): void
+    {
+        if (! $producto->activo) {
+            $this->fallar('producto', 'Ese producto fue eliminado.');
+        }
+    }
+
     /** La categoría y la marca son de la bodega, y cada hija es de su padre. */
     private function validarClasificaciones(array $data): void
     {
@@ -154,8 +304,10 @@ class CatalogoService implements CatalogoServiceInterface
      * @param  array<int, array<string, mixed>>  $presentaciones
      * @return array<int, array<string, mixed>>
      */
-    private function prepararPresentaciones(UnidadBase $unidad, array $presentaciones): array
+    private function prepararPresentaciones(UnidadBase $unidad, array $presentaciones, ?Producto $producto = null): array
     {
+        // Al editar, las que ya son de este producto.
+        $propias = $producto?->presentaciones()->pluck('id')->all() ?? [];
         $bases = 0;
         $seVende = false;
         $seCompra = false;
@@ -174,7 +326,13 @@ class CatalogoService implements CatalogoServiceInterface
                 $this->fallar("presentaciones.{$i}.precio_venta", 'Pon el precio de venta.');
             }
 
-            if ($codigo !== '' && ($usado = $this->porCodigo($codigo)) !== null) {
+            $id = isset($p['id']) ? (int) $p['id'] : null;
+
+            if ($id !== null && ! in_array($id, $propias, true)) {
+                $this->fallar("presentaciones.{$i}.id", 'Esa presentación no es de este producto.');
+            }
+
+            if ($codigo !== '' && ($usado = $this->porCodigo($codigo)) !== null && $usado->producto_id !== $producto?->id) {
                 $this->fallar("presentaciones.{$i}.codigo_barras", $this->yaEsDe($codigo, $usado));
             }
 
@@ -183,6 +341,7 @@ class CatalogoService implements CatalogoServiceInterface
             $seCompra = $seCompra || $p['se_compra'];
 
             $listas[] = [
+                ...($id === null ? [] : ['id' => $id]),
                 'nombre' => trim($p['nombre']),
                 'codigo_sunat' => $p['codigo_sunat'] ?? $unidad->codigoSunat(),
                 'factor' => $factor,

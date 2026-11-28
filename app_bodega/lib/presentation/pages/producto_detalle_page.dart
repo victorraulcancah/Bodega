@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../../domain/repositories/compras_repository.dart';
 import '../components/components.dart';
+import '../widgets/ajuste_sheet.dart';
+import '../widgets/aviso.dart';
 import '../widgets/datos_remotos.dart';
+import '../widgets/dialogos.dart';
+import '../widgets/fila_movimiento.dart';
 import '../widgets/operacion_sheet.dart';
+import 'producto_form_page.dart';
 
 /// Stock, costo, márgenes por presentación y el kardex de un producto, con los
 /// botones para comprar y vender que permita el rol.
@@ -22,6 +28,8 @@ class ProductoDetallePage extends StatelessWidget {
   final VoidCallback? onVender;
 
   final bool verKardex;
+  final bool puedeEditar;
+  final bool puedeAjustar;
 
   const ProductoDetallePage({
     super.key,
@@ -30,7 +38,32 @@ class ProductoDetallePage extends StatelessWidget {
     this.compras,
     this.onVender,
     this.verKardex = false,
+    this.puedeEditar = false,
+    this.puedeAjustar = false,
   });
+
+  Future<void> _eliminar(BuildContext context, Producto producto) async {
+    final seguro = await confirmar(
+      context,
+      titulo: '¿Eliminar ${producto.nombre}?',
+      mensaje:
+          'Deja de venderse. Las ventas y compras que ya tiene se conservan.',
+    );
+    if (!seguro || !context.mounted) return;
+
+    // Se cierra antes de avisar a la lista: el producto ya no estará.
+    final navegador = Navigator.of(context);
+    final avisos = ScaffoldMessenger.of(context);
+    try {
+      await catalogo.eliminar(producto.id);
+      navegador.pop();
+      avisos.showSnackBar(
+        SnackBar(content: Text('${producto.nombre} eliminado.')),
+      );
+    } on ApiException catch (e) {
+      if (context.mounted) avisar(context, e.mensaje);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,11 +98,35 @@ class ProductoDetallePage extends StatelessWidget {
                   p.categoria,
                   p.subcategoria,
                 ].whereType<String>().join(' · '),
-                trailing: IconButton(
-                  tooltip: 'Cerrar',
-                  color: Colors.white,
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (puedeEditar) ...[
+                      IconButton(
+                        tooltip: 'Editar producto',
+                        color: Colors.white,
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ProductoFormPage(catalogo: catalogo, editar: p),
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit),
+                      ),
+                      IconButton(
+                        tooltip: 'Eliminar producto',
+                        color: Colors.white,
+                        onPressed: () => _eliminar(context, p),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      color: Colors.white,
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -151,6 +208,18 @@ class ProductoDetallePage extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (puedeAjustar) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => pedirAjuste(
+                          context,
+                          catalogo: catalogo,
+                          producto: p,
+                        ),
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Ajustar stock'),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     AppCard(
                       child: Column(
@@ -185,7 +254,7 @@ class ProductoDetallePage extends StatelessWidget {
                                       ),
                                     ),
                                   for (final m in movimientos)
-                                    _FilaMovimiento(
+                                    FilaMovimiento(
                                       movimiento: m,
                                       unidad: p.unidadBase,
                                     ),
@@ -254,41 +323,6 @@ class _FilaPresentacion extends StatelessWidget {
                   ),
               ],
             ),
-    );
-  }
-}
-
-class _FilaMovimiento extends StatelessWidget {
-  final Movimiento movimiento;
-  final UnidadBase unidad;
-
-  const _FilaMovimiento({required this.movimiento, required this.unidad});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final m = movimiento;
-    final compra = m.tipo == TipoMovimiento.compra;
-    final importe = m.importe;
-
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        compra ? Icons.south_west : Icons.north_east,
-        color: compra ? scheme.primary : const Color(0xFFD97706),
-      ),
-      title: Text(
-        '${compra ? 'Compra' : 'Venta'}: '
-        '${m.suelto ? describirMedida(unidad, m.unidadesBase) : '${textoCantidad(m.cantidad)} × ${m.presentacion}'}',
-      ),
-      subtitle: Text(
-        [
-          '${compra ? '+' : '−'}${textoCantidad(m.unidadesBase)} ${unidad.simbolo}',
-          'queda ${textoCantidad(m.stockResultante)} ${unidad.simbolo}',
-          if (m.ganancia != null) 'ganó ${formatMoney(m.ganancia!)}',
-        ].join(' · '),
-      ),
-      trailing: importe == null ? null : Text(formatMoney(importe)),
     );
   }
 }

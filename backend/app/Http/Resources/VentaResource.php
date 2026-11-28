@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Comprobante;
 use App\Models\Venta;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,6 +10,18 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Venta */
 class VentaResource extends JsonResource
 {
+    /** @return array<string, mixed> */
+    private function resumenDe(Comprobante $comprobante): array
+    {
+        return [
+            'id' => $comprobante->id,
+            'tipo' => $comprobante->tipo_doc->clave(),
+            'numero_completo' => $comprobante->numeroCompleto(),
+            'estado' => $comprobante->estado->value,
+            'mensaje' => $comprobante->sunat_mensaje,
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -25,6 +38,14 @@ class VentaResource extends JsonResource
             'recibido' => $this->recibido,
             'vuelto' => $this->vuelto,
             'cliente' => $this->cliente,
+            'cliente_id' => $this->cliente_id,
+            // Lo cobrado de lo fiado.
+            'pagado' => $this->whenLoaded('abonos', fn () => round($this->abonos->sum('monto'), 2)),
+            'anulada' => $this->anulada_el === null ? null : [
+                'fecha' => $this->anulada_el->format('Y-m-d H:i:s'),
+                'motivo' => $this->motivo_anulacion,
+                'por' => $this->relationLoaded('anuladaPor') ? $this->anuladaPor?->name : null,
+            ],
             'total' => $this->total,
             'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
@@ -32,12 +53,15 @@ class VentaResource extends JsonResource
             'comprobante' => $this->whenLoaded('comprobantes', function () {
                 $vigente = $this->comprobantes->last();
 
-                return $vigente === null ? null : [
-                    'id' => $vigente->id,
-                    'tipo' => $vigente->tipo_doc->clave(),
-                    'numero_completo' => $vigente->numeroCompleto(),
-                    'estado' => $vigente->estado->value,
-                    'mensaje' => $vigente->sunat_mensaje,
+                if ($vigente === null) {
+                    return null;
+                }
+
+                $nota = $vigente->relationLoaded('notasCredito') ? $vigente->notasCredito->last() : null;
+
+                return [
+                    ...$this->resumenDe($vigente),
+                    'nota_credito' => $nota ? $this->resumenDe($nota) : null,
                 ];
             }),
         ];

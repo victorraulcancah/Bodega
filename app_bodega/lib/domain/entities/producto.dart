@@ -131,7 +131,7 @@ class Producto {
   );
 }
 
-/// Los datos para crear un producto.
+/// Los datos para crear o cambiar un producto.
 class NuevoProducto {
   final String nombre;
   final int categoriaId;
@@ -140,7 +140,8 @@ class NuevoProducto {
   final int? submarcaId;
   final UnidadBase unidadBase;
 
-  /// Sus `id` no importan: los pone el servidor.
+  /// Un `id` positivo es una presentación que ya existe; las nuevas van con uno
+  /// negativo.
   final List<Presentacion> presentaciones;
 
   const NuevoProducto({
@@ -169,9 +170,21 @@ class Clasificacion {
   });
 }
 
-enum TipoMovimiento { compra, venta }
+enum TipoMovimiento {
+  compra('compra', 'Compra'),
+  venta('venta', 'Venta'),
+  anulacionVenta('anulacion_venta', 'Venta anulada'),
+  anulacionCompra('anulacion_compra', 'Compra anulada'),
+  ajuste('ajuste', 'Ajuste');
 
-/// Una línea del kardex, de una compra o de una venta.
+  const TipoMovimiento(this.clave, this.nombre);
+
+  /// Como lo llama la API.
+  final String clave;
+  final String nombre;
+}
+
+/// Una línea del kardex.
 class Movimiento {
   final TipoMovimiento tipo;
   final DateTime fecha;
@@ -196,6 +209,9 @@ class Movimiento {
   /// Viene en las líneas de ventas y compras.
   final UnidadBase? unidad;
 
+  /// Por qué se ajustó o anuló.
+  final String? motivo;
+
   const Movimiento({
     required this.tipo,
     required this.fecha,
@@ -208,5 +224,13 @@ class Movimiento {
     this.ganancia,
     this.suelto = false,
     this.unidad,
+    this.motivo,
   });
+
+  /// Lo que sumó (o restó, en negativo) al stock.
+  double get cambio => switch (tipo) {
+    TipoMovimiento.venta || TipoMovimiento.anulacionCompra => -unidadesBase,
+    // El ajuste ya viene con su signo.
+    _ => unidadesBase,
+  };
 }

@@ -113,6 +113,45 @@ class ReglasInventario
         );
     }
 
+    /**
+     * Vuelve al stock lo de una venta anulada, al costo que tenía entonces.
+     */
+    public function devolver(Producto $producto, float $unidades, float $costoUnitario): void
+    {
+        $stock = round($producto->stock + $unidades, 3);
+        $valor = $producto->stock * $producto->costo_promedio + $unidades * max(0, $costoUnitario);
+
+        $producto->costo_promedio = round($valor / $stock, 6);
+        $producto->stock = $stock;
+    }
+
+    /**
+     * Saca del stock lo de una compra anulada y quita su valor del promedio.
+     */
+    public function retirar(Producto $producto, float $unidades, float $pagado): void
+    {
+        if ($unidades > $producto->stock + self::TOLERANCIA) {
+            throw new ErrorInventario('Ya salió parte de lo comprado: no alcanza el stock para anularlo.');
+        }
+
+        $stock = round($producto->stock - $unidades, 3);
+
+        if ($stock < self::TOLERANCIA) {
+            $producto->stock = 0.0;
+
+            return;
+        }
+
+        $valor = $producto->stock * $producto->costo_promedio - $pagado;
+
+        // Si las cuentas no dan (hubo ventas de por medio), se queda el promedio.
+        if ($valor > 0) {
+            $producto->costo_promedio = round($valor / $stock, 6);
+        }
+
+        $producto->stock = $stock;
+    }
+
     /** La presentación con la que se vende suelto (el precio por kilo), si la hay. */
     public function presentacionSuelta(Producto $producto): ?Presentacion
     {

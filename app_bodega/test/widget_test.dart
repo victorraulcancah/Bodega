@@ -42,9 +42,9 @@ void main() {
     expect(find.text('Ganancia de hoy'), findsNothing);
 
     await irA(tester, 'Productos');
-    await tocar(tester, find.text('Acciones'));
-    expect(find.byTooltip('Escanear código'), findsOneWidget);
-    expect(find.byTooltip('Nuevo producto'), findsNothing);
+    // Con una sola acción permitida, el botón la nombra.
+    expect(find.text('Escanear código'), findsOneWidget);
+    expect(find.text('Nuevo producto'), findsNothing);
     expect(servidor.hechos('GET', 'roles'), isEmpty);
     expect(tester.takeException(), isNull);
   });

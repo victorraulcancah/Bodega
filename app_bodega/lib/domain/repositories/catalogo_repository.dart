@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../entities/gestion.dart';
 import '../entities/producto.dart';
 
 /// Productos, marcas, categorías y códigos de la bodega. Las operaciones lanzan
@@ -40,4 +41,28 @@ abstract class CatalogoRepository implements Listenable {
 
   /// Le pone un código de barras a una presentación que ya existe.
   Future<Producto> asignarCodigo(int presentacionId, String codigo);
+
+  Future<Producto> actualizar(int id, NuevoProducto datos);
+
+  /// Con historial solo sale de la venta.
+  Future<void> eliminar(int id);
+
+  Future<Producto> cambiarPrecio(int presentacionId, double precio);
+
+  /// Deja el stock en lo que se contó.
+  Future<Producto> ajustar(int productoId, double contado, String motivo);
+
+  /// Los movimientos de toda la bodega, del más reciente al más antiguo.
+  Future<List<Movimiento>> kardex({
+    DateTime? desde,
+    DateTime? hasta,
+    TipoMovimiento? tipo,
+    int? productoId,
+  });
+
+  Future<ResumenAlmacen> almacen();
+
+  Future<void> renombrarClasificacion(int id, String nombre);
+
+  Future<void> eliminarClasificacion(int id);
 }

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/utils/format.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import 'mapeos.dart';
@@ -163,6 +165,90 @@ class CatalogoApi extends ChangeNotifier implements CatalogoRepository {
     final producto = productoDe(respuesta['data'] as Json);
     _guardar(producto);
     return producto;
+  }
+
+  @override
+  Future<Producto> actualizar(int id, NuevoProducto datos) async {
+    final respuesta = await _api.reemplazar(
+      'productos/$id',
+      nuevoProductoAJson(datos),
+    );
+    final producto = productoDe(respuesta['data'] as Json);
+    _guardar(producto);
+    return producto;
+  }
+
+  @override
+  Future<void> eliminar(int id) async {
+    await _api.eliminar('productos/$id');
+    _productos = [
+      for (final p in _productos)
+        if (p.id != id) p,
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<Producto> cambiarPrecio(int presentacionId, double precio) async {
+    final respuesta = await _api.reemplazar(
+      'presentaciones/$presentacionId/precio',
+      {'precio_venta': precio},
+    );
+    final producto = productoDe(respuesta['data'] as Json);
+    _guardar(producto);
+    return producto;
+  }
+
+  @override
+  Future<Producto> ajustar(
+    int productoId,
+    double contado,
+    String motivo,
+  ) async {
+    final respuesta = await _api.enviar('productos/$productoId/ajustes', {
+      'stock': contado,
+      'motivo': motivo,
+    });
+    final producto = productoDe(respuesta['data'] as Json);
+    _guardar(producto);
+    return producto;
+  }
+
+  @override
+  Future<List<Movimiento>> kardex({
+    DateTime? desde,
+    DateTime? hasta,
+    TipoMovimiento? tipo,
+    int? productoId,
+  }) async {
+    final respuesta = await _api.obtener('movimientos', {
+      if (desde != null) 'desde': fechaApi(desde),
+      if (hasta != null) 'hasta': fechaApi(hasta),
+      if (tipo != null) 'tipo': tipo.clave,
+      if (productoId != null) 'producto_id': '$productoId',
+      'por_pagina': '100',
+    });
+    return lista(respuesta['data']).map(movimientoDe).toList();
+  }
+
+  @override
+  Future<ResumenAlmacen> almacen() async {
+    final respuesta = await _api.obtener('almacen/resumen');
+    return resumenAlmacenDe(respuesta['data'] as Json);
+  }
+
+  @override
+  Future<void> renombrarClasificacion(int id, String nombre) async {
+    await _api.reemplazar('clasificaciones/$id', {'nombre': nombre});
+    // El nombre nuevo se ve también en los productos.
+    await cargar();
+  }
+
+  @override
+  Future<void> eliminarClasificacion(int id) async {
+    await _api.eliminar('clasificaciones/$id');
+    await _cargarClasificaciones();
+    notifyListeners();
   }
 
   /// Pone o reemplaza un producto, manteniendo el orden por nombre.

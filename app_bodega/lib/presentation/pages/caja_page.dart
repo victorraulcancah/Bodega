@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/caja.dart';
 import '../../domain/repositories/caja_repository.dart';
@@ -10,6 +11,7 @@ import '../modules/boton_acciones.dart';
 import '../widgets/aviso.dart';
 import '../widgets/caja_formularios.dart';
 import '../widgets/datos_remotos.dart';
+import '../widgets/dialogos.dart';
 import '../widgets/estado_carga.dart';
 import '../widgets/resumen_caja.dart';
 import 'caja_detalle_page.dart';
@@ -72,6 +74,22 @@ class _CajaPageState extends State<CajaPage> {
     }
   }
 
+  Future<void> _anular(MovimientoCaja movimiento) async {
+    final seguro = await confirmar(
+      context,
+      titulo: '¿Anular este ${movimiento.tipo.nombre.toLowerCase()}?',
+      mensaje: '${movimiento.motivo} · ${formatMoney(movimiento.monto)}',
+      accion: 'Anular',
+    );
+    if (!seguro) return;
+
+    try {
+      await _caja.anularMovimiento(movimiento.id);
+    } on ApiException catch (e) {
+      if (mounted) avisar(context, e.mensaje);
+    }
+  }
+
   Widget _botones() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -130,7 +148,11 @@ class _CajaPageState extends State<CajaPage> {
             const SizedBox(height: 8),
           ],
           if (abierta != null)
-            ResumenCaja(caja: abierta, acciones: _botones())
+            ResumenCaja(
+              caja: abierta,
+              acciones: _botones(),
+              onAnular: widget.puedeMover ? _anular : null,
+            )
           else
             AppCard(
               child: Column(

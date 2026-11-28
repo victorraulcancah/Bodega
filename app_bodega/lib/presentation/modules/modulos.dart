@@ -77,18 +77,6 @@ const modulosApp = <AppModulo>[
         _consultar,
         permiso: 'ventas.crear',
       ),
-      AccionModulo(
-        'Nota de crédito',
-        Icons.remove_circle_outline,
-        _documento,
-        permiso: 'comprobantes.emitir',
-      ),
-      AccionModulo(
-        'Nota de débito',
-        Icons.add_circle_outline,
-        _salida,
-        permiso: 'comprobantes.emitir',
-      ),
     ],
   ),
   AppModulo(
@@ -113,9 +101,8 @@ const modulosApp = <AppModulo>[
         'Nuevo proveedor',
         Icons.add_business,
         _mover,
-        permiso: 'proveedores.ver',
+        permiso: 'proveedores.crear',
       ),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
     ],
   ),
   AppModulo(
@@ -124,10 +111,18 @@ const modulosApp = <AppModulo>[
     icono: Icons.warehouse_outlined,
     iconoActivo: Icons.warehouse,
     acciones: [
-      AccionModulo('Ingresar stock', Icons.add_box, _crear),
-      AccionModulo('Transferir', Icons.swap_horiz, _mover),
-      AccionModulo('Ajustar stock', Icons.tune, _salida),
-      AccionModulo('Escanear código', Icons.qr_code_scanner, _consultar),
+      AccionModulo(
+        'Ingresar stock',
+        Icons.add_box,
+        _crear,
+        permiso: 'compras.crear',
+      ),
+      AccionModulo(
+        'Escanear código',
+        Icons.qr_code_scanner,
+        _consultar,
+        permiso: 'almacen.ajustar',
+      ),
     ],
   ),
   AppModulo(
@@ -135,12 +130,7 @@ const modulosApp = <AppModulo>[
     titulo: 'Kardex',
     icono: Icons.sync_alt_outlined,
     iconoActivo: Icons.sync_alt,
-    acciones: [
-      AccionModulo('Buscar producto', Icons.search, _consultar),
-      AccionModulo('Filtrar fechas', Icons.date_range, _mover),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
-      AccionModulo('Exportar Excel', Icons.table_view, _crear),
-    ],
+    acciones: [],
   ),
   AppModulo(
     slug: 'lista-de-precios',
@@ -148,12 +138,7 @@ const modulosApp = <AppModulo>[
     corto: 'Precios',
     icono: Icons.sell_outlined,
     iconoActivo: Icons.sell,
-    acciones: [
-      AccionModulo('Nueva lista', Icons.playlist_add, _crear),
-      AccionModulo('Actualizar precios', Icons.price_change, _mover),
-      AccionModulo('Compartir', Icons.share, _consultar),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
-    ],
+    acciones: [],
   ),
   AppModulo(
     slug: 'caja',
@@ -209,10 +194,12 @@ const modulosApp = <AppModulo>[
     icono: Icons.request_quote_outlined,
     iconoActivo: Icons.request_quote,
     acciones: [
-      AccionModulo('Registrar cobro', Icons.payments, _crear),
-      AccionModulo('Estado de cuenta', Icons.summarize, _consultar),
-      AccionModulo('Enviar recordatorio', Icons.send, _salida),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
+      AccionModulo(
+        'Registrar cobro',
+        Icons.payments,
+        _crear,
+        permiso: 'cuentas-por-cobrar.cobrar',
+      ),
     ],
   ),
   AppModulo(
@@ -222,10 +209,18 @@ const modulosApp = <AppModulo>[
     icono: Icons.money_off_outlined,
     iconoActivo: Icons.money_off,
     acciones: [
-      AccionModulo('Registrar pago', Icons.payments, _crear),
-      AccionModulo('Nueva deuda', Icons.note_add, _mover),
-      AccionModulo('Estado de cuenta', Icons.summarize, _consultar),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
+      AccionModulo(
+        'Registrar pago',
+        Icons.payments,
+        _crear,
+        permiso: 'cuentas-por-pagar.pagar',
+      ),
+      AccionModulo(
+        'Nueva deuda',
+        Icons.note_add,
+        _mover,
+        permiso: 'cuentas-por-pagar.pagar',
+      ),
     ],
   ),
   AppModulo(
@@ -233,12 +228,7 @@ const modulosApp = <AppModulo>[
     titulo: 'Ganancias',
     icono: Icons.trending_up_outlined,
     iconoActivo: Icons.trending_up,
-    acciones: [
-      AccionModulo('Filtrar fechas', Icons.date_range, _mover),
-      AccionModulo('Ver por producto', Icons.bar_chart, _consultar),
-      AccionModulo('Exportar PDF', Icons.picture_as_pdf, _documento),
-      AccionModulo('Exportar Excel', Icons.table_view, _crear),
-    ],
+    acciones: [],
   ),
   AppModulo(
     slug: 'clientes',
@@ -246,10 +236,12 @@ const modulosApp = <AppModulo>[
     icono: Icons.people_alt_outlined,
     iconoActivo: Icons.people_alt,
     acciones: [
-      AccionModulo('Nuevo cliente', Icons.person_add, _crear),
-      AccionModulo('Buscar por DNI o RUC', Icons.search, _consultar),
-      AccionModulo('Importar', Icons.upload_file, _mover),
-      AccionModulo('Exportar', Icons.download, _salida),
+      AccionModulo(
+        'Nuevo cliente',
+        Icons.person_add,
+        _crear,
+        permiso: 'clientes.crear',
+      ),
     ],
   ),
   AppModulo(
@@ -258,10 +250,12 @@ const modulosApp = <AppModulo>[
     icono: Icons.local_shipping_outlined,
     iconoActivo: Icons.local_shipping,
     acciones: [
-      AccionModulo('Nuevo proveedor', Icons.add_business, _crear),
-      AccionModulo('Buscar por RUC', Icons.search, _consultar),
-      AccionModulo('Importar', Icons.upload_file, _mover),
-      AccionModulo('Exportar', Icons.download, _salida),
+      AccionModulo(
+        'Nuevo proveedor',
+        Icons.add_business,
+        _crear,
+        permiso: 'proveedores.crear',
+      ),
     ],
   ),
   AppModulo(
@@ -278,12 +272,11 @@ const modulosApp = <AppModulo>[
       ),
       AccionModulo('Escanear código', Icons.qr_code_scanner, _consultar),
       AccionModulo(
-        'Importar',
-        Icons.upload_file,
+        'Categorías y marcas',
+        Icons.account_tree_outlined,
         _mover,
-        permiso: 'productos.crear',
+        permiso: 'productos.editar',
       ),
-      AccionModulo('Exportar', Icons.download, _salida),
     ],
   ),
   AppModulo(

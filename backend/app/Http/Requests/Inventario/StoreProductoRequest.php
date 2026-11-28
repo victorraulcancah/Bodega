@@ -20,6 +20,8 @@ class StoreProductoRequest extends FormRequest
             'unidad_base' => ['required', Rule::enum(UnidadBase::class)],
 
             'presentaciones' => ['required', 'array', 'min:1', 'max:30'],
+            // Solo al editar: cuál de las que ya tiene.
+            'presentaciones.*.id' => ['nullable', 'integer'],
             'presentaciones.*.nombre' => ['required', 'string', 'max:60'],
             'presentaciones.*.codigo_sunat' => ['nullable', 'string', 'max:5'],
             'presentaciones.*.factor' => ['required', 'numeric', 'min:0.001', 'max:100000'],

@@ -25,4 +25,10 @@ interface VentaServiceInterface
 
     /** Cobra: descuenta el stock y guarda la nota de venta. Todo o nada. */
     public function registrar(User $usuario, array $data): Venta;
+
+    /**
+     * Anula la venta: devuelve el stock y el efectivo, y si tiene comprobante
+     * emite su nota de crédito. Repetirlo reintenta la nota si SUNAT la rechazó.
+     */
+    public function anular(User $usuario, Venta $venta, string $motivo): Venta;
 }

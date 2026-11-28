@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'empresa_id', 'nombre', 'categoria_id', 'subcategoria_id', 'marca_id', 'submarca_id',
-    'unidad_base', 'stock', 'costo_promedio',
+    'unidad_base', 'stock', 'costo_promedio', 'activo',
 ])]
 class Producto extends Model
 {
@@ -20,6 +20,7 @@ class Producto extends Model
     protected $attributes = [
         'stock' => 0,
         'costo_promedio' => 0,
+        'activo' => true,
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class Producto extends Model
             'unidad_base' => UnidadBase::class,
             'stock' => 'float',
             'costo_promedio' => 'float',
+            'activo' => 'boolean',
         ];
     }
 

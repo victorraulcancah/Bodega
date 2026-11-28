@@ -55,6 +55,10 @@ class ProcesadorLineas
                 ? $producto->presentaciones->firstWhere('id', (int) $linea['presentacion_id'])
                 : null;
 
+            if (! $producto->activo) {
+                $this->fallar("lineas.{$i}", "{$producto->nombre} fue eliminado.");
+            }
+
             try {
                 $resultados[] = $regla($linea, $producto, $presentacion);
             } catch (ErrorInventario $e) {

@@ -228,6 +228,57 @@ class ComprobanteService implements ComprobanteServiceInterface
         return $this->detalle($comprobante);
     }
 
+    public function registrarAnulacion(User $usuario, Venta $venta, string $motivo): ?Comprobante
+    {
+        $vigente = $this->comprobantes->vigenteDeVenta($venta->id);
+
+        if ($vigente === null) {
+            return null;
+        }
+
+        // La nota solo vale sobre algo que SUNAT ya aceptó.
+        if (! $vigente->estado->esValido()) {
+            throw ValidationException::withMessages([
+                'comprobante' => "Primero envía {$vigente->numeroCompleto()} a SUNAT: aún no está aceptado.",
+            ]);
+        }
+
+        if (! $usuario->puede('comprobantes.emitir')) {
+            throw ValidationException::withMessages([
+                'comprobante' => 'La venta tiene comprobante: anularla necesita permiso para emitir notas.',
+            ]);
+        }
+
+        // Evita dos notas por el mismo importe.
+        Comprobante::whereKey($vigente->id)->lockForUpdate()->first();
+        $acreditado = $this->comprobantes->totalAcreditado($vigente);
+
+        if ($acreditado >= $vigente->total - 0.001) {
+            return null;
+        }
+
+        if ($acreditado > 0) {
+            throw ValidationException::withMessages([
+                'comprobante' => "{$vigente->numeroCompleto()} ya tiene una nota de crédito parcial.",
+            ]);
+        }
+
+        $vigente = $this->comprobantes->cargarDetalle($vigente);
+        $calculo = $this->calculadora->calcular($this->itemsDe($vigente));
+
+        return $this->registrar($usuario, TipoComprobante::NotaCredito, [], $vigente, [
+            'cliente_tipo_doc' => $vigente->cliente_tipo_doc,
+            'cliente_num_doc' => $vigente->cliente_num_doc,
+            'cliente_nombre' => $vigente->cliente_nombre,
+            'cliente_direccion' => $vigente->cliente_direccion,
+            ...$calculo['totales'],
+            'moneda' => $vigente->moneda,
+            'afectado_id' => $vigente->id,
+            'motivo_codigo' => '01',
+            'motivo_descripcion' => mb_substr($motivo, 0, 250),
+        ], $calculo['lineas']);
+    }
+
     public function intentarEnvio(Comprobante $comprobante): void
     {
         try {

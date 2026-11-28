@@ -9,7 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Un ingreso o egreso de efectivo. */
-#[Fillable(['empresa_id', 'caja_id', 'usuario_id', 'tipo', 'monto', 'motivo', 'fecha', 'referencia_externa'])]
+#[Fillable([
+    'empresa_id', 'caja_id', 'usuario_id', 'tipo', 'monto', 'motivo', 'fecha', 'referencia_externa',
+    'automatico', 'anulado_el', 'anulado_por',
+])]
 class CajaMovimiento extends Model
 {
     use PerteneceAEmpresa;
@@ -23,6 +26,8 @@ class CajaMovimiento extends Model
             'tipo' => TipoCaja::class,
             'monto' => 'float',
             'fecha' => 'datetime',
+            'automatico' => 'boolean',
+            'anulado_el' => 'datetime',
         ];
     }
 

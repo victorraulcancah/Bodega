@@ -5,7 +5,9 @@ namespace App\Services\Implementations;
 use App\Enums\TipoCaja;
 use App\Enums\TipoPago;
 use App\Models\Caja;
+use App\Models\CajaMovimiento;
 use App\Models\User;
+use App\Models\Venta;
 use App\Repositories\Interfaces\CajaRepositoryInterface;
 use App\Services\Caja\EstadoCaja;
 use App\Services\Interfaces\CajaServiceInterface;
@@ -60,10 +62,8 @@ class CajaService implements CajaServiceInterface
                 $caja = $this->tomarAbierta($usuario, (int) $data['caja_id']);
                 $tipo = TipoCaja::from($data['tipo']);
                 $monto = round((float) $data['monto'], 2);
-                $disponible = $this->estado($caja)->esperado;
-
-                if ($tipo === TipoCaja::Egreso && $monto > $disponible + 0.001) {
-                    $this->fallar('monto', 'No hay tanto efectivo: en caja hay S/ '.number_format($disponible, 2).'.');
+                if ($tipo === TipoCaja::Egreso) {
+                    $this->exigirEfectivo($caja, $monto);
                 }
 
                 $this->cajas->agregarMovimiento($caja, [
@@ -129,6 +129,114 @@ class CajaService implements CajaServiceInterface
             egresos: $movimientos['egreso'],
             esperado: round($caja->monto_apertura + $efectivo + $movimientos['ingreso'] - $movimientos['egreso'], 2),
         );
+    }
+
+    public function anularMovimiento(User $usuario, CajaMovimiento $movimiento): EstadoCaja
+    {
+        $caja = DB::transaction(function () use ($usuario, $movimiento) {
+            $caja = $this->tomarAbierta($usuario, $movimiento->caja_id);
+            $movimiento->refresh();
+
+            if ($movimiento->automatico) {
+                $this->fallar('movimiento', 'Lo anotó el sistema: anula la venta o el pago que lo generó.');
+            }
+
+            if ($movimiento->anulado_el === null) {
+                $this->quitar($usuario, $caja, $movimiento);
+            }
+
+            return $caja;
+        }, 3);
+
+        return $this->estado($caja);
+    }
+
+    public function tomarTurno(User $usuario): ?Caja
+    {
+        $this->cajas->reservar($usuario->empresa_id);
+
+        return $this->cajas->abierta($usuario->empresa_id, true);
+    }
+
+    public function registrarAutomatico(User $usuario, Caja $caja, TipoCaja $tipo, float $monto, string $motivo): CajaMovimiento
+    {
+        if ($tipo === TipoCaja::Egreso) {
+            $this->exigirEfectivo($caja, $monto);
+        }
+
+        return $this->cajas->agregarMovimiento($caja, [
+            'empresa_id' => $usuario->empresa_id,
+            'usuario_id' => $usuario->id,
+            'tipo' => $tipo,
+            'monto' => $monto,
+            'motivo' => $motivo,
+            'fecha' => now(),
+            'automatico' => true,
+        ]);
+    }
+
+    public function revertirMovimiento(User $usuario, CajaMovimiento $movimiento, float $monto, string $motivo): void
+    {
+        $caja = $this->tomarTurno($usuario)
+            ?? $this->fallar('caja', 'Abre la caja para mover ese efectivo.');
+
+        // Si es entero y de este turno basta con anularlo.
+        if ($movimiento->caja_id === $caja->id && abs($movimiento->monto - $monto) < 0.001
+            && $movimiento->anulado_el === null) {
+            $this->quitar($usuario, $caja, $movimiento);
+
+            return;
+        }
+
+        $contrario = $movimiento->tipo === TipoCaja::Ingreso ? TipoCaja::Egreso : TipoCaja::Ingreso;
+        $this->registrarAutomatico($usuario, $caja, $contrario, $monto, $motivo);
+    }
+
+    public function devolverVenta(User $usuario, Venta $venta): array
+    {
+        $caja = $this->tomarTurno($usuario);
+        $efectivo = $venta->medio_pago_tipo === TipoPago::Efectivo;
+
+        // Del turno abierto: simplemente deja de contar.
+        if ($caja !== null && $venta->caja_id === $caja->id) {
+            if ($efectivo) {
+                $this->exigirEfectivo($caja, $venta->total);
+            }
+
+            return ['caja_id' => null];
+        }
+
+        if (! $efectivo) {
+            return [];
+        }
+
+        // Un turno cerrado no se toca: el dinero sale de la caja de ahora.
+        if ($caja !== null) {
+            $this->registrarAutomatico($usuario, $caja, TipoCaja::Egreso, $venta->total, "Devolución {$venta->numeroCompleto()}");
+        } elseif ($venta->caja_id !== null) {
+            $this->fallar('caja', 'Abre la caja para registrar la devolución del efectivo.');
+        }
+
+        return [];
+    }
+
+    private function quitar(User $usuario, Caja $caja, CajaMovimiento $movimiento): void
+    {
+        if ($movimiento->tipo === TipoCaja::Ingreso) {
+            $this->exigirEfectivo($caja, $movimiento->monto);
+        }
+
+        $movimiento->update(['anulado_el' => now(), 'anulado_por' => $usuario->id]);
+    }
+
+    /** Que en el cajón haya al menos ese efectivo. */
+    private function exigirEfectivo(Caja $caja, float $monto): void
+    {
+        $disponible = $this->estado($caja)->esperado;
+
+        if ($monto > $disponible + 0.001) {
+            $this->fallar('monto', 'No hay tanto efectivo: en caja hay S/ '.number_format($disponible, 2).'.');
+        }
     }
 
     /** La caja abierta, siempre que sea la que la app cree que está abierta. */

@@ -1,5 +1,8 @@
 import 'package:intl/intl.dart';
 
+/// Como espera las fechas la API.
+String fechaApi(DateTime fecha) => DateFormat('yyyy-MM-dd').format(fecha);
+
 /// Cantidad sin decimales si es entera ("24") o con dos ("24.50").
 String formatQuantity(double value) => value == value.roundToDouble()
     ? value.toInt().toString()

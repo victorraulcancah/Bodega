@@ -12,6 +12,10 @@ class StoreCompraRequest extends FormRequest
     {
         return [
             'referencia_externa' => ['nullable', 'string', 'max:64'],
+            'proveedor_id' => ['nullable', 'integer'],
+            // Al crédito queda en cuentas por pagar.
+            'credito' => ['nullable', 'boolean'],
+            'vence' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             'lineas' => ['required', 'array', 'min:1', 'max:200'],
             'lineas.*.presentacion_id' => ['required', 'integer'],
             'lineas.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],

@@ -21,7 +21,15 @@ class ResumenCaja extends StatelessWidget {
   /// Botones que van entre las cuentas y los movimientos.
   final Widget? acciones;
 
-  const ResumenCaja({super.key, required this.caja, this.acciones});
+  /// Anular uno anotado a mano; null: turno cerrado o sin permiso.
+  final ValueChanged<MovimientoCaja>? onAnular;
+
+  const ResumenCaja({
+    super.key,
+    required this.caja,
+    this.acciones,
+    this.onAnular,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -121,12 +129,24 @@ class ResumenCaja extends StatelessWidget {
                     ),
                     title: Text(m.motivo),
                     subtitle: Text(
-                      [hora.format(m.fecha), ?m.usuario].join(' · '),
+                      [
+                        hora.format(m.fecha),
+                        ?m.usuario,
+                        if (m.anulado) 'Anulado',
+                      ].join(' · '),
                     ),
                     trailing: Text(
                       '${m.tipo == TipoCaja.egreso ? '− ' : ''}'
                       '${formatMoney(m.monto)}',
+                      style: m.anulado
+                          ? const TextStyle(
+                              decoration: TextDecoration.lineThrough,
+                            )
+                          : null,
                     ),
+                    onTap: onAnular == null || m.anulado || m.automatico
+                        ? null
+                        : () => onAnular!(m),
                   ),
               ],
             ),

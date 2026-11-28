@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Ventas;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AnularRequest;
 use App\Http\Requests\Ventas\CotizarVentaRequest;
 use App\Http\Requests\Ventas\EmitirDeVentaRequest;
 use App\Http\Requests\Ventas\StoreVentaRequest;
@@ -66,6 +67,13 @@ class VentaController extends Controller
         $comprobantes->emitirDeVenta($request->user(), $venta, $request->validated('comprobante'));
 
         return new VentaResource($this->ventas->detalle($venta));
+    }
+
+    public function anular(AnularRequest $request, Venta $venta): VentaResource
+    {
+        return new VentaResource(
+            $this->ventas->anular($request->user(), $venta, $request->validated('motivo')),
+        );
     }
 
     /** 201 si se cobró; 200 si la referencia ya existía. */

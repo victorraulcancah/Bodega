@@ -49,6 +49,12 @@ interface ComprobanteServiceInterface
      */
     public function emitirDeVenta(User $usuario, Venta $venta, array $data): Comprobante;
 
+    /**
+     * Numera y firma (sin enviar) la nota de crédito que anula el comprobante de
+     * una venta. null si no hace falta: no tiene, fue rechazado o ya está anulado.
+     */
+    public function registrarAnulacion(User $usuario, Venta $venta, string $motivo): ?Comprobante;
+
     /** Lo envía a SUNAT; si falla queda para reintentar, sin lanzar error. */
     public function intentarEnvio(Comprobante $comprobante): void;
 

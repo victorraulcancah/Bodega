@@ -8,6 +8,7 @@ import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
+import '../widgets/dialogos.dart';
 import '../widgets/estado_comprobante.dart';
 
 /// Una venta cobrada: lo que se llevó, cómo se pagó y su comprobante.
@@ -18,6 +19,7 @@ class NotaVentaPage extends StatefulWidget {
   /// null: el rol no ve comprobantes.
   final FacturacionRepository? facturacion;
   final bool puedeEmitir;
+  final bool puedeAnular;
 
   /// Al venir de cobrar, permite empezar otra sin volver atrás.
   final WidgetBuilder? otraVenta;
@@ -28,6 +30,7 @@ class NotaVentaPage extends StatefulWidget {
     required this.ventas,
     this.facturacion,
     this.puedeEmitir = false,
+    this.puedeAnular = false,
     this.otraVenta,
   });
 
@@ -37,6 +40,20 @@ class NotaVentaPage extends StatefulWidget {
 
 class _NotaVentaPageState extends State<NotaVentaPage> {
   late Venta _venta = widget.venta;
+
+  Future<void> _anular() async {
+    final comprobante = _venta.comprobante;
+    final anulada = await pedirMotivo<Venta>(
+      context,
+      titulo: 'Anular venta',
+      explicacion: comprobante == null
+          ? 'Lo vendido vuelve al stock y el dinero sale de la caja.'
+          : 'Lo vendido vuelve al stock y se emite la nota de crédito de '
+                '${comprobante.numero}.',
+      anular: (motivo) => widget.ventas.anular(_venta, motivo),
+    );
+    if (anulada != null && mounted) setState(() => _venta = anulada);
+  }
 
   /// "250 g" o "2 × Fardo x 10".
   String _cantidad(Movimiento linea) {
@@ -59,6 +76,7 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
     final venta = _venta;
     final comprobante = venta.comprobante;
     final facturacion = widget.facturacion;
+    final anulada = venta.anulada;
 
     Widget fila(String etiqueta, String valor, [TextStyle? estilo]) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -92,6 +110,18 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (anulada != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'ANULADA · ${anulada.motivo}',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,7 +184,16 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                     ventas: widget.ventas,
                     facturacion: facturacion,
                     puedeEmitir: widget.puedeEmitir,
+                    puedeAnular: widget.puedeAnular,
                     onCambio: (nueva) => setState(() => _venta = nueva),
+                  ),
+                ],
+                if (widget.puedeAnular && anulada == null) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _anular,
+                    icon: const Icon(Icons.block),
+                    label: const Text('Anular venta'),
                   ),
                 ],
               ],

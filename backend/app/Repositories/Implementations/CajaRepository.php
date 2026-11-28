@@ -68,6 +68,7 @@ class CajaRepository implements CajaRepositoryInterface
     public function totalMovimientos(Caja $caja): array
     {
         $totales = CajaMovimiento::where('caja_id', $caja->id)
+            ->whereNull('anulado_el')
             ->toBase()
             ->selectRaw('tipo, SUM(monto) total')
             ->groupBy('tipo')

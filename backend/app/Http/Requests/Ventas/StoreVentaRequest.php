@@ -16,6 +16,8 @@ class StoreVentaRequest extends CotizarVentaRequest
             // El servicio exige lo que toque según el tipo de medio.
             'recibido' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'cliente' => ['nullable', 'string', 'max:150'],
+            // Uno ya registrado; tiene prioridad sobre el nombre.
+            'cliente_id' => ['nullable', 'integer'],
             // Sin esto queda como nota de venta.
             ...$this->reglasComprobante('nullable'),
         ];

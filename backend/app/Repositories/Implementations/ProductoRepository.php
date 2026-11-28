@@ -17,6 +17,7 @@ class ProductoRepository implements ProductoRepositoryInterface
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator
     {
         return Producto::query()
+            ->where('activo', true)
             ->with(self::RELACIONES)
             ->when($filtros['buscar'] ?? null, function (Builder $q, string $texto) {
                 $como = '%'.addcslashes($texto, '%_\\').'%';
@@ -37,9 +38,11 @@ class ProductoRepository implements ProductoRepositoryInterface
         return $producto->load(self::RELACIONES);
     }
 
-    public function existeNombre(string $nombre): bool
+    public function existeNombre(string $nombre, ?int $excepto = null): bool
     {
-        return Producto::where('nombre', $nombre)->exists();
+        return Producto::where('nombre', $nombre)
+            ->when($excepto, fn (Builder $q, int $id) => $q->whereKeyNot($id))
+            ->exists();
     }
 
     public function crear(array $data, array $presentaciones): Producto
@@ -90,5 +93,87 @@ class ProductoRepository implements ProductoRepositoryInterface
     public function movimientos(Producto $producto, int $porPagina): LengthAwarePaginator
     {
         return Movimiento::where('producto_id', $producto->id)->latest('id')->paginate($porPagina);
+    }
+
+    public function kardex(array $filtros, int $porPagina): LengthAwarePaginator
+    {
+        return Movimiento::query()
+            ->with('producto:id,unidad_base')
+            ->when($filtros['producto_id'] ?? null, fn (Builder $q, int|string $id) => $q->where('producto_id', $id))
+            ->when($filtros['tipo'] ?? null, fn (Builder $q, string $tipo) => $q->where('tipo', $tipo))
+            ->when($filtros['desde'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '>=', "{$fecha} 00:00:00"))
+            ->when($filtros['hasta'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '<=', "{$fecha} 23:59:59"))
+            ->latest('id')
+            ->paginate($porPagina)
+            ->withQueryString();
+    }
+
+    public function anotarMovimientos(array $filas): void
+    {
+        foreach ($filas as $fila) {
+            Movimiento::create($fila);
+        }
+    }
+
+    public function actualizar(Producto $producto, array $data): Producto
+    {
+        $producto->update($data);
+
+        return $producto;
+    }
+
+    public function sincronizarPresentaciones(Producto $producto, array $presentaciones): void
+    {
+        $quedan = array_filter(array_column($presentaciones, 'id'));
+        $producto->presentaciones()->whereNotIn('id', $quedan)->delete();
+        // Se vacían primero: dos presentaciones pueden intercambiar sus códigos.
+        $producto->presentaciones()->update(['codigo_barras' => null]);
+
+        foreach ($presentaciones as $presentacion) {
+            $id = $presentacion['id'] ?? null;
+            unset($presentacion['id']);
+
+            if ($id === null) {
+                $producto->presentaciones()->create([...$presentacion, 'empresa_id' => $producto->empresa_id]);
+            } else {
+                $producto->presentaciones()->whereKey($id)->first()->update($presentacion);
+            }
+        }
+    }
+
+    public function tieneMovimientos(Producto $producto): bool
+    {
+        return Movimiento::where('producto_id', $producto->id)->exists();
+    }
+
+    public function ocultar(Producto $producto): void
+    {
+        // El nombre y los códigos quedan libres para otro producto.
+        $marca = " (eliminado {$producto->id})";
+        $producto->update([
+            'activo' => false,
+            'nombre' => mb_substr($producto->nombre, 0, 150 - mb_strlen($marca)).$marca,
+        ]);
+        $producto->presentaciones()->update(['codigo_barras' => null]);
+    }
+
+    public function eliminar(Producto $producto): void
+    {
+        $producto->delete();
+    }
+
+    public function resumenAlmacen(): array
+    {
+        $fila = Producto::query()
+            ->where('activo', true)
+            ->toBase()
+            ->selectRaw('COUNT(*) productos, COALESCE(SUM(stock <= 0), 0) sin_stock, COALESCE(SUM(stock * costo_promedio), 0) valor')
+            ->first();
+
+        return [
+            'productos' => (int) $fila->productos,
+            'sin_stock' => (int) $fila->sin_stock,
+            'valor' => round((float) $fila->valor, 2),
+        ];
     }
 }

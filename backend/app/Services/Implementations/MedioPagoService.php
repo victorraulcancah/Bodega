@@ -59,6 +59,19 @@ class MedioPagoService implements MedioPagoServiceInterface
         return $this->medios->actualizar($medio, $cambios);
     }
 
+    public function eliminar(MedioPago $medio): void
+    {
+        if ($this->medios->enUso($medio)) {
+            throw ValidationException::withMessages(['medio' => 'Ya se usó para cobrar: apágalo en su lugar.']);
+        }
+
+        if ($medio->tipo === TipoPago::Efectivo && ! $this->medios->hayOtroActivo($medio, TipoPago::Efectivo)) {
+            throw ValidationException::withMessages(['medio' => 'Deja al menos un medio de pago en efectivo.']);
+        }
+
+        $this->medios->eliminar($medio);
+    }
+
     public function paraCobrar(User $usuario, int $id): MedioPago
     {
         $this->medios->asegurarPredeterminados($usuario->empresa_id);

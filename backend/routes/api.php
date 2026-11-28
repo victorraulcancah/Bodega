@@ -6,12 +6,15 @@ use App\Http\Controllers\Api\Admin\EmpresaController;
 use App\Http\Controllers\Api\Admin\SuscripcionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Caja\CajaController;
+use App\Http\Controllers\Api\ContactoController;
+use App\Http\Controllers\Api\CuentaController;
 use App\Http\Controllers\Api\Facturacion\ComprobanteController;
 use App\Http\Controllers\Api\Facturacion\ConfiguracionController;
 use App\Http\Controllers\Api\Inventario\ClasificacionController;
 use App\Http\Controllers\Api\Inventario\CompraController;
 use App\Http\Controllers\Api\Inventario\ProductoController;
 use App\Http\Controllers\Api\Pagos\MedioPagoController;
+use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,7 +70,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
         ->middleware(['permiso:comprobantes.emitir', 'throttle:60,1']);
 
     // Catálogo: lo consulta quien lo ve, quien vende o quien compra.
-    Route::middleware('permiso:productos.ver,ventas.crear,compras.crear')->group(function () {
+    Route::middleware('permiso:productos.ver,ventas.crear,compras.crear,almacen.ver,lista-de-precios.ver,kardex.ver')->group(function () {
         Route::get('clasificaciones', [ClasificacionController::class, 'index']);
         Route::get('productos', [ProductoController::class, 'index']);
         Route::get('productos/codigo/{codigo}', [ProductoController::class, 'porCodigo']);
@@ -83,6 +86,52 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
         Route::put('presentaciones/{presentacion}/codigo', [ProductoController::class, 'asignarCodigo']);
     });
 
+    Route::middleware('permiso:productos.editar')->group(function () {
+        Route::put('productos/{producto}', [ProductoController::class, 'update']);
+        Route::delete('productos/{producto}', [ProductoController::class, 'destroy']);
+        Route::put('clasificaciones/{clasificacion}', [ClasificacionController::class, 'update']);
+        Route::delete('clasificaciones/{clasificacion}', [ClasificacionController::class, 'destroy']);
+    });
+
+    // Almacén, kardex y precios.
+    Route::put('presentaciones/{presentacion}/precio', [ProductoController::class, 'precio'])
+        ->middleware('permiso:lista-de-precios.editar,productos.editar');
+    Route::get('almacen/resumen', [ProductoController::class, 'almacen'])->middleware('permiso:almacen.ver');
+    Route::post('productos/{producto}/ajustes', [ProductoController::class, 'ajustar'])
+        ->middleware('permiso:almacen.ajustar');
+    Route::get('movimientos', [ProductoController::class, 'kardex'])->middleware('permiso:kardex.ver');
+
+    // Clientes: quien vende o cobra necesita la lista.
+    Route::controller(ContactoController::class)->group(function () {
+        foreach ([
+            ['clientes', 'cliente', 'clientes.ver,ventas.crear,cuentas-por-cobrar.ver'],
+            ['proveedores', 'proveedor', 'proveedores.ver,compras.crear,cuentas-por-pagar.ver'],
+        ] as [$ruta, $tipo, $lectura]) {
+            Route::get($ruta, 'index')->defaults('tipo', $tipo)->middleware("permiso:{$lectura}");
+            Route::middleware("permiso:{$ruta}.crear")->group(function () use ($ruta, $tipo) {
+                Route::post($ruta, 'store')->defaults('tipo', $tipo);
+                Route::put("{$ruta}/{contacto}", 'update')->defaults('tipo', $tipo);
+                Route::delete("{$ruta}/{contacto}", 'destroy')->defaults('tipo', $tipo);
+            });
+        }
+    });
+
+    Route::controller(CuentaController::class)->group(function () {
+        Route::get('cuentas-por-cobrar', 'porCobrar')->middleware('permiso:cuentas-por-cobrar.ver');
+        Route::post('cuentas-por-cobrar/cobros', 'cobrar')->middleware('permiso:cuentas-por-cobrar.cobrar');
+        Route::get('cuentas-por-pagar', 'porPagar')->middleware('permiso:cuentas-por-pagar.ver');
+        Route::middleware('permiso:cuentas-por-pagar.pagar')->group(function () {
+            Route::post('cuentas-por-pagar/pagos', 'pagar');
+            Route::post('cuentas-por-pagar/deudas', 'crearDeuda');
+            Route::delete('cuentas-por-pagar/deudas/{deuda}', 'anularDeuda');
+        });
+        // El permiso depende de si es un cobro o un pago: lo revisa el servicio.
+        Route::post('abonos/{abono}/anular', 'anularAbono');
+    });
+
+    Route::get('reportes/ganancias', [ReporteController::class, 'ganancias'])->middleware('permiso:ganancias.ver');
+    Route::get('reportes/dashboard', [ReporteController::class, 'dashboard'])->middleware('permiso:dashboard.ver');
+
     Route::controller(VentaController::class)->prefix('ventas')->group(function () {
         Route::post('{venta}/comprobante', 'emitirComprobante')
             ->middleware(['permiso:comprobantes.emitir', 'throttle:60,1']);
@@ -94,6 +143,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('/', 'store')->middleware('throttle:120,1');
             Route::post('cotizar', 'cotizar');
         });
+        Route::post('{venta}/anular', 'anular')->middleware('permiso:ventas.anular');
     });
 
     Route::controller(CompraController::class)->prefix('compras')->group(function () {
@@ -105,6 +155,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('/', 'store')->middleware('throttle:60,1');
             Route::post('cotizar', 'cotizar');
         });
+        Route::post('{compra}/anular', 'anular')->middleware('permiso:compras.anular');
     });
 
     // Medios de pago: quien vende necesita la lista; administrarlos pide permiso.
@@ -113,6 +164,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     Route::middleware('permiso:metodos-de-pago.crear')->group(function () {
         Route::post('medios-pago', [MedioPagoController::class, 'store']);
         Route::put('medios-pago/{medio}', [MedioPagoController::class, 'update']);
+        Route::delete('medios-pago/{medio}', [MedioPagoController::class, 'destroy']);
     });
 
     Route::controller(CajaController::class)->group(function () {
@@ -126,6 +178,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('caja/cerrar', 'cerrar');
         });
         Route::post('caja/movimientos', 'mover')->middleware('permiso:caja.movimientos');
+        Route::post('caja/movimientos/{movimiento}/anular', 'anularMovimiento')->middleware('permiso:caja.movimientos');
     });
 
     // Roles y usuarios de la bodega: solo el dueño reparte permisos.

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Inventario;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AnularRequest;
 use App\Http\Requests\Inventario\StoreCompraRequest;
 use App\Http\Resources\CompraResource;
 use App\Http\Resources\CotizacionLineaResource;
@@ -44,6 +45,13 @@ class CompraController extends Controller
             'total' => $cotizacion['total'],
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
         ]]);
+    }
+
+    public function anular(AnularRequest $request, Compra $compra): CompraResource
+    {
+        return new CompraResource(
+            $this->compras->anular($request->user(), $compra, $request->validated('motivo')),
+        );
     }
 
     /** 201 si se registró; 200 si la referencia ya existía. */

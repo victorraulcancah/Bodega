@@ -83,6 +83,7 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
       'medio_pago_id': pago.medio.id,
       if (pago.recibido != null) 'recibido': pago.recibido,
       if (pago.cliente != null) 'cliente': pago.cliente,
+      if (pago.clienteId != null) 'cliente_id': pago.clienteId,
       if (comprobante != null) 'comprobante': comprobanteAJson(comprobante),
       'lineas': lineas.map(lineaVentaAJson).toList(),
     }, espera: comprobante == null ? null : _esperaSunat);
@@ -123,6 +124,30 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
 
     await cargar();
     return enviada;
+  }
+
+  @override
+  Future<Venta> detalle(int id) async {
+    final respuesta = await _api.obtener('ventas/$id');
+    return ventaDe(respuesta['data'] as Json);
+  }
+
+  @override
+  Future<Venta> anular(Venta venta, String motivo) async {
+    final respuesta = await _api.enviar('ventas/${venta.id}/anular', {
+      'motivo': motivo,
+    }, espera: _esperaSunat);
+    final anulada = ventaDe(respuesta['data'] as Json);
+
+    // Ya quedó anulada: si esto falla, se ve al recargar.
+    await cargar();
+    await alCobrar?.call();
+    try {
+      await _catalogo.cargar();
+    } on ApiException {
+      return anulada;
+    }
+    return anulada;
   }
 
   @override

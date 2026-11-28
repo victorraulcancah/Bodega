@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/referencia.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/lineas.dart';
 import '../../domain/entities/producto.dart';
 import '../../domain/logic/carrito.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../../domain/repositories/compras_repository.dart';
+import '../../domain/repositories/contactos_repository.dart';
 import '../components/components.dart';
 import '../utils/barcode_scanner.dart';
 import '../widgets/aviso.dart';
@@ -15,6 +17,7 @@ import '../widgets/barra_total.dart';
 import '../widgets/campo_codigo.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/contador.dart';
+import '../widgets/elegir_contacto.dart';
 import '../widgets/numeros.dart';
 import '../widgets/opciones_carga.dart';
 import 'buscar_productos_page.dart';
@@ -28,6 +31,10 @@ class RecepcionPage extends StatefulWidget {
   /// Si puede registrar un código desconocido.
   final bool puedeCrear;
 
+  /// Para elegir a quién se le compró.
+  final ContactosRepository? contactos;
+  final bool puedeCrearProveedor;
+
   /// Abre la cámara apenas entra.
   final bool escanearAlAbrir;
 
@@ -37,6 +44,8 @@ class RecepcionPage extends StatefulWidget {
     required this.compras,
     this.puedeCrear = false,
     this.escanearAlAbrir = false,
+    this.contactos,
+    this.puedeCrearProveedor = false,
   });
 
   @override
@@ -76,6 +85,10 @@ class _RecepcionPageState extends State<RecepcionPage> {
     final codigo = await BarcodeScanner.scan(context);
     if (codigo != null && mounted) await _leer(codigo);
   }
+
+  Contacto? _proveedor;
+  bool _credito = false;
+  int _plazo = 15;
 
   void _cambiar(List<LineaCompra> lineas) => setState(() {
     _lineas = lineas;
@@ -120,6 +133,76 @@ class _RecepcionPageState extends State<RecepcionPage> {
     _cambiar(lineas);
   }
 
+  Future<void> _elegirProveedor() async {
+    final elegido = await elegirContacto(
+      context,
+      contactos: widget.contactos!,
+      tipo: TipoContacto.proveedor,
+      puedeCrear: widget.puedeCrearProveedor,
+    );
+    if (elegido != null && mounted) _ponerProveedor(elegido);
+  }
+
+  /// Cambiar a quién o cómo se paga es otra compra para el servidor.
+  void _ponerProveedor(Contacto? proveedor) => setState(() {
+    _proveedor = proveedor;
+    if (proveedor == null) _credito = false;
+    _referencia = nuevaReferencia();
+  });
+
+  Widget _proveedorYPago() {
+    final proveedor = _proveedor;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _elegirProveedor,
+                icon: const Icon(Icons.local_shipping_outlined),
+                label: Text(proveedor?.nombre ?? 'Proveedor (opcional)'),
+              ),
+            ),
+            if (proveedor != null)
+              IconButton(
+                tooltip: 'Quitar proveedor',
+                onPressed: () => _ponerProveedor(null),
+                icon: const Icon(Icons.close),
+              ),
+          ],
+        ),
+        if (proveedor != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Compra al crédito'),
+            subtitle: const Text('Queda en cuentas por pagar'),
+            value: _credito,
+            onChanged: (v) => setState(() {
+              _credito = v;
+              _referencia = nuevaReferencia();
+            }),
+          ),
+        if (_credito)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final dias in const [7, 15, 30])
+                ChoiceChip(
+                  label: Text('Pagar en $dias días'),
+                  selected: _plazo == dias,
+                  onSelected: (_) => setState(() {
+                    _plazo = dias;
+                    _referencia = nuevaReferencia();
+                  }),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   Future<void> _confirmar() async {
     if (_lineas.any((l) => l.cantidad <= 0 || l.costoUnitario <= 0)) {
       setState(() => _error = 'Completa la cantidad y el costo de cada uno.');
@@ -133,7 +216,16 @@ class _RecepcionPageState extends State<RecepcionPage> {
       _error = null;
     });
     try {
-      await widget.compras.registrar(_lineas, referencia: _referencia);
+      final hoy = DateTime.now();
+      await widget.compras.registrar(
+        _lineas,
+        referencia: _referencia,
+        proveedorId: _proveedor?.id,
+        credito: _credito,
+        vence: _credito
+            ? DateTime(hoy.year, hoy.month, hoy.day + _plazo)
+            : null,
+      );
       if (!mounted) return;
       avisar(
         context,
@@ -186,6 +278,10 @@ class _RecepcionPageState extends State<RecepcionPage> {
                   icon: const Icon(Icons.search),
                   label: const Text('Buscar productos'),
                 ),
+                if (widget.contactos != null) ...[
+                  const SizedBox(height: 8),
+                  _proveedorYPago(),
+                ],
                 const SizedBox(height: 12),
                 if (_lineas.isEmpty)
                   Padding(

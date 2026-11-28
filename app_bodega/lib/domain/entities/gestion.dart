@@ -1,0 +1,207 @@
+/// Compras, clientes, proveedores, cuentas y reportes, como los entrega el
+/// servidor.
+library;
+
+import 'producto.dart';
+
+/// Quién anuló algo, cuándo y por qué.
+class Anulacion {
+  final DateTime fecha;
+  final String motivo;
+  final String? por;
+
+  const Anulacion({required this.fecha, required this.motivo, this.por});
+}
+
+/// Lo que falta pagar de una compra al crédito.
+class DeudaCompra {
+  final double monto;
+  final double pagado;
+  final DateTime? vence;
+
+  const DeudaCompra({required this.monto, required this.pagado, this.vence});
+
+  double get saldo => monto - pagado;
+}
+
+class Compra {
+  final int id;
+  final DateTime fecha;
+  final double total;
+  final List<Movimiento> lineas;
+  final String? proveedor;
+
+  /// null: se pagó al contado.
+  final DeudaCompra? deuda;
+  final Anulacion? anulada;
+
+  const Compra({
+    required this.id,
+    required this.fecha,
+    required this.total,
+    required this.lineas,
+    this.proveedor,
+    this.deuda,
+    this.anulada,
+  });
+}
+
+enum TipoContacto {
+  cliente('Cliente', 'clientes'),
+  proveedor('Proveedor', 'proveedores');
+
+  const TipoContacto(this.nombre, this.ruta);
+
+  final String nombre;
+
+  /// El nombre de su módulo y de su ruta en la API.
+  final String ruta;
+}
+
+/// Un cliente o proveedor.
+class Contacto {
+  final int id;
+  final String nombre;
+
+  /// DNI o RUC.
+  final String? documento;
+  final String? telefono;
+  final String? direccion;
+
+  const Contacto({
+    required this.id,
+    required this.nombre,
+    this.documento,
+    this.telefono,
+    this.direccion,
+  });
+}
+
+enum TipoCuenta {
+  /// Lo que deben los clientes.
+  cobrar('cuentas-por-cobrar', 'cobros', 'cobro'),
+
+  /// Lo que la bodega debe.
+  pagar('cuentas-por-pagar', 'pagos', 'pago');
+
+  const TipoCuenta(this.ruta, this.rutaAbono, this.abono);
+
+  final String ruta;
+  final String rutaAbono;
+
+  /// Cómo se llama lo que se abona.
+  final String abono;
+}
+
+class Abono {
+  final int id;
+  final double monto;
+  final String medio;
+  final DateTime fecha;
+
+  const Abono({
+    required this.id,
+    required this.monto,
+    required this.medio,
+    required this.fecha,
+  });
+}
+
+/// Una venta fiada o una deuda con saldo.
+class DocumentoCuenta {
+  final int id;
+  final String concepto;
+  final DateTime fecha;
+  final DateTime? vence;
+
+  /// Una deuda anotada a mano: se puede borrar.
+  final bool manual;
+  final double total;
+  final double saldo;
+  final List<Abono> abonos;
+
+  const DocumentoCuenta({
+    required this.id,
+    required this.concepto,
+    required this.fecha,
+    required this.total,
+    required this.saldo,
+    this.vence,
+    this.manual = false,
+    this.abonos = const [],
+  });
+}
+
+/// Lo que se le debe a una persona, o lo que ella debe.
+class CuentaPersona {
+  /// null en un fiado antiguo sin cliente.
+  final int? contactoId;
+  final String nombre;
+  final String? telefono;
+  final double saldo;
+  final List<DocumentoCuenta> documentos;
+
+  const CuentaPersona({
+    required this.contactoId,
+    required this.nombre,
+    required this.saldo,
+    required this.documentos,
+    this.telefono,
+  });
+}
+
+class Cuentas {
+  final double total;
+  final List<CuentaPersona> personas;
+
+  const Cuentas({required this.total, required this.personas});
+
+  CuentaPersona? de(int? contactoId) {
+    for (final persona in personas) {
+      if (persona.contactoId == contactoId) return persona;
+    }
+    return null;
+  }
+}
+
+typedef VentaDia = ({DateTime fecha, double total, double ganancia});
+
+typedef ProductoVendido = ({
+  String producto,
+  UnidadBase unidad,
+  double unidades,
+  double importe,
+  double ganancia,
+});
+
+class Ganancias {
+  final int cantidad;
+  final double total;
+  final double costo;
+  final double ganancia;
+  final List<VentaDia> porDia;
+  final List<ProductoVendido> porProducto;
+
+  const Ganancias({
+    required this.cantidad,
+    required this.total,
+    required this.costo,
+    required this.ganancia,
+    required this.porDia,
+    required this.porProducto,
+  });
+}
+
+class ResumenAlmacen {
+  final int productos;
+  final int sinStock;
+
+  /// A costo; null: sin permiso de verlo.
+  final double? valor;
+
+  const ResumenAlmacen({
+    required this.productos,
+    required this.sinStock,
+    this.valor,
+  });
+}

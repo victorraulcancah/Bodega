@@ -38,4 +38,7 @@ class MediosPagoApi implements MediosPagoRepository {
     'activo': activo,
     'detalle': detalle,
   });
+
+  @override
+  Future<void> eliminar(int id) => _api.eliminar('medios-pago/$id');
 }

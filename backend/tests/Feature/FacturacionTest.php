@@ -475,6 +475,54 @@ class FacturacionTest extends TestCase
         $this->postJson("/api/ventas/{$venta}/comprobante", ['comprobante' => ['tipo' => 'boleta']])->assertForbidden();
     }
 
+    public function test_anular_una_venta_con_boleta_emite_su_nota_de_credito(): void
+    {
+        $this->configurar();
+        [, $caja, $galleta] = $this->catalogo();
+        $venta = $this->postJson('/api/ventas', $this->cobro(
+            [['presentacion_id' => $caja, 'cantidad' => 1]],
+            ['comprobante' => ['tipo' => 'boleta']],
+        ))->assertCreated()->json('data.id');
+        $ruta = "/api/ventas/{$venta}/anular";
+
+        // SUNAT rechaza la nota: la venta queda anulada y se puede reintentar.
+        $this->sunat->estado = EstadoSunat::Rechazado;
+        $this->postJson($ruta, ['motivo' => 'Devolución'])
+            ->assertOk()
+            ->assertJsonPath('data.anulada.motivo', 'Devolución')
+            ->assertJsonPath('data.comprobante.numero_completo', 'B001-1')
+            ->assertJsonPath('data.comprobante.nota_credito.numero_completo', 'BC01-1')
+            ->assertJsonPath('data.comprobante.nota_credito.estado', 'rechazado');
+
+        $this->sunat->estado = EstadoSunat::Aceptado;
+        $this->postJson($ruta, ['motivo' => 'Devolución'])
+            ->assertOk()
+            ->assertJsonPath('data.comprobante.nota_credito.numero_completo', 'BC01-2')
+            ->assertJsonPath('data.comprobante.nota_credito.estado', 'aceptado');
+        $this->postJson($ruta, ['motivo' => 'Devolución'])->assertOk();
+
+        $this->assertDatabaseCount('comprobantes', 3);
+        // El stock volvió una sola vez.
+        $this->getJson("/api/productos/{$galleta}")->assertJsonPath('data.stock', 48);
+    }
+
+    public function test_no_se_anula_mientras_sunat_no_reciba_el_comprobante(): void
+    {
+        $this->configurar();
+        [, $caja, $galleta] = $this->catalogo();
+        $this->sunat->estado = EstadoSunat::Error;
+        $venta = $this->postJson('/api/ventas', $this->cobro(
+            [['presentacion_id' => $caja, 'cantidad' => 1]],
+            ['comprobante' => ['tipo' => 'boleta']],
+        ))->json('data.id');
+
+        $this->postJson("/api/ventas/{$venta}/anular", ['motivo' => 'x'])
+            ->assertStatus(422)->assertJsonValidationErrors('comprobante');
+
+        $this->getJson("/api/productos/{$galleta}")->assertJsonPath('data.stock', 0);
+        $this->getJson("/api/ventas/{$venta}")->assertJsonPath('data.anulada', null);
+    }
+
     /**
      * Arroz a granel (con un saco comprado) y galletas (con una caja).
      *

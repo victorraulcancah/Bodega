@@ -21,6 +21,13 @@ class FacturacionApi implements FacturacionRepository {
       .descargar('comprobantes/$comprobanteId/pdf', {'formato': formato.name});
 
   @override
+  Future<void> enviar(int comprobanteId) => _api.enviar(
+    'comprobantes/$comprobanteId/enviar',
+    const <String, Object>{},
+    espera: const Duration(seconds: 75),
+  );
+
+  @override
   Future<ConfiguracionSunat?> configuracion() async {
     final respuesta = await _api.obtener('facturacion/configuracion');
     final datos = respuesta['data'] as Json?;

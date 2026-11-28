@@ -32,4 +32,9 @@ abstract class VentasRepository implements Listenable {
 
   /// Vuelve a enviar a SUNAT el comprobante pendiente de una venta.
   Future<Venta> reenviar(Venta venta);
+
+  Future<Venta> detalle(int id);
+
+  /// Devuelve stock y dinero; con comprobante emite la nota de crédito.
+  Future<Venta> anular(Venta venta, String motivo);
 }

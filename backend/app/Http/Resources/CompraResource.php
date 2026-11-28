@@ -16,7 +16,18 @@ class CompraResource extends JsonResource
             'id' => $this->id,
             'fecha' => $this->fecha->format('Y-m-d H:i:s'),
             'total' => $this->total,
-            'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
+            'proveedor' => $this->whenLoaded('proveedor', fn () => $this->proveedor?->nombre),
+            // null: se pagó al contado.
+            'deuda' => $this->whenLoaded('deuda', fn () => $this->deuda === null ? null : [
+                'monto' => $this->deuda->monto,
+                'pagado' => round($this->deuda->abonos->whereNull('anulado_el')->sum('monto'), 2),
+                'vence' => $this->deuda->vence?->toDateString(),
+            ]),
+            'anulada' => $this->anulada_el === null ? null : [
+                'fecha' => $this->anulada_el->format('Y-m-d H:i:s'),
+                'motivo' => $this->motivo_anulacion,
+                'por' => $this->relationLoaded('anuladaPor') ? $this->anuladaPor?->name : null,
+            ],            'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
         ];
     }
 }

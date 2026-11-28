@@ -23,4 +23,9 @@ interface MedioPagoRepositoryInterface
     public function crear(array $data): MedioPago;
 
     public function actualizar(MedioPago $medio, array $data): MedioPago;
+
+    /** Si ya se cobró o pagó con él. */
+    public function enUso(MedioPago $medio): bool;
+
+    public function eliminar(MedioPago $medio): void;
 }

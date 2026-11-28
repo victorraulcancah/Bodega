@@ -12,6 +12,7 @@ import '../../domain/logic/carrito.dart';
 import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/caja_repository.dart';
 import '../../domain/repositories/catalogo_repository.dart';
+import '../../domain/repositories/contactos_repository.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/medios_pago_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
@@ -45,6 +46,11 @@ class NuevaVentaPage extends StatefulWidget {
   /// Con qué comprobante empieza el cobro; null: nota de venta.
   final TipoComprobante? comprobante;
 
+  /// Para elegir al cliente al cobrar.
+  final ContactosRepository? contactos;
+  final bool puedeCrearCliente;
+  final bool puedeAnular;
+
   /// Si puede registrar un código desconocido.
   final bool puedeCrear;
 
@@ -66,6 +72,9 @@ class NuevaVentaPage extends StatefulWidget {
     this.facturacion,
     this.puedeEmitir = false,
     this.comprobante,
+    this.contactos,
+    this.puedeCrearCliente = false,
+    this.puedeAnular = false,
     this.puedeCrear = false,
     this.puedeRebajar = false,
     this.productoInicial,
@@ -259,6 +268,8 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         facturacion: situacion,
         comprobante: widget.comprobante,
         anterior: _ultimoPago,
+        contactos: widget.contactos,
+        puedeCrearCliente: widget.puedeCrearCliente,
       );
       if (pago == null || !mounted) return;
       _ultimoPago = pago;
@@ -278,6 +289,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
             ventas: anterior.ventas,
             facturacion: anterior.facturacion,
             puedeEmitir: anterior.puedeEmitir,
+            puedeAnular: anterior.puedeAnular,
             otraVenta: (_) => NuevaVentaPage(
               catalogo: anterior.catalogo,
               ventas: anterior.ventas,
@@ -286,6 +298,9 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
               facturacion: anterior.facturacion,
               puedeEmitir: anterior.puedeEmitir,
               comprobante: anterior.comprobante,
+              contactos: anterior.contactos,
+              puedeCrearCliente: anterior.puedeCrearCliente,
+              puedeAnular: anterior.puedeAnular,
               puedeCrear: anterior.puedeCrear,
               puedeRebajar: anterior.puedeRebajar,
             ),

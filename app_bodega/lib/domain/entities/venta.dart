@@ -1,4 +1,5 @@
 import 'facturacion.dart';
+import 'gestion.dart';
 import 'producto.dart';
 
 /// Cómo se comporta un medio de pago. Los nombres coinciden con los de la API.
@@ -41,10 +42,19 @@ class Pago {
   /// En el fiado: quién se lo lleva.
   final String? cliente;
 
+  /// Un cliente ya registrado.
+  final int? clienteId;
+
   /// null: queda como nota de venta.
   final DatosComprobante? comprobante;
 
-  const Pago(this.medio, {this.recibido, this.cliente, this.comprobante});
+  const Pago(
+    this.medio, {
+    this.recibido,
+    this.cliente,
+    this.clienteId,
+    this.comprobante,
+  });
 }
 
 /// Una venta ya cobrada, tal como la guardó el servidor.
@@ -70,6 +80,12 @@ class Venta {
   /// null: sin permiso de ver ganancias.
   final double? ganancia;
 
+  /// Lo ya cobrado de lo fiado.
+  final double pagado;
+
+  /// null: sigue vigente.
+  final Anulacion? anulada;
+
   const Venta({
     required this.id,
     required this.numero,
@@ -83,6 +99,8 @@ class Venta {
     this.vuelto = 0,
     this.cliente,
     this.comprobante,
+    this.pagado = 0,
+    this.anulada,
   });
 
   Venta conComprobante(ComprobanteVenta nuevo) => Venta(
@@ -98,6 +116,8 @@ class Venta {
     vuelto: vuelto,
     cliente: cliente,
     comprobante: nuevo,
+    pagado: pagado,
+    anulada: anulada,
   );
 }
 

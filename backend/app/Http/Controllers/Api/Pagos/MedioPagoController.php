@@ -10,6 +10,7 @@ use App\Services\Interfaces\MedioPagoServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 class MedioPagoController extends Controller
 {
@@ -35,5 +36,12 @@ class MedioPagoController extends Controller
     public function update(GuardarMedioPagoRequest $request, MedioPago $medio): MedioPagoResource
     {
         return new MedioPagoResource($this->medios->actualizar($medio, $request->validated()));
+    }
+
+    public function destroy(MedioPago $medio): Response
+    {
+        $this->medios->eliminar($medio);
+
+        return response()->noContent();
     }
 }

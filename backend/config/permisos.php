@@ -12,11 +12,16 @@ return [
             'ver' => 'Ver las ventas',
             'crear' => 'Vender y cobrar',
             'rebajar' => 'Cambiar precios al vender',
+            'anular' => 'Anular ventas',
         ]],
-        'compras' => ['Compras', ['ver' => 'Ver las compras', 'crear' => 'Registrar compras']],
-        'almacen' => ['Almacén', ['ver' => 'Ver el almacén']],
+        'compras' => ['Compras', [
+            'ver' => 'Ver las compras',
+            'crear' => 'Registrar compras',
+            'anular' => 'Anular compras',
+        ]],
+        'almacen' => ['Almacén', ['ver' => 'Ver el almacén', 'ajustar' => 'Ajustar el stock']],
         'kardex' => ['Kardex', ['ver' => 'Ver los movimientos de cada producto']],
-        'lista-de-precios' => ['Lista de precios', ['ver' => 'Ver los precios']],
+        'lista-de-precios' => ['Lista de precios', ['ver' => 'Ver los precios', 'editar' => 'Cambiar precios']],
         'caja' => ['Caja', [
             'ver' => 'Ver la caja',
             'abrir' => 'Abrir y cerrar la caja',
@@ -26,14 +31,24 @@ return [
             'ver' => 'Ver los métodos de pago',
             'crear' => 'Crear y cambiar métodos de pago',
         ]],
-        'cuentas-por-cobrar' => ['Cuentas por cobrar', ['ver' => 'Ver lo que deben']],
-        'cuentas-por-pagar' => ['Cuentas por pagar', ['ver' => 'Ver lo que se debe']],
+        'cuentas-por-cobrar' => ['Cuentas por cobrar', [
+            'ver' => 'Ver lo que deben',
+            'cobrar' => 'Registrar y anular cobros',
+        ]],
+        'cuentas-por-pagar' => ['Cuentas por pagar', [
+            'ver' => 'Ver lo que se debe',
+            'pagar' => 'Registrar deudas y pagos',
+        ]],
         'ganancias' => ['Ganancias', ['ver' => 'Ver costos y ganancias']],
-        'clientes' => ['Clientes', ['ver' => 'Ver clientes']],
-        'proveedores' => ['Proveedores', ['ver' => 'Ver proveedores']],
+        'clientes' => ['Clientes', ['ver' => 'Ver clientes', 'crear' => 'Crear, cambiar y borrar clientes']],
+        'proveedores' => ['Proveedores', [
+            'ver' => 'Ver proveedores',
+            'crear' => 'Crear, cambiar y borrar proveedores',
+        ]],
         'productos' => ['Productos', [
             'ver' => 'Ver productos',
             'crear' => 'Crear productos y asignar códigos',
+            'editar' => 'Cambiar y eliminar productos',
         ]],
         'comprobantes' => ['Boletas y facturas', [
             'ver' => 'Ver comprobantes',

@@ -71,6 +71,11 @@ class CajaApi extends ChangeNotifier implements CajaRepository {
     }),
   );
 
+  @override
+  Future<void> anularMovimiento(int id) => _cambiar(
+    () => _api.enviar('caja/movimientos/$id/anular', const <String, Object>{}),
+  );
+
   /// Guarda cómo quedó la caja. Si falla, se vuelve a mirar: pudo cambiar
   /// desde otro teléfono.
   Future<Caja> _cambiar(Future<Json> Function() pedido) async {

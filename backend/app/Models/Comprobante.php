@@ -58,6 +58,16 @@ class Comprobante extends Model
         return $this->belongsTo(self::class, 'afectado_id');
     }
 
+    /** Las notas de crédito emitidas sobre él, de la más vieja a la última. */
+    public function notasCredito(): HasMany
+    {
+        return $this->hasMany(self::class, 'afectado_id')
+            ->where('tipo_doc', TipoComprobante::NotaCredito->value)
+            // Solo lo que se lista: el XML y el CDR pesan.
+            ->select(['id', 'empresa_id', 'afectado_id', 'tipo_doc', 'serie', 'numero', 'estado', 'sunat_mensaje'])
+            ->orderBy('id');
+    }
+
     /** "B001-25" */
     public function numeroCompleto(): string
     {

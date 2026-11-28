@@ -4,11 +4,17 @@ import 'dart:typed_data';
 /// coinciden con los de la API.
 enum TipoComprobante {
   boleta('Boleta'),
-  factura('Factura');
+  factura('Factura'),
+
+  /// La que anula; no se elige al vender.
+  notaCredito('Nota de crédito');
 
   const TipoComprobante(this.nombre);
 
   final String nombre;
+
+  /// Las que se pueden pedir para una venta.
+  static const deVenta = [boleta, factura];
 }
 
 /// Lo que se pide para emitir. El servidor decide si los datos alcanzan.
@@ -58,12 +64,16 @@ class ComprobanteVenta {
   /// Lo que respondió SUNAT.
   final String? mensaje;
 
+  /// La que lo anuló.
+  final ComprobanteVenta? notaCredito;
+
   const ComprobanteVenta({
     required this.id,
     required this.tipo,
     required this.numero,
     required this.estado,
     this.mensaje,
+    this.notaCredito,
   });
 }
 

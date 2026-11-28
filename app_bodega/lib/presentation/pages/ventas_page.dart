@@ -25,6 +25,7 @@ class VentasPage extends StatelessWidget {
   /// null: el rol no ve comprobantes.
   final FacturacionRepository? facturacion;
   final bool puedeEmitir;
+  final bool puedeAnular;
 
   const VentasPage({
     super.key,
@@ -33,6 +34,7 @@ class VentasPage extends StatelessWidget {
     required this.onNuevaVenta,
     this.facturacion,
     this.puedeEmitir = false,
+    this.puedeAnular = false,
   });
 
   @override
@@ -92,6 +94,7 @@ class VentasPage extends StatelessWidget {
                                 ventas: ventas,
                                 facturacion: facturacion,
                                 puedeEmitir: puedeEmitir,
+                                puedeAnular: puedeAnular,
                               ),
                             ),
                           ),
@@ -191,7 +194,8 @@ class _TarjetaVenta extends StatelessWidget {
                 children: [
                   Text(
                     '${venta.numero} · '
-                    '${DateFormat('HH:mm').format(venta.fecha)}',
+                    '${DateFormat('HH:mm').format(venta.fecha)}'
+                    '${venta.anulada == null ? '' : ' · Anulada'}',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -223,6 +227,9 @@ class _TarjetaVenta extends StatelessWidget {
               formatMoney(venta.total),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
+                decoration: venta.anulada == null
+                    ? null
+                    : TextDecoration.lineThrough,
               ),
             ),
           ],

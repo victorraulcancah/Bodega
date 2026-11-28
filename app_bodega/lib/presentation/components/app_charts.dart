@@ -164,7 +164,9 @@ class AppBarList extends StatelessWidget {
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(
                       begin: 0,
-                      end: (item.value / maximum).clamp(0.02, 1.0),
+                      end: item.value <= 0
+                          ? 0
+                          : (item.value / maximum).clamp(0.02, 1.0),
                     ),
                     duration: still
                         ? Duration.zero

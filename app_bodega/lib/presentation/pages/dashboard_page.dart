@@ -1,23 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/resumen_dashboard.dart';
-import '../../domain/repositories/caja_repository.dart';
-import '../../domain/repositories/ventas_repository.dart';
+import '../../domain/repositories/reportes_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
 
-/// Primera pantalla: las cifras del día y de la semana. Cada tarjeta lleva a
-/// su módulo.
-class DashboardPage extends StatelessWidget {
+/// Primera pantalla: las cifras del día y de la semana, que calcula el
+/// servidor. Cada tarjeta lleva a su módulo.
+class DashboardPage extends StatefulWidget {
   final AppModulo modulo;
+  final ReportesRepository reportes;
 
-  /// De aquí salen lo vendido y ganado hoy; null si el rol no ve las ventas.
-  final VentasRepository? ventas;
-
-  /// De aquí sale lo que hay en caja; null si el rol no la ve.
-  final CajaRepository? caja;
+  /// Cuando avisan (se cobró, se movió la caja) se vuelven a pedir las cifras.
+  final List<Listenable> cambios;
 
   /// Los módulos que el usuario puede abrir.
   final Set<String> visibles;
@@ -31,15 +29,56 @@ class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
     required this.modulo,
+    required this.reportes,
     required this.onAbrir,
     required this.visibles,
-    this.ventas,
-    this.caja,
+    this.cambios = const [],
     this.construidas = const {},
   });
 
-  /// Vuelve a pedir las cifras.
-  Future<void> _recargar() => Future.wait([?ventas?.cargar(), ?caja?.cargar()]);
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  late final Listenable _cambios = Listenable.merge(widget.cambios);
+  ResumenDashboard? _resumen;
+  String? _error;
+  bool _cargando = false;
+  bool _pendiente = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cambios.addListener(_cargar);
+    _cargar();
+  }
+
+  @override
+  void dispose() {
+    _cambios.removeListener(_cargar);
+    super.dispose();
+  }
+
+  /// Un pedido a la vez; si llega otro aviso, se repite al terminar.
+  Future<void> _cargar() async {
+    if (_cargando) {
+      _pendiente = true;
+      return;
+    }
+    _cargando = true;
+    do {
+      _pendiente = false;
+      try {
+        _resumen = await widget.reportes.inicio();
+        _error = null;
+      } on ApiException catch (e) {
+        _error = e.mensaje;
+      }
+    } while (_pendiente && mounted);
+    _cargando = false;
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,44 +87,28 @@ class DashboardPage extends StatelessWidget {
         Column(
           children: [
             AppPageHeader(
-              icon: modulo.iconoActivo,
-              title: modulo.titulo,
+              icon: widget.modulo.iconoActivo,
+              title: widget.modulo.titulo,
               subtitle: 'Resumen de tu bodega',
             ),
             Expanded(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([?ventas, ?caja]),
-                builder: (context, _) => RefreshIndicator(
-                  onRefresh: _recargar,
-                  child: _contenido(
-                    ResumenDashboard(
-                      ventasHoy: ventas?.resumen.total ?? 0,
-                      gananciaHoy: ventas?.resumen.ganancia ?? 0,
-                      enCaja: caja?.actual?.esperado ?? 0,
-                    ),
-                    // Mientras llegan, los ceros no son todavía la cifra.
-                    cargando:
-                        (ventas?.cargando ?? false) ||
-                        (caja?.cargando ?? false),
-                    error: ventas?.error ?? caja?.error,
-                  ),
-                ),
+              child: RefreshIndicator(
+                onRefresh: _cargar,
+                child: _contenido(_resumen ?? const ResumenDashboard()),
               ),
             ),
           ],
         ),
-        BotonAcciones(modulo: modulo, construidas: construidas),
+        BotonAcciones(modulo: widget.modulo, construidas: widget.construidas),
       ],
     );
   }
 
   static const _dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  Widget _contenido(
-    ResumenDashboard resumen, {
-    bool cargando = false,
-    String? error,
-  }) {
+  Widget _contenido(ResumenDashboard resumen) {
+    final cargando = _resumen == null && _error == null;
+    final error = _error;
     final indicadores = [
       (
         'ventas',
@@ -110,9 +133,7 @@ class DashboardPage extends StatelessWidget {
       ),
       (
         'caja',
-        (caja?.conocida ?? false) && caja?.actual == null
-            ? 'Caja cerrada'
-            : 'En caja',
+        _resumen != null && resumen.enCaja == null ? 'Caja cerrada' : 'En caja',
         resumen.enCaja,
         Icons.account_balance_wallet,
         const Color(0xFF0E90C7),
@@ -138,6 +159,7 @@ class DashboardPage extends StatelessWidget {
       // Abajo queda libre para que "Acciones" no tape el final.
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
+        // Mientras llegan, los ceros no son todavía la cifra.
         if (cargando) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
@@ -164,30 +186,35 @@ class DashboardPage extends StatelessWidget {
               children: [
                 for (final (slug, nombre, monto, icono, color) in indicadores)
                   // Cada quien ve solo las cifras de lo que puede abrir.
-                  if (visibles.contains(slug))
+                  if (widget.visibles.contains(slug))
                     SizedBox(
                       width: ancho,
                       child: AppStatCard(
                         icon: icono,
                         label: nombre,
-                        value: formatMoney(monto),
+                        value: formatMoney(monto ?? 0),
                         color: color,
-                        onTap: () => onAbrir(slug),
+                        onTap: () => widget.onAbrir(slug),
                       ),
                     ),
               ],
             );
           },
         ),
-        if (visibles.contains('ventas')) ...[
+        if (widget.visibles.contains('ventas')) ...[
           const SizedBox(height: 16),
           _Seccion(
             titulo: 'Ventas de la semana',
             child: resumen.hayVentasEnLaSemana
-                ? AppGroupedBarChart(
-                    labels: _dias,
-                    previous: resumen.ventasSemanaAnterior,
-                    current: resumen.ventasSemana,
+                ? AppBarList(
+                    items: [
+                      for (final d in resumen.semana)
+                        (
+                          label: '${_dias[d.fecha.weekday - 1]} ${d.fecha.day}',
+                          value: d.total,
+                        ),
+                    ],
+                    emptyText: 'Todavía no hay datos',
                   )
                 : const _SinDatos('Todavía no hay datos'),
           ),

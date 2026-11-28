@@ -8,6 +8,9 @@ abstract class FacturacionRepository {
 
   Future<Uint8List> pdf(int comprobanteId, FormatoPdf formato);
 
+  /// Vuelve a enviar a SUNAT un comprobante o una nota pendientes.
+  Future<void> enviar(int comprobanteId);
+
   /// Solo el dueño. null: todavía no se configuró.
   Future<ConfiguracionSunat?> configuracion();
 

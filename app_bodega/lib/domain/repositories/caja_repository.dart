@@ -29,6 +29,9 @@ abstract class CajaRepository implements Listenable {
     required String referencia,
   });
 
+  /// Anula un ingreso o egreso del turno abierto.
+  Future<void> anularMovimiento(int id);
+
   /// Cierra con el efectivo contado y devuelve el turno con su diferencia.
   Future<Caja> cerrar(int cajaId, double contado, {String? observacion});
 

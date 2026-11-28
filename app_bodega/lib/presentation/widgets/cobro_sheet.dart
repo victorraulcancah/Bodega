@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/facturacion.dart';
+import '../../domain/entities/gestion.dart';
 import '../../domain/entities/venta.dart';
+import '../../domain/repositories/contactos_repository.dart';
 import 'comprobante_campos.dart';
+import 'elegir_contacto.dart';
 import 'numeros.dart';
 
 /// Los billetes con los que se suele pagar.
@@ -21,6 +24,8 @@ Future<Pago?> pedirPago(
   SituacionFacturacion? facturacion,
   TipoComprobante? comprobante,
   Pago? anterior,
+  ContactosRepository? contactos,
+  bool puedeCrearCliente = false,
 }) => showModalBottomSheet<Pago>(
   context: context,
   isScrollControlled: true,
@@ -32,6 +37,8 @@ Future<Pago?> pedirPago(
     facturacion: facturacion,
     comprobante: comprobante,
     anterior: anterior,
+    contactos: contactos,
+    puedeCrearCliente: puedeCrearCliente,
   ),
 );
 
@@ -41,6 +48,8 @@ class _CobroSheet extends StatefulWidget {
   final SituacionFacturacion? facturacion;
   final TipoComprobante? comprobante;
   final Pago? anterior;
+  final ContactosRepository? contactos;
+  final bool puedeCrearCliente;
 
   const _CobroSheet({
     required this.total,
@@ -48,6 +57,8 @@ class _CobroSheet extends StatefulWidget {
     required this.facturacion,
     required this.comprobante,
     required this.anterior,
+    required this.contactos,
+    required this.puedeCrearCliente,
   });
 
   @override
@@ -88,6 +99,35 @@ class _CobroSheetState extends State<_CobroSheet> {
 
   bool get _fiado => _medio.tipo == TipoPago.credito;
 
+  /// El cliente guardado que se eligió.
+  Contacto? _elegido;
+
+  Future<void> _elegirCliente() async {
+    final cliente = await elegirContacto(
+      context,
+      contactos: widget.contactos!,
+      tipo: TipoContacto.cliente,
+      puedeCrear: widget.puedeCrearCliente,
+    );
+    if (cliente == null || !mounted) return;
+
+    setState(() {
+      _elegido = cliente;
+      _cliente.text = cliente.nombre;
+      _datos.nombre.text = cliente.nombre;
+      _datos.documento.text = cliente.documento ?? '';
+      _datos.direccion.text = cliente.direccion ?? '';
+    });
+  }
+
+  /// Vale mientras no se haya escrito otro nombre encima.
+  int? get _clienteId {
+    final elegido = _elegido;
+    if (elegido == null || (!_fiado && _comprobante == null)) return null;
+    final escrito = _pideDeudor ? _cliente.text : _datos.nombre.text;
+    return escrito.trim() == elegido.nombre ? elegido.id : null;
+  }
+
   /// En la factura fiada, quién debe es la razón social.
   bool get _pideDeudor => _fiado && _comprobante != TipoComprobante.factura;
 
@@ -103,6 +143,7 @@ class _CobroSheetState extends State<_CobroSheet> {
           ? leerNumero(_recibido.text) ?? 0
           : null,
       cliente: _pideDeudor ? _cliente.text.trim() : null,
+      clienteId: _clienteId,
       comprobante: tipo == null
           ? null
           : _datos.datos(tipo, fiado: _fiado, conNombre: _conNombre),
@@ -142,7 +183,7 @@ class _CobroSheetState extends State<_CobroSheet> {
             selected: tipo == null,
             onSelected: (_) => setState(() => _comprobante = null),
           ),
-          for (final t in TipoComprobante.values)
+          for (final t in TipoComprobante.deVenta)
             ChoiceChip(
               label: Text(t.nombre),
               selected: tipo == t,
@@ -201,6 +242,12 @@ class _CobroSheetState extends State<_CobroSheet> {
             ),
             const SizedBox(height: 12),
             ..._elegirComprobante(theme),
+            if (widget.contactos != null && (_fiado || _comprobante != null))
+              TextButton.icon(
+                onPressed: _elegirCliente,
+                icon: const Icon(Icons.person_search),
+                label: const Text('Elegir cliente guardado'),
+              ),
             Wrap(
               spacing: 8,
               children: [

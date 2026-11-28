@@ -17,6 +17,7 @@ class EstadoComprobante extends StatefulWidget {
   final VentasRepository ventas;
   final FacturacionRepository facturacion;
   final bool puedeEmitir;
+  final bool puedeAnular;
 
   /// La venta cambió: se emitió o se reenvió.
   final ValueChanged<Venta> onCambio;
@@ -28,6 +29,7 @@ class EstadoComprobante extends StatefulWidget {
     required this.facturacion,
     required this.puedeEmitir,
     required this.onCambio,
+    this.puedeAnular = false,
   });
 
   @override
@@ -61,11 +63,26 @@ class _EstadoComprobanteState extends State<EstadoComprobante> {
         );
       });
 
-  Future<void> _reenviar() => _hacer(() async {
-    final venta = await widget.ventas.reenviar(widget.venta);
+  Future<void> _reenviar(ComprobanteVenta comprobante) => _hacer(() async {
+    final Venta venta;
+    if (comprobante.id == widget.venta.comprobante?.id) {
+      venta = await widget.ventas.reenviar(widget.venta);
+    } else {
+      // La nota de crédito: se envía y se vuelve a mirar la venta.
+      await widget.facturacion.enviar(comprobante.id);
+      venta = await widget.ventas.detalle(widget.venta.id);
+    }
     if (mounted) widget.onCambio(venta);
   });
 
+  /// Anular otra vez solo emite la nota que SUNAT no aceptó.
+  Future<void> _rehacerNota() => _hacer(() async {
+    final venta = await widget.ventas.anular(
+      widget.venta,
+      widget.venta.anulada!.motivo,
+    );
+    if (mounted) widget.onCambio(venta);
+  });
   Future<void> _emitir() => _hacer(() async {
     final situacion = await widget.facturacion.situacion();
     if (!mounted) return;
@@ -83,68 +100,92 @@ class _EstadoComprobanteState extends State<EstadoComprobante> {
     if (venta != null && mounted) widget.onCambio(venta);
   });
 
-  @override
-  Widget build(BuildContext context) {
+  /// El estado de un comprobante, su PDF y el reenvío si hace falta.
+  Widget _tarjeta(BuildContext context, ComprobanteVenta comprobante) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final estado = comprobante.estado;
+    final mal = estado == EstadoSunat.rechazado || estado == EstadoSunat.error;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${comprobante.tipo.nombre} ${comprobante.numero}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            estado.nombre,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: mal ? scheme.error : scheme.primary,
+            ),
+          ),
+          if (estado != EstadoSunat.aceptado)
+            if (comprobante.mensaje case final mensaje?)
+              Text(mensaje, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (i, formato) in FormatoPdf.values.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _ocupado
+                        ? null
+                        : () => _verPdf(comprobante, formato),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: Text(formato.nombre),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (estado.sePuedeEnviar && widget.puedeEmitir) ...[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _ocupado ? null : () => _reenviar(comprobante),
+              icon: const Icon(Icons.send),
+              label: const Text('Enviar de nuevo a SUNAT'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final comprobante = widget.venta.comprobante;
     final estado = comprobante?.estado;
-    final mal = estado == EstadoSunat.rechazado || estado == EstadoSunat.error;
+    final anulada = widget.venta.anulada != null;
+    final nota = comprobante?.notaCredito;
     // Una rechazada no sirve: se puede emitir otra.
     final sinValido = estado == null || estado == EstadoSunat.rechazado;
+    final faltaNota =
+        anulada &&
+        (estado == EstadoSunat.aceptado || estado == EstadoSunat.observado) &&
+        (nota == null || nota.estado == EstadoSunat.rechazado);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (comprobante != null)
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${comprobante.tipo.nombre} ${comprobante.numero}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  comprobante.estado.nombre,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: mal ? scheme.error : scheme.primary,
-                  ),
-                ),
-                if (comprobante.estado != EstadoSunat.aceptado)
-                  if (comprobante.mensaje case final mensaje?)
-                    Text(mensaje, style: theme.textTheme.bodySmall),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final (i, formato) in FormatoPdf.values.indexed) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _ocupado
-                              ? null
-                              : () => _verPdf(comprobante, formato),
-                          icon: const Icon(Icons.picture_as_pdf_outlined),
-                          label: Text(formato.nombre),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (comprobante.estado.sePuedeEnviar && widget.puedeEmitir) ...[
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: _ocupado ? null : _reenviar,
-                    icon: const Icon(Icons.send),
-                    label: const Text('Enviar de nuevo a SUNAT'),
-                  ),
-                ],
-              ],
-            ),
+        if (comprobante != null) _tarjeta(context, comprobante),
+        if (nota != null) ...[
+          const SizedBox(height: 10),
+          _tarjeta(context, nota),
+        ],
+        if (faltaNota && widget.puedeAnular) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _ocupado ? null : _rehacerNota,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Emitir la nota de crédito'),
           ),
-        if (sinValido && widget.puedeEmitir) ...[
+        ],
+        if (sinValido && !anulada && widget.puedeEmitir) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _ocupado ? null : _emitir,
