@@ -96,7 +96,7 @@ class RolesPermisosTest extends TestCase
         $this->como($vendedor)->getJson("/api/productos/{$producto}")
             ->assertJsonPath('data.costo_promedio', null);
 
-        $venta = ['medio_pago' => 'yape', 'lineas' => [['presentacion_id' => $unidad, 'cantidad' => 1]]];
+        $venta = ['medio_pago_id' => $this->yape(), 'lineas' => [['presentacion_id' => $unidad, 'cantidad' => 1]]];
         $this->como($vendedor)->postJson('/api/ventas/cotizar', $venta)
             ->assertJsonPath('data.ganancia', null)
             ->assertJsonPath('data.lineas.0.costo_promedio', null)
@@ -112,7 +112,7 @@ class RolesPermisosTest extends TestCase
     public function test_cambiar_el_precio_necesita_permiso(): void
     {
         [, $unidad] = $this->productoConStock();
-        $venta = ['medio_pago' => 'yape', 'lineas' => [['presentacion_id' => $unidad, 'cantidad' => 1, 'precio' => 0.8]]];
+        $venta = ['medio_pago_id' => $this->yape(), 'lineas' => [['presentacion_id' => $unidad, 'cantidad' => 1, 'precio' => 0.8]]];
 
         $sinPermiso = $this->empleado($this->rol(['ventas.crear'], 'Cajero'));
         $this->como($sinPermiso)->postJson('/api/ventas', $venta)->assertJsonValidationErrors(['lineas.0']);
@@ -198,6 +198,12 @@ class RolesPermisosTest extends TestCase
             ->assertNoContent();
 
         $this->assertTrue(Hash::check('otra-clave-1', $empleado->fresh()->password));
+    }
+
+    private function yape(): int
+    {
+        return collect($this->como($this->dueno)->getJson('/api/medios-pago')->json('data'))
+            ->firstWhere('nombre', 'Yape')['id'];
     }
 
     private function nuevoDueno(): User

@@ -17,7 +17,11 @@ class VentaResource extends JsonResource
             'numero' => $this->numero,
             'numero_completo' => $this->numeroCompleto(),
             'fecha' => $this->fecha->format('Y-m-d H:i:s'),
-            'medio_pago' => $this->medio_pago->value,
+            'medio_pago' => [
+                'id' => $this->medio_pago_id,
+                'nombre' => $this->medio_pago_nombre,
+                'tipo' => $this->medio_pago_tipo->value,
+            ],
             'recibido' => $this->recibido,
             'vuelto' => $this->vuelto,
             'cliente' => $this->cliente,

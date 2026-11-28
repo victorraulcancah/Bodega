@@ -2,14 +2,16 @@
 
 namespace App\Services\Implementations;
 
-use App\Enums\MedioPago;
 use App\Enums\ModoSuelto;
 use App\Enums\TipoMovimiento;
+use App\Enums\TipoPago;
 use App\Models\Presentacion;
 use App\Models\Producto;
 use App\Models\User;
 use App\Models\Venta;
+use App\Repositories\Interfaces\CajaRepositoryInterface;
 use App\Repositories\Interfaces\VentaRepositoryInterface;
+use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\VentaServiceInterface;
 use App\Services\Inventario\ErrorInventario;
@@ -28,6 +30,8 @@ class VentaService implements VentaServiceInterface
         private readonly ProcesadorLineas $procesador,
         private readonly ReglasInventario $reglas,
         private readonly NotificadorInterface $notificador,
+        private readonly MedioPagoServiceInterface $mediosPago,
+        private readonly CajaRepositoryInterface $cajas,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -68,15 +72,20 @@ class VentaService implements VentaServiceInterface
                 $resultados = $this->calcular($usuario, $data['lineas'], true);
                 $total = $this->sumar($resultados, 'importe');
                 // El pago se revisa antes de guardar: si no alcanza, no cambia nada.
-                $pago = $this->pago($data, $total);
+                $pago = $this->pago($usuario, $data, $total);
                 $productos = $this->procesador->guardarStock($resultados);
                 $fecha = now();
+
+                // Toma el turno de la bodega antes de mirar la caja.
+                $numero = $this->ventas->siguienteNumero($usuario->empresa_id);
 
                 $venta = $this->ventas->crear([
                     ...$pago,
                     'empresa_id' => $usuario->empresa_id,
                     'usuario_id' => $usuario->id,
-                    'numero' => $this->ventas->siguienteNumero($usuario->empresa_id),
+                    // Con la caja cerrada se vende igual, sin turno.
+                    'caja_id' => $this->cajas->abierta($usuario->empresa_id, true)?->id,
+                    'numero' => $numero,
                     'fecha' => $fecha,
                     'total' => $total,
                     'ganancia' => $this->sumar($resultados, 'ganancia'),
@@ -139,15 +148,15 @@ class VentaService implements VentaServiceInterface
     /**
      * Revisa que el pago cubra el total y arma lo que se guarda de él.
      *
-     * @return array{medio_pago: MedioPago, recibido: ?float, vuelto: float, cliente: ?string}
+     * @return array<string, mixed>
      */
-    private function pago(array $data, float $total): array
+    private function pago(User $usuario, array $data, float $total): array
     {
-        $medio = MedioPago::from($data['medio_pago']);
+        $medio = $this->mediosPago->paraCobrar($usuario, (int) $data['medio_pago_id']);
         $recibido = null;
         $cliente = null;
 
-        if ($medio === MedioPago::Efectivo) {
+        if ($medio->tipo === TipoPago::Efectivo) {
             $recibido = round((float) ($data['recibido'] ?? 0), 2);
 
             if ($recibido < $total - 0.001) {
@@ -157,7 +166,7 @@ class VentaService implements VentaServiceInterface
             }
         }
 
-        if ($medio === MedioPago::Fiado) {
+        if ($medio->tipo === TipoPago::Credito) {
             $cliente = trim((string) ($data['cliente'] ?? ''));
 
             if ($cliente === '') {
@@ -166,7 +175,9 @@ class VentaService implements VentaServiceInterface
         }
 
         return [
-            'medio_pago' => $medio,
+            'medio_pago_id' => $medio->id,
+            'medio_pago_nombre' => $medio->nombre,
+            'medio_pago_tipo' => $medio->tipo,
             'recibido' => $recibido,
             'vuelto' => $recibido === null ? 0.0 : round($recibido - $total, 2),
             'cliente' => $cliente,

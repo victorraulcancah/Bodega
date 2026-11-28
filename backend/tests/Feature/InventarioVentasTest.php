@@ -332,7 +332,17 @@ class InventarioVentasTest extends TestCase
 
     private function vender(array $lineas, array $pago = []): TestResponse
     {
-        return $this->postJson('/api/ventas', ['medio_pago' => 'efectivo', ...$pago, 'lineas' => $lineas]);
+        $medio = $this->medio($pago['medio_pago'] ?? 'efectivo');
+        unset($pago['medio_pago']);
+
+        return $this->postJson('/api/ventas', ['medio_pago_id' => $medio, ...$pago, 'lineas' => $lineas]);
+    }
+
+    /** El id del medio de pago de la bodega de quien está dentro. */
+    private function medio(string $nombre): int
+    {
+        return collect($this->getJson('/api/medios-pago')->json('data'))
+            ->first(fn (array $m) => strcasecmp($m['nombre'], $nombre) === 0)['id'];
     }
 
     private function assertStock(array $producto, float $stock): void

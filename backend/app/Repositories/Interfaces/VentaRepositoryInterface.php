@@ -7,13 +7,13 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface VentaRepositoryInterface
 {
-    /** @param array{desde?: ?string, hasta?: ?string, medio_pago?: ?string} $filtros */
+    /** @param array{desde?: ?string, hasta?: ?string, medio_pago_id?: ?int} $filtros */
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator;
 
     /**
      * Totales de todo lo que cumple los filtros, no solo de la página.
      *
-     * @param  array{desde?: ?string, hasta?: ?string, medio_pago?: ?string}  $filtros
+     * @param  array{desde?: ?string, hasta?: ?string, medio_pago_id?: ?int}  $filtros
      * @return array{cantidad: int, total: float, ganancia: float}
      */
     public function resumen(array $filtros): array;

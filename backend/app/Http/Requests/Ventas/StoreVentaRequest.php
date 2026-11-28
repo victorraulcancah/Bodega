@@ -2,9 +2,6 @@
 
 namespace App\Http\Requests\Ventas;
 
-use App\Enums\MedioPago;
-use Illuminate\Validation\Rule;
-
 class StoreVentaRequest extends CotizarVentaRequest
 {
     /** @return array<string, mixed> */
@@ -13,9 +10,10 @@ class StoreVentaRequest extends CotizarVentaRequest
         return [
             ...parent::rules(),
             'referencia_externa' => ['nullable', 'string', 'max:64'],
-            'medio_pago' => ['required', Rule::enum(MedioPago::class)],
-            'recibido' => ['required_if:medio_pago,efectivo', 'nullable', 'numeric', 'min:0', 'max:9999999'],
-            'cliente' => ['required_if:medio_pago,fiado', 'nullable', 'string', 'max:150'],
+            'medio_pago_id' => ['required', 'integer'],
+            // El servicio exige lo que toque según el tipo de medio.
+            'recibido' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'cliente' => ['nullable', 'string', 'max:150'],
         ];
     }
 }

@@ -58,6 +58,9 @@ class DashboardPage extends StatelessWidget {
                             ventasHoy: fuente.resumen.total,
                             gananciaHoy: fuente.resumen.ganancia ?? 0,
                           ),
+                          // Mientras llegan, los ceros no son todavía la cifra.
+                          cargando: fuente.cargando,
+                          error: fuente.error,
                         ),
                       ),
                     ),
@@ -71,7 +74,11 @@ class DashboardPage extends StatelessWidget {
 
   static const _dias = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
-  Widget _contenido(ResumenDashboard resumen) {
+  Widget _contenido(
+    ResumenDashboard resumen, {
+    bool cargando = false,
+    String? error,
+  }) {
     final indicadores = [
       (
         'ventas',
@@ -122,6 +129,17 @@ class DashboardPage extends StatelessWidget {
       // Abajo queda libre para que "Acciones" no tape el final.
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
       children: [
+        if (cargando) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+        ],
+        if (error != null) ...[
+          Text(
+            '$error Desliza hacia abajo para reintentar.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+        ],
         LayoutBuilder(
           builder: (context, limites) {
             const separacion = 12.0;

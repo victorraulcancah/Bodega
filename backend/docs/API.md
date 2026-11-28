@@ -174,13 +174,13 @@ Cada ruta pide un permiso (ver «Roles y permisos»).
 |---|---|---|
 | POST | `/ventas/cotizar` | Total, ganancia y stock que quedaría, sin guardar (solo `lineas`) |
 | POST | `/ventas` | Cobra y guarda la nota de venta (`NV-000001`) |
-| GET | `/ventas?desde=&hasta=&medio_pago=` | Ventas y `resumen` (cantidad, total, ganancia) |
+| GET | `/ventas?desde=&hasta=&medio_pago_id=` | Ventas y `resumen` (cantidad, total, ganancia) |
 | GET | `/ventas/{id}` | Detalle |
 
 ```json
 {
   "referencia_externa": "celular1-0008",
-  "medio_pago": "efectivo",
+  "medio_pago_id": 1,
   "recibido": 50,
   "lineas": [
     { "presentacion_id": 8, "cantidad": 1 },
@@ -191,7 +191,9 @@ Cada ruta pide un permiso (ver «Roles y permisos»).
 
 - Línea por empaque: `presentacion_id`, `cantidad` y, si se rebaja, `precio` por cada uno.
 - Línea suelta: `modo` = `medida` (kilos o litros), `chica` (gramos, ml, cm) o `monto` (soles que pide el cliente).
-- `medio_pago`: `efectivo` (exige `recibido`; la respuesta trae `vuelto`), `yape`, `plin` o `fiado` (exige `cliente`).
+- `medio_pago_id`: uno activo de la bodega (ver «Medios de pago»). Si es de tipo `efectivo` exige `recibido` y la
+  respuesta trae `vuelto`; si es `credito` exige `cliente`. La respuesta trae `medio_pago: { id, nombre, tipo }`.
+- Si la caja está abierta, la venta queda en ese turno.
 - La nota de venta **no se envía a SUNAT** y aún no se convierte en boleta o factura.
 - Compras y ventas son **todo o nada**: si una línea falla, llega `422` en `errors["lineas.N"]` y no cambia el stock.
 - Envía una `referencia_externa` única por operación: si la app reintenta, recibe `200` con la ya guardada.
@@ -216,17 +218,52 @@ Cada ruta pide un permiso (ver «Roles y permisos»).
 
 | Permiso | Permite |
 |---|---|
-| `<modulo>.ver` | Ver esa pantalla (`dashboard`, `ventas`, `compras`, `almacen`, `kardex`, `lista-de-precios`, `caja`, `cuentas-por-cobrar`, `cuentas-por-pagar`, `clientes`, `proveedores`, `productos`, `comprobantes`) |
+| `<modulo>.ver` | Ver esa pantalla (`dashboard`, `ventas`, `compras`, `almacen`, `kardex`, `lista-de-precios`, `caja`, `cuentas-por-cobrar`, `cuentas-por-pagar`, `metodos-de-pago`, `clientes`, `proveedores`, `productos`, `comprobantes`) |
 | `ganancias.ver` | Ver costos y ganancias; sin él llegan como `null` |
 | `ventas.crear` | Vender y cotizar |
 | `ventas.rebajar` | Cobrar un precio distinto al de lista |
 | `compras.crear` | Registrar compras |
 | `productos.crear` | Crear productos, marcas, categorías y asignar códigos |
 | `comprobantes.emitir` | Emitir boletas, facturas y notas |
+| `caja.abrir` | Abrir y cerrar la caja |
+| `caja.movimientos` | Registrar ingresos y egresos |
+| `metodos-de-pago.crear` | Crear y cambiar medios de pago |
 
 El catálogo completo está en `config/permisos.php`. Un usuario sin rol puede vender y consultar (`sin_rol`).
 
-## 10. Tiempo real (WebSocket)
+## 10. Medios de pago
+
+Cada bodega empieza con Efectivo, Yape, Plin y Fiado, y crea los suyos.
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/medios-pago` (`?todos=1` incluye los apagados) | `ventas.crear` o `metodos-de-pago.ver` |
+| POST | `/medios-pago` `{ "nombre", "tipo", "detalle"? }` | `metodos-de-pago.crear` |
+| PUT | `/medios-pago/{id}` `{ "nombre"?, "detalle"?, "activo"? }` | `metodos-de-pago.crear` |
+
+- `tipo`: `efectivo` (entra a la caja, da vuelto), `digital` (no entra a la caja) o `credito` (fiado). No se cambia.
+- No se borran: se apagan. Siempre queda al menos uno en efectivo.
+- `detalle`: lo que el cliente necesita saber (número de Yape, cuenta).
+
+## 11. Caja
+
+Una caja abierta por bodega. Solo el efectivo se espera en el cajón:
+`esperado = apertura + cobros en efectivo + ingresos - egresos`.
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/caja` | `caja.ver` — `data` es `null` si está cerrada |
+| POST | `/caja/abrir` `{ "monto_apertura" }` | `caja.abrir` |
+| POST | `/caja/movimientos` `{ "caja_id", "tipo": "ingreso"\|"egreso", "monto", "motivo", "referencia_externa"? }` | `caja.movimientos` |
+| POST | `/caja/cerrar` `{ "caja_id", "monto_contado", "observacion"? }` | `caja.abrir` |
+| GET | `/cajas` y `/cajas/{id}` | `caja.ver` — turnos cerrados |
+
+- Se envía `caja_id` para no mover ni cerrar otra caja distinta a la que se ve en pantalla.
+- Un egreso no puede superar el efectivo esperado.
+- `diferencia` al cerrar: positiva sobra, negativa falta.
+- Las compras **no** descuentan la caja solas: si se pagan con ese dinero, se anota un egreso.
+
+## 12. Tiempo real (WebSocket)
 
 Protocolo compatible con Pusher (en Flutter: paquetes como `dart_pusher_channels`).
 

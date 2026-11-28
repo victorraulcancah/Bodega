@@ -17,7 +17,15 @@ return [
         'almacen' => ['Almacén', ['ver' => 'Ver el almacén']],
         'kardex' => ['Kardex', ['ver' => 'Ver los movimientos de cada producto']],
         'lista-de-precios' => ['Lista de precios', ['ver' => 'Ver los precios']],
-        'caja' => ['Caja', ['ver' => 'Ver la caja']],
+        'caja' => ['Caja', [
+            'ver' => 'Ver la caja',
+            'abrir' => 'Abrir y cerrar la caja',
+            'movimientos' => 'Registrar ingresos y egresos',
+        ]],
+        'metodos-de-pago' => ['Métodos de pago', [
+            'ver' => 'Ver los métodos de pago',
+            'crear' => 'Crear y cambiar métodos de pago',
+        ]],
         'cuentas-por-cobrar' => ['Cuentas por cobrar', ['ver' => 'Ver lo que deben']],
         'cuentas-por-pagar' => ['Cuentas por pagar', ['ver' => 'Ver lo que se debe']],
         'ganancias' => ['Ganancias', ['ver' => 'Ver costos y ganancias']],

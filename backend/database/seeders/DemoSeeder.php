@@ -8,6 +8,7 @@ use App\Models\RolBodega;
 use App\Models\User;
 use App\Services\Interfaces\CatalogoServiceInterface;
 use App\Services\Interfaces\CompraServiceInterface;
+use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\VentaServiceInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
@@ -155,7 +156,9 @@ class DemoSeeder extends Seeder
             ['presentacion_id' => $id($galleta, 'Caja x 48'), 'cantidad' => 5, 'costo_unitario' => 27],
         ]]);
 
-        $ventas->registrar($dueno, ['medio_pago' => 'yape', 'lineas' => [
+        $yape = app(MedioPagoServiceInterface::class)->listar($dueno, true)->firstWhere('nombre', 'Yape');
+
+        $ventas->registrar($dueno, ['medio_pago_id' => $yape->id, 'lineas' => [
             ['presentacion_id' => $id($granel, 'Kilo'), 'cantidad' => 12.5],
             ['presentacion_id' => $id($bolsa, 'Unidad'), 'cantidad' => 3],
             ['presentacion_id' => $id($galleta, 'Six pack'), 'cantidad' => 4],

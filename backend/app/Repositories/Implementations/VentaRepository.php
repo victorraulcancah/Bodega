@@ -68,6 +68,6 @@ class VentaRepository implements VentaRepositoryInterface
         return Venta::query()
             ->when($filtros['desde'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '>=', "{$fecha} 00:00:00"))
             ->when($filtros['hasta'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '<=', "{$fecha} 23:59:59"))
-            ->when($filtros['medio_pago'] ?? null, fn (Builder $q, string $medio) => $q->where('medio_pago', $medio));
+            ->when($filtros['medio_pago_id'] ?? null, fn (Builder $q, int|string $medio) => $q->where('medio_pago_id', $medio));
     }
 }

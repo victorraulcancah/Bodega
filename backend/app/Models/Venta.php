@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\MedioPago;
+use App\Enums\TipoPago;
 use App\Models\Concerns\PerteneceAEmpresa;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Una nota de venta ya cobrada. */
 #[Fillable([
-    'empresa_id', 'usuario_id', 'numero', 'fecha', 'medio_pago', 'recibido', 'vuelto', 'cliente',
-    'total', 'ganancia', 'referencia_externa',
+    'empresa_id', 'usuario_id', 'caja_id', 'numero', 'fecha', 'medio_pago_id', 'medio_pago_nombre',
+    'medio_pago_tipo', 'recibido', 'vuelto', 'cliente', 'total', 'ganancia', 'referencia_externa',
 ])]
 class Venta extends Model
 {
@@ -22,7 +22,8 @@ class Venta extends Model
         return [
             'numero' => 'integer',
             'fecha' => 'datetime',
-            'medio_pago' => MedioPago::class,
+            'medio_pago_id' => 'integer',
+            'medio_pago_tipo' => TipoPago::class,
             'recibido' => 'float',
             'vuelto' => 'float',
             'total' => 'float',

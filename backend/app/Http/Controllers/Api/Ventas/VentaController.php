@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\Ventas;
 
-use App\Enums\MedioPago;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ventas\CotizarVentaRequest;
 use App\Http\Requests\Ventas\StoreVentaRequest;
@@ -13,7 +12,6 @@ use App\Services\Interfaces\VentaServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Validation\Rule;
 
 class VentaController extends Controller
 {
@@ -27,7 +25,7 @@ class VentaController extends Controller
         $filtros = $request->validate([
             'desde' => ['nullable', 'date_format:Y-m-d'],
             'hasta' => ['nullable', 'date_format:Y-m-d'],
-            'medio_pago' => ['nullable', Rule::enum(MedioPago::class)],
+            'medio_pago_id' => ['nullable', 'integer'],
             'por_pagina' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 

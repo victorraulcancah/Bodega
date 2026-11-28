@@ -5,11 +5,13 @@ use App\Http\Controllers\Api\Acceso\RolController;
 use App\Http\Controllers\Api\Admin\EmpresaController;
 use App\Http\Controllers\Api\Admin\SuscripcionController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Caja\CajaController;
 use App\Http\Controllers\Api\Facturacion\ComprobanteController;
 use App\Http\Controllers\Api\Facturacion\ConfiguracionController;
 use App\Http\Controllers\Api\Inventario\ClasificacionController;
 use App\Http\Controllers\Api\Inventario\CompraController;
 use App\Http\Controllers\Api\Inventario\ProductoController;
+use App\Http\Controllers\Api\Pagos\MedioPagoController;
 use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
 
@@ -99,6 +101,27 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('/', 'store')->middleware('throttle:60,1');
             Route::post('cotizar', 'cotizar');
         });
+    });
+
+    // Medios de pago: quien vende necesita la lista; administrarlos pide permiso.
+    Route::get('medios-pago', [MedioPagoController::class, 'index'])
+        ->middleware('permiso:metodos-de-pago.ver,ventas.crear');
+    Route::middleware('permiso:metodos-de-pago.crear')->group(function () {
+        Route::post('medios-pago', [MedioPagoController::class, 'store']);
+        Route::put('medios-pago/{medio}', [MedioPagoController::class, 'update']);
+    });
+
+    Route::controller(CajaController::class)->group(function () {
+        Route::middleware('permiso:caja.ver')->group(function () {
+            Route::get('caja', 'actual');
+            Route::get('cajas', 'index');
+            Route::get('cajas/{caja}', 'show');
+        });
+        Route::middleware('permiso:caja.abrir')->group(function () {
+            Route::post('caja/abrir', 'abrir');
+            Route::post('caja/cerrar', 'cerrar');
+        });
+        Route::post('caja/movimientos', 'mover')->middleware('permiso:caja.movimientos');
     });
 
     // Roles y usuarios de la bodega: solo el dueño reparte permisos.
