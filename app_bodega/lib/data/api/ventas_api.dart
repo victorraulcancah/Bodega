@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/utils/format.dart';
 import '../../domain/entities/cotizacion.dart';
 import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/lineas.dart';
@@ -152,6 +153,59 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
       return anulada;
     }
     return anulada;
+  }
+
+  @override
+  Future<({List<Venta> ventas, ResumenVentas resumen})> listar(
+    DateTime desde,
+    DateTime hasta,
+  ) async {
+    final respuesta = await _api.obtener('ventas', {
+      'desde': fechaApi(desde),
+      'hasta': fechaApi(hasta),
+      'por_pagina': '100',
+    });
+    return (
+      ventas: lista(respuesta['data']).map(ventaDe).toList(),
+      resumen: resumenDe(respuesta['resumen'] as Json),
+    );
+  }
+
+  @override
+  Future<Cotizacion> cotizarCambio(int ventaId, List<LineaVenta> lineas) async {
+    final respuesta = await _api.enviar('ventas/$ventaId/cotizar', {
+      'lineas': lineas.map(lineaVentaAJson).toList(),
+    });
+    return cotizacionDe(respuesta['data'] as Json);
+  }
+
+  @override
+  Future<Venta> editar(
+    Venta venta,
+    List<LineaVenta> lineas,
+    Pago pago, {
+    required String referencia,
+  }) async {
+    final respuesta = await _api.reemplazar('ventas/${venta.id}', {
+      'referencia_externa': referencia,
+      'medio_pago_id': pago.medio.id,
+      if (pago.recibido != null) 'recibido': pago.recibido,
+      if (pago.cliente != null) 'cliente': pago.cliente,
+      if (pago.clienteId != null) 'cliente_id': pago.clienteId,
+      'mover_caja': pago.moverCaja,
+      'lineas': lineas.map(lineaVentaAJson).toList(),
+    });
+    final nueva = ventaDe(respuesta['data'] as Json);
+
+    // Ya quedó corregida: si esto falla, se ve al recargar.
+    await cargar();
+    await alCobrar?.call();
+    try {
+      await _catalogo.cargar();
+    } on ApiException {
+      return nueva;
+    }
+    return nueva;
   }
 
   @override

@@ -2,6 +2,7 @@
 
 namespace App\Services\Implementations;
 
+use App\Enums\EstadoSunat;
 use App\Enums\ModoSuelto;
 use App\Enums\TipoContacto;
 use App\Enums\TipoMovimiento;
@@ -27,6 +28,7 @@ use App\Services\Inventario\ReglasInventario;
 use App\Services\Inventario\ResultadoLinea;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -145,6 +147,7 @@ class VentaService implements VentaServiceInterface
                 return [$this->comprobantes->registrarAnulacion($usuario, $venta, $motivo), []];
             }
 
+            // Ya se cobró algo de lo fiado.
             if ($venta->abonos()->exists()) {
                 throw ValidationException::withMessages([
                     'venta' => 'Tiene cobros registrados: anúlalos primero en Cuentas por cobrar.',
@@ -177,6 +180,261 @@ class VentaService implements VentaServiceInterface
         return $this->detalle($venta->refresh());
     }
 
+    public function cotizarCorreccion(User $usuario, Venta $venta, array $data): array
+    {
+        $this->exigirCorregible($venta);
+        $plan = $this->correccion($usuario, $venta, $data['lineas'], false);
+
+        return [
+            'lineas' => $plan['lineas'],
+            'total' => $this->sumar($plan['lineas'], 'importe'),
+            'ganancia' => $this->sumar($plan['lineas'], 'ganancia'),
+            'del_turno' => $this->caja->esDelTurno($usuario, $venta),
+        ];
+    }
+
+    public function editar(User $usuario, Venta $venta, array $data): Venta
+    {
+        $productos = DB::transaction(function () use ($usuario, $venta, $data) {
+            $venta = $this->ventas->bloquear($venta);
+            $referencia = $data['referencia_externa'] ?? null;
+
+            // Un reintento de la app no corrige dos veces.
+            if (filled($referencia) && $this->ventas->yaCambiada($venta, $referencia)) {
+                return [];
+            }
+
+            $this->exigirCorregible($venta);
+            $plan = $this->correccion($usuario, $venta, $data['lineas'], true);
+            $total = $this->sumar($plan['lineas'], 'importe');
+            $pago = $this->pago($usuario, $data, $total, $venta);
+            $this->exigirCobrosCompatibles($venta, $pago, $total);
+
+            if ($plan['quitadas'] === [] && $plan['nuevas'] === [] && $this->mismoPago($venta, $pago)) {
+                return [];
+            }
+
+            // La caja va antes de cambiar la venta: así conserva lo que tenía.
+            $this->caja->corregirVenta(
+                $usuario,
+                $venta,
+                $pago['medio_pago_tipo'] === TipoPago::Efectivo ? $total : 0.0,
+                (bool) ($data['mover_caja'] ?? true),
+            );
+            $antes = $this->foto($venta);
+            $ahora = now();
+
+            foreach ($plan['productos'] as $producto) {
+                $this->productos->guardar($producto);
+            }
+
+            $this->ventas->reemplazarLineas($venta, $plan['quitadas']);
+            $this->productos->anotarMovimientos($plan['vueltas']);
+            $this->ventas->agregarLineas($venta, $this->procesador->movimientos($plan['nuevas'], [
+                'empresa_id' => $usuario->empresa_id,
+                'usuario_id' => $usuario->id,
+                'tipo' => TipoMovimiento::Venta,
+                'fecha' => $ahora,
+            ]));
+            $this->ventas->actualizar($venta, [
+                ...$pago,
+                'total' => $total,
+                'ganancia' => $this->sumar($plan['lineas'], 'ganancia'),
+            ]);
+            $this->ventas->anotarCambio($venta, [
+                'empresa_id' => $usuario->empresa_id,
+                'usuario_id' => $usuario->id,
+                'antes' => $antes,
+                'referencia_externa' => $referencia,
+                'fecha' => $ahora,
+            ]);
+
+            return $plan['productos'];
+        }, 3);
+
+        if ($productos !== []) {
+            $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+        }
+
+        return $this->detalle($venta->refresh());
+    }
+
+    /**
+     * Arma cómo quedaría la venta. Las líneas que siguen igual no se tocan; las
+     * quitadas o cambiadas vuelven al stock y las cambiadas y nuevas salen.
+     *
+     * @return array{
+     *     lineas: array<int, ResultadoLinea>,
+     *     nuevas: array<int, ResultadoLinea>,
+     *     quitadas: array<int, int>,
+     *     vueltas: array<int, array<string, mixed>>,
+     *     productos: array<int, Producto>
+     * }
+     */
+    private function correccion(User $usuario, Venta $venta, array $lineas, bool $bloquear): array
+    {
+        ksort($lineas);
+        $lineas = array_values($lineas);
+        $actuales = $venta->lineas()->get()->keyBy('id');
+        $iguales = [];
+        $cambiadas = [];
+        $nuevas = [];
+
+        foreach ($lineas as $i => $linea) {
+            if (! isset($linea['linea_id'])) {
+                $nuevas[$i] = $linea;
+
+                continue;
+            }
+
+            $id = (int) $linea['linea_id'];
+            $original = $actuales->pull($id)
+                ?? $this->fallar("lineas.{$i}", 'Esa venta cambió: ciérrala y vuelve a abrirla.');
+            $cobrado = $original->importe / $original->cantidad;
+            $cantidad = (float) ($linea['cantidad'] ?? $original->cantidad);
+            $precio = isset($linea['precio']) ? (float) $linea['precio'] : $cobrado;
+
+            if (abs($cantidad - $original->cantidad) < 0.0005 && abs($precio - $cobrado) < 0.001) {
+                $iguales[$i] = $original;
+            } elseif ($original->suelto) {
+                $this->fallar("lineas.{$i}", 'Lo suelto no se cambia: quítalo y vuelve a pesarlo.');
+            } else {
+                $cambiadas[$i] = [$original, $cantidad, $precio];
+            }
+        }
+
+        // Vuelve todo lo que ya no queda igual: lo quitado y lo cambiado.
+        $vuelven = collect($cambiadas)->map(fn (array $c) => $c[0])->values()->concat($actuales->values());
+        $productos = $this->productos->porIds(
+            $vuelven->concat($iguales)->pluck('producto_id')->unique()->values()->all(),
+            $bloquear,
+        );
+        $vueltas = $this->devolver($usuario, $vuelven, $productos, TipoMovimiento::CorreccionVenta, 'Venta corregida');
+        $resultados = [];
+
+        foreach ($cambiadas as $i => [$original, $cantidad, $precio]) {
+            $producto = $productos->get($original->producto_id);
+            $this->exigirPrecio($usuario, $producto, $original, $precio);
+
+            try {
+                $resultados[$i] = $this->reglas->recontar($producto, $original, $cantidad, $precio);
+            } catch (ErrorInventario $e) {
+                $this->fallar("lineas.{$i}", "{$producto->nombre}: {$e->getMessage()}");
+            }
+        }
+
+        if ($nuevas !== []) {
+            $calculadas = $this->calcular($usuario, $nuevas, $bloquear, $productos);
+            $resultados += array_combine(array_keys($nuevas), $calculadas);
+        }
+
+        ksort($resultados);
+        $salen = $resultados;
+
+        foreach ($iguales as $i => $original) {
+            $resultados[$i] = $this->comoEstaba($productos->get($original->producto_id), $original);
+        }
+
+        ksort($resultados);
+        $tocados = collect($salen)->map(fn (ResultadoLinea $r) => $r->producto)
+            ->concat($vuelven->map(fn (Movimiento $l) => $productos->get($l->producto_id)))
+            ->unique('id')->values()->all();
+
+        return [
+            'lineas' => array_values($resultados),
+            'nuevas' => array_values($salen),
+            'quitadas' => $vuelven->pluck('id')->all(),
+            'vueltas' => $vueltas,
+            'productos' => $tocados,
+        ];
+    }
+
+    /** Una línea que no cambia, tal como se cobró. */
+    private function comoEstaba(Producto $producto, Movimiento $linea): ResultadoLinea
+    {
+        return new ResultadoLinea(
+            producto: $producto,
+            presentacion: $linea->presentacion_nombre,
+            cantidad: $linea->cantidad,
+            unidadesBase: $linea->unidades_base,
+            importe: $linea->importe,
+            stockResultante: $producto->stock,
+            costoPromedio: $producto->costo_promedio,
+            ganancia: $linea->ganancia,
+            suelto: $linea->suelto,
+        );
+    }
+
+    private function exigirCorregible(Venta $venta): void
+    {
+        if ($venta->anulada_el !== null) {
+            $this->fallar('venta', 'La venta está anulada.');
+        }
+
+        // Una rechazada por SUNAT no vale: esa venta sigue siendo nota de venta.
+        $comprobante = $venta->comprobantes()->where('estado', '!=', EstadoSunat::Rechazado->value)->first();
+
+        if ($comprobante !== null) {
+            $this->fallar('venta', "Tiene {$comprobante->numeroCompleto()}: una boleta o factura no se cambia. Anúlala y vuelve a cobrar.");
+        }
+    }
+
+    /** @param  array<string, mixed>  $pago */
+    private function exigirCobrosCompatibles(Venta $venta, array $pago, float $total): void
+    {
+        $cobrado = round($venta->abonos()->sum('monto'), 2);
+
+        if ($cobrado <= 0) {
+            return;
+        }
+
+        if ($pago['medio_pago_tipo'] !== TipoPago::Credito || $pago['cliente_id'] !== $venta->cliente_id
+            || $total < $cobrado - 0.001) {
+            $this->fallar('venta', 'Ya se cobraron S/ '.number_format($cobrado, 2).' de esta venta: debe seguir fiada '
+                .'al mismo cliente y no bajar de ese monto. Corrige primero los cobros en Cuentas por cobrar.');
+        }
+    }
+
+    private function exigirPrecio(User $usuario, Producto $producto, Movimiento $linea, float $precio): void
+    {
+        $cobrado = $linea->importe / $linea->cantidad;
+        $deLista = $producto->presentaciones->firstWhere('id', $linea->presentacion_id)?->precio_venta;
+
+        // Dejar el cobrado o volver al de lista lo puede cualquiera que corrija.
+        $permitido = abs($precio - $cobrado) < 0.001
+            || ($deLista !== null && abs($precio - $deLista) < 0.001);
+
+        if (! $permitido && ! $usuario->puede('ventas.rebajar')) {
+            $this->fallar('precio', 'No tienes permiso para cambiar el precio.');
+        }
+    }
+
+    /** @param  array<string, mixed>  $pago */
+    private function mismoPago(Venta $venta, array $pago): bool
+    {
+        return $venta->medio_pago_id === $pago['medio_pago_id']
+            && $venta->cliente_id === $pago['cliente_id']
+            && $venta->cliente === $pago['cliente']
+            && abs((float) $venta->recibido - (float) $pago['recibido']) < 0.001;
+    }
+
+    /**
+     * Cómo estaba la venta antes de corregirla.
+     *
+     * @return array<string, mixed>
+     */
+    private function foto(Venta $venta): array
+    {
+        return [
+            'total' => $venta->total,
+            'medio_pago' => $venta->medio_pago_nombre,
+            'cliente' => $venta->cliente,
+            'lineas' => $venta->lineas()->get()->map(fn (Movimiento $l) => $l->only([
+                'producto_nombre', 'presentacion_nombre', 'cantidad', 'importe',
+            ]))->all(),
+        ];
+    }
+
     /**
      * Lo vendido vuelve al almacén, al costo que tenía al venderse.
      *
@@ -186,32 +444,47 @@ class VentaService implements VentaServiceInterface
     {
         $lineas = $venta->lineas()->get();
         $productos = $this->productos->porIds($lineas->pluck('producto_id')->unique()->all(), true);
-
-        $filas = $lineas->map(function (Movimiento $linea) use ($usuario, $productos, $motivo) {
-            $producto = $productos->get($linea->producto_id);
-            $costo = ($linea->importe - (float) $linea->ganancia) / $linea->unidades_base;
-            $this->reglas->devolver($producto, $linea->unidades_base, $costo);
-
-            return [
-                ...$linea->only([
-                    'empresa_id', 'producto_id', 'venta_id', 'producto_nombre', 'presentacion_nombre',
-                    'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe', 'suelto',
-                ]),
-                'usuario_id' => $usuario->id,
-                'tipo' => TipoMovimiento::AnulacionVenta,
-                'fecha' => now(),
-                'stock_resultante' => $producto->stock,
-                'motivo' => $motivo,
-            ];
-        });
+        $filas = $this->devolver($usuario, $lineas, $productos, TipoMovimiento::AnulacionVenta, $motivo);
 
         foreach ($productos as $producto) {
             $this->productos->guardar($producto);
         }
 
-        $this->productos->anotarMovimientos($filas->all());
+        $this->productos->anotarMovimientos($filas);
 
         return $productos->values()->all();
+    }
+
+    /**
+     * Repone el stock en memoria y arma las filas del kardex.
+     *
+     * @param  Collection<int, Movimiento>  $lineas
+     * @param  Collection<int, Producto>  $productos  por id
+     * @return array<int, array<string, mixed>>
+     */
+    private function devolver(
+        User $usuario,
+        Collection $lineas,
+        Collection $productos,
+        TipoMovimiento $tipo,
+        string $motivo,
+    ): array {
+        return $lineas->map(function (Movimiento $linea) use ($usuario, $productos, $tipo, $motivo) {
+            $producto = $productos->get($linea->producto_id);
+            $this->reglas->devolver($producto, $linea->unidades_base, $this->reglas->costoVendido($linea));
+
+            return [
+                ...$linea->only([
+                    'empresa_id', 'producto_id', 'presentacion_id', 'venta_id', 'producto_nombre',
+                    'presentacion_nombre', 'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe', 'suelto',
+                ]),
+                'usuario_id' => $usuario->id,
+                'tipo' => $tipo,
+                'fecha' => now(),
+                'stock_resultante' => $producto->stock,
+                'motivo' => $motivo,
+            ];
+        })->values()->all();
     }
 
     /**
@@ -242,7 +515,7 @@ class VentaService implements VentaServiceInterface
     }
 
     /** @return array<int, ResultadoLinea> */
-    private function calcular(User $usuario, array $lineas, bool $bloquear): array
+    private function calcular(User $usuario, array $lineas, bool $bloquear, ?Collection $productos = null): array
     {
         return $this->procesador->procesar(
             $lineas,
@@ -260,6 +533,7 @@ class VentaService implements VentaServiceInterface
                     $this->precio($usuario, $presentacion, $linea['precio'] ?? null),
                 ),
             $bloquear,
+            $productos,
         );
     }
 
@@ -282,7 +556,7 @@ class VentaService implements VentaServiceInterface
      *
      * @return array<string, mixed>
      */
-    private function pago(User $usuario, array $data, float $total): array
+    private function pago(User $usuario, array $data, float $total, ?Venta $anterior = null): array
     {
         $medio = $this->mediosPago->paraCobrar($usuario, (int) $data['medio_pago_id']);
         $recibido = null;
@@ -299,10 +573,14 @@ class VentaService implements VentaServiceInterface
         }
 
         $fiado = $medio->tipo === TipoPago::Credito;
-        $contacto = $this->cliente($usuario, $data, $fiado);
+        // Al corregir sin tocar al cliente, sigue el que estaba.
+        $seguir = $anterior?->cliente_id !== null && ! isset($data['cliente_id'])
+            && blank($data['cliente'] ?? null);
+        $contacto = $seguir ? null : $this->cliente($usuario, $data, $fiado);
+        $nombre = $seguir ? $anterior->cliente : $contacto?->nombre;
 
         if ($fiado) {
-            $cliente = $contacto?->nombre
+            $cliente = $nombre
                 ?? throw ValidationException::withMessages(['cliente' => 'Escribe quién se lleva fiado.']);
         }
 
@@ -313,8 +591,13 @@ class VentaService implements VentaServiceInterface
             'recibido' => $recibido,
             'vuelto' => $recibido === null ? 0.0 : round($recibido - $total, 2),
             'cliente' => $cliente,
-            'cliente_id' => $contacto?->id,
+            'cliente_id' => $seguir ? $anterior->cliente_id : $contacto?->id,
         ];
+    }
+
+    private function fallar(string $campo, string $mensaje): never
+    {
+        throw ValidationException::withMessages([$campo => $mensaje]);
     }
 
     /** @param array<int, ResultadoLinea> $resultados */

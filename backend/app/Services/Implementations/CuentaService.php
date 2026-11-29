@@ -7,15 +7,18 @@ use App\Enums\TipoCaja;
 use App\Enums\TipoContacto;
 use App\Enums\TipoPago;
 use App\Models\Abono;
+use App\Models\Caja;
 use App\Models\Contacto;
 use App\Models\Deuda;
 use App\Models\User;
 use App\Models\Venta;
+use App\Repositories\Interfaces\CajaRepositoryInterface;
 use App\Repositories\Interfaces\CuentaRepositoryInterface;
 use App\Services\Interfaces\CajaServiceInterface;
 use App\Services\Interfaces\ContactoServiceInterface;
 use App\Services\Interfaces\CuentaServiceInterface;
 use App\Services\Interfaces\MedioPagoServiceInterface;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -28,14 +31,39 @@ class CuentaService implements CuentaServiceInterface
         private readonly ContactoServiceInterface $contactos,
         private readonly MedioPagoServiceInterface $mediosPago,
         private readonly CajaServiceInterface $cajas,
+        private readonly CajaRepositoryInterface $turnos,
     ) {}
 
     public function pendientes(TipoAbono $tipo): array
     {
         $documentos = $this->documentos($tipo);
+
+        return [
+            'total' => round($documentos->sum('saldo'), 2),
+            // Primero quien más debe.
+            'cuentas' => $this->porPersona($documentos)->sortByDesc('saldo')->values()->all(),
+        ];
+    }
+
+    public function saldadas(TipoAbono $tipo): array
+    {
+        $documentos = $this->formato($tipo, $this->cuentas->saldados($tipo));
+
+        return [
+            'total' => round($documentos->sum('pagado'), 2),
+            'cuentas' => $this->porPersona($documentos)->values()->all(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $documentos
+     * @return Collection<int|string, array<string, mixed>>
+     */
+    private function porPersona(Collection $documentos): Collection
+    {
         $personas = Contacto::whereKey($documentos->pluck('contacto_id')->filter()->unique())->get()->keyBy('id');
 
-        $cuentas = $documentos
+        return $documentos
             ->groupBy('contacto_id')
             ->map(function (Collection $suyos, int|string $id) use ($personas) {
                 $persona = $personas->get((int) $id);
@@ -50,13 +78,7 @@ class CuentaService implements CuentaServiceInterface
                     'saldo' => round($suyos->sum('saldo'), 2),
                     'documentos' => $suyos->values()->all(),
                 ];
-            })
-            // Primero quien más debe.
-            ->sortByDesc('saldo')
-            ->values()
-            ->all();
-
-        return ['total' => round($documentos->sum('saldo'), 2), 'cuentas' => $cuentas];
+            });
     }
 
     public function abonar(User $usuario, TipoAbono $tipo, array $data): void
@@ -134,10 +156,138 @@ class CuentaService implements CuentaServiceInterface
         }, 3);
     }
 
+    public function editarAbono(User $usuario, Abono $abono, array $data): void
+    {
+        $this->exigirPermiso($usuario, $abono->tipo);
+        $medio = $this->mediosPago->paraCobrar($usuario, (int) $data['medio_pago_id']);
+
+        if ($medio->tipo === TipoPago::Credito) {
+            $this->fallar('medio_pago_id', 'Elige con qué se paga: no puede ser fiado.');
+        }
+
+        DB::transaction(function () use ($usuario, $abono, $data, $medio) {
+            $turno = $this->cajas->tomarTurno($usuario);
+            $referencia = $data['referencia_externa'] ?? null;
+
+            if (filled($referencia) && $this->cuentas->yaAbonado($usuario->empresa_id, $referencia)) {
+                return;
+            }
+
+            $abono = $this->cuentas->bloquearAbono($abono->id);
+            $cobro = $abono->tipo === TipoAbono::Cobro;
+
+            if ($abono->anulado_el !== null) {
+                $this->fallar('abono', 'Ese '.($cobro ? 'cobro' : 'pago').' ya se anuló o se cambió.');
+            }
+
+            $documento = $this->cuentas->documentoDe($abono);
+            $monto = round((float) $data['monto'], 2);
+            $otros = $documento->abonos()->whereNull('anulado_el')->whereKeyNot($abono->id)->sum('monto');
+            $cabe = round(($cobro ? $documento->total : $documento->monto) - $otros, 2);
+
+            if ($monto > $cabe + 0.001) {
+                $this->fallar('monto', 'Como mucho S/ '.number_format($cabe, 2).' en este documento.');
+            }
+
+            $movimiento = $this->corregirCaja($usuario, $turno, $abono, $medio->tipo, $monto, $data);
+            $this->cuentas->anularAbono($abono, $usuario->id);
+            $this->cuentas->crearAbono([
+                // La fecha es la del pago: esto solo lo corrige.
+                ...$abono->only(['empresa_id', 'tipo', 'venta_id', 'deuda_id', 'fecha']),
+                'monto' => $monto,
+                'medio_pago_id' => $medio->id,
+                'medio_pago_nombre' => $medio->nombre,
+                'medio_pago_tipo' => $medio->tipo,
+                'caja_movimiento_id' => $movimiento,
+                'usuario_id' => $usuario->id,
+                'referencia_externa' => $referencia,
+            ]);
+        }, 3);
+    }
+
+    /**
+     * Pone en la caja la diferencia de un abono que se corrige y devuelve el
+     * movimiento que queda ligado a él.
+     */
+    private function corregirCaja(
+        User $usuario,
+        ?Caja $turno,
+        Abono $abono,
+        TipoPago $medio,
+        float $monto,
+        array $data,
+    ): ?int {
+        $cobro = $abono->tipo === TipoAbono::Cobro;
+        $anterior = $abono->movimientoCaja;
+        // Un pago solo toca la caja si el dinero sale de ella.
+        $antes = ($cobro ? $abono->medio_pago_tipo === TipoPago::Efectivo : $anterior !== null) ? $abono->monto : 0.0;
+        $ahora = $medio === TipoPago::Efectivo && ($cobro || ($data['de_caja'] ?? $anterior !== null))
+            ? $monto : 0.0;
+        $mover = $this->esDelTurno($turno, $abono) || ($data['mover_caja'] ?? true);
+
+        if (abs($ahora - $antes) < 0.001 || ! $mover) {
+            return $ahora > 0 ? $anterior?->id : null;
+        }
+
+        if ($turno === null) {
+            $this->fallar('caja', 'Abre la caja para registrar la diferencia, o indica que el dinero no se movió.');
+        }
+
+        $tipo = $cobro ? TipoCaja::Ingreso : TipoCaja::Egreso;
+        $motivo = 'Corrección de un '.($cobro ? 'cobro' : 'pago');
+        $nuevo = null;
+
+        $poner = function () use ($usuario, $turno, $tipo, $ahora, $motivo, &$nuevo) {
+            if ($ahora > 0) {
+                $nuevo = $this->cajas->registrarAutomatico($usuario, $turno, $tipo, $ahora, $motivo)->id;
+            }
+        };
+        $quitar = function () use ($usuario, $turno, $anterior, $tipo, $antes, $motivo) {
+            if ($antes <= 0) {
+                return;
+            }
+
+            if ($anterior?->caja_id === $turno->id) {
+                $this->cajas->revertirMovimiento($usuario, $anterior, $antes, $motivo);
+            } else {
+                $contrario = $tipo === TipoCaja::Ingreso ? TipoCaja::Egreso : TipoCaja::Ingreso;
+                $this->cajas->registrarAutomatico($usuario, $turno, $contrario, $antes, $motivo);
+            }
+        };
+
+        // Primero lo que entra: así la caja no se queda corta a medio camino.
+        if ($cobro) {
+            $poner();
+            $quitar();
+        } else {
+            $quitar();
+            $poner();
+        }
+
+        return $nuevo;
+    }
+
+    /** Si el abono se anotó en el turno que está abierto. */
+    private function esDelTurno(?Caja $turno, Abono $abono): bool
+    {
+        if ($turno === null) {
+            return false;
+        }
+
+        return $abono->movimientoCaja !== null
+            ? $abono->movimientoCaja->caja_id === $turno->id
+            : $abono->fecha->gte($turno->abierta_el);
+    }
+
+    private function exigirPermiso(User $usuario, TipoAbono $tipo): void
+    {
+        $permiso = $tipo === TipoAbono::Cobro ? 'cuentas-por-cobrar.cobrar' : 'cuentas-por-pagar.pagar';
+        abort_unless($usuario->puede($permiso), 403, 'No tienes permiso para esta acción.');
+    }
+
     public function anularAbono(User $usuario, Abono $abono): void
     {
-        $permiso = $abono->tipo === TipoAbono::Cobro ? 'cuentas-por-cobrar.cobrar' : 'cuentas-por-pagar.pagar';
-        abort_unless($usuario->puede($permiso), 403, 'No tienes permiso para esta acción.');
+        $this->exigirPermiso($usuario, $abono->tipo);
 
         DB::transaction(function () use ($usuario, $abono) {
             $this->cajas->tomarTurno($usuario);
@@ -195,12 +345,18 @@ class CuentaService implements CuentaServiceInterface
      */
     private function documentos(TipoAbono $tipo, ?int $contactoId = null, bool $bloquear = false): Collection
     {
-        $cobro = $tipo === TipoAbono::Cobro;
-        $filas = $cobro
+        return $this->formato($tipo, $tipo === TipoAbono::Cobro
             ? $this->cuentas->fiados($contactoId, $bloquear)
-            : $this->cuentas->deudas($contactoId, $bloquear);
+            : $this->cuentas->deudas($contactoId, $bloquear));
+    }
 
-        return collect($filas->all())->map(function (Model $fila) use ($cobro) {
+    /** @return Collection<int, array<string, mixed>> */
+    private function formato(TipoAbono $tipo, EloquentCollection $filas): Collection
+    {
+        $cobro = $tipo === TipoAbono::Cobro;
+        $turno = $filas->isEmpty() ? null : $this->turnos->abierta($filas->first()->empresa_id);
+
+        return collect($filas->all())->map(function (Model $fila) use ($cobro, $turno) {
             /** @var Venta|Deuda $fila */
             $total = $cobro ? $fila->total : $fila->monto;
             $pagado = round($fila->abonos->sum('monto'), 2);
@@ -220,7 +376,14 @@ class CuentaService implements CuentaServiceInterface
                     'id' => $a->id,
                     'monto' => $a->monto,
                     'medio' => $a->medio_pago_nombre,
+                    'medio_pago_id' => $a->medio_pago_id,
                     'fecha' => $a->fecha->format('Y-m-d H:i:s'),
+                    // Para corregirlo: si ese dinero pasó por la caja y si fue
+                    // en el turno abierto.
+                    'en_efectivo' => $cobro
+                        ? $a->medio_pago_tipo === TipoPago::Efectivo
+                        : $a->caja_movimiento_id !== null,
+                    'del_turno' => $this->esDelTurno($turno, $a),
                 ])->values()->all(),
             ];
         });

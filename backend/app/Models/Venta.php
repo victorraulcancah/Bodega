@@ -36,9 +36,19 @@ class Venta extends Model
         ];
     }
 
+    /** Lo que se llevó, sin lo que después se corrigió. */
     public function lineas(): HasMany
     {
-        return $this->hasMany(Movimiento::class)->where('tipo', TipoMovimiento::Venta->value)->orderBy('id');
+        return $this->hasMany(Movimiento::class)
+            ->where('tipo', TipoMovimiento::Venta->value)
+            ->whereNull('reemplazado_el')
+            ->orderBy('id');
+    }
+
+    /** Las correcciones, de la más vieja a la última. */
+    public function cambios(): HasMany
+    {
+        return $this->hasMany(VentaCambio::class)->orderBy('id');
     }
 
     /** Los pagos a cuenta de lo fiado, sin los anulados. */

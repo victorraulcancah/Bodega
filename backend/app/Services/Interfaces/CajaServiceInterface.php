@@ -49,4 +49,15 @@ interface CajaServiceInterface
      * @return array<string, mixed>
      */
     public function devolverVenta(User $usuario, Venta $venta): array;
+
+    /** Si la venta entró en el turno que está abierto. */
+    public function esDelTurno(User $usuario, Venta $venta): bool;
+
+    /**
+     * Ajusta la caja por una venta que se va a corregir; se llama antes de
+     * cambiarla y dentro de una transacción. [$efectivo] es lo que quedará en
+     * efectivo. La venta del turno abierto se ajusta sola; si es de otro, ese
+     * turno no se toca y, con [$mover], la diferencia entra o sale del actual.
+     */
+    public function corregirVenta(User $usuario, Venta $venta, float $efectivo, bool $mover): void;
 }

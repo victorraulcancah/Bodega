@@ -8,6 +8,7 @@ use App\Models\Comprobante;
 use App\Models\ConfiguracionSunat;
 use App\Models\Empresa;
 use App\Models\User;
+use App\Models\Venta;
 use App\Services\Facturacion\GreenterSunatGateway;
 use App\Services\Facturacion\RespuestaSunat;
 use App\Services\Interfaces\SunatGatewayInterface;
@@ -362,6 +363,13 @@ class FacturacionTest extends TestCase
             ->assertJsonPath('data.comprobante.numero_completo', 'B001-1')
             ->assertJsonPath('data.comprobante.estado', 'aceptado')
             ->json('data.comprobante.id');
+
+        // Con boleta la venta ya no se cambia.
+        $cobrada = Venta::withoutGlobalScopes()->latest('id')->first();
+        $this->putJson("/api/ventas/{$cobrada->id}", [
+            'lineas' => [['presentacion_id' => $caja, 'cantidad' => 1]], 'medio_pago_id' => $cobrada->medio_pago_id,
+            'recibido' => 100,
+        ])->assertJsonValidationErrors('venta');
 
         // El comprobante declara exactamente lo que se cobró.
         $this->getJson("/api/comprobantes/{$id}")

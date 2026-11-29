@@ -9,11 +9,13 @@ import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
+import '../widgets/datos_remotos.dart';
 import '../widgets/estado_carga.dart';
+import '../widgets/periodo.dart';
 import 'nota_venta_page.dart';
 
-/// Lo vendido hoy, el botón para vender y las ventas hechas.
-class VentasPage extends StatelessWidget {
+/// Lo vendido, el botón para vender y las ventas hechas, de hoy o de días atrás.
+class VentasPage extends StatefulWidget {
   final AppModulo modulo;
   final VentasRepository ventas;
 
@@ -27,6 +29,12 @@ class VentasPage extends StatelessWidget {
   final bool puedeEmitir;
   final bool puedeAnular;
 
+  /// Cambiar una nota de venta; null: sin permiso.
+  final Future<Venta?> Function(BuildContext context, Venta venta)? onEditar;
+
+  /// Volver a cobrar una venta con comprobante; null: no vende.
+  final void Function(BuildContext context, Venta anulada)? onCorregir;
+
   const VentasPage({
     super.key,
     required this.modulo,
@@ -35,84 +43,153 @@ class VentasPage extends StatelessWidget {
     this.facturacion,
     this.puedeEmitir = false,
     this.puedeAnular = false,
+    this.onEditar,
+    this.onCorregir,
   });
 
   @override
+  State<VentasPage> createState() => _VentasPageState();
+}
+
+class _VentasPageState extends State<VentasPage> {
+  Periodo _periodo = Periodo.hoy;
+
+  /// Cambia para volver a pedir las de otros días.
+  int _version = 0;
+
+  VentasRepository get _ventas => widget.ventas;
+
+  Future<void> _ver(Venta venta) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NotaVentaPage(
+          venta: venta,
+          ventas: _ventas,
+          facturacion: widget.facturacion,
+          puedeEmitir: widget.puedeEmitir,
+          puedeAnular: widget.puedeAnular,
+          onEditar: widget.onEditar,
+          onCorregir: widget.onCorregir,
+        ),
+      ),
+    );
+    // Al volver pudo quedar corregida o anulada.
+    if (mounted) setState(() => _version++);
+  }
+
+  Widget _lista(
+    List<Venta> lista,
+    ResumenVentas resumen, {
+    required Future<void> Function() recargar,
+    bool cargando = false,
+  }) {
+    final vender = widget.onNuevaVenta;
+
+    return RefreshIndicator(
+      onRefresh: recargar,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        // Abajo queda libre para que "Acciones" no tape el final.
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+        children: [
+          _Resumen(periodo: _periodo, resumen: resumen),
+          const SizedBox(height: 12),
+          if (vender != null)
+            FilledButton.icon(
+              onPressed: vender,
+              icon: const Icon(Icons.add_shopping_cart),
+              label: const Text('Nueva venta'),
+            ),
+          const SizedBox(height: 12),
+          if (cargando && lista.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (lista.isEmpty)
+            AppEmptyState(
+              icon: Icons.receipt_long,
+              title: _periodo == Periodo.hoy
+                  ? 'Todavía no hay ventas hoy'
+                  : 'Sin ventas en este periodo',
+              message: 'Las que cobres aparecerán aquí.',
+            ),
+          for (final venta in lista)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _TarjetaVenta(
+                venta: venta,
+                conDia: _periodo != Periodo.hoy,
+                abrir: () => _ver(venta),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final vender = onNuevaVenta;
+    final vender = widget.onNuevaVenta;
 
     return Stack(
       children: [
         Column(
           children: [
-            AppPageHeader(icon: modulo.iconoActivo, title: modulo.titulo),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: ventas,
-                builder: (context, _) {
-                  final lista = ventas.ventas;
-
-                  if (lista.isEmpty && ventas.error != null) {
-                    return EstadoCarga(
-                      cargando: ventas.cargando,
-                      error: ventas.error,
-                      onReintentar: ventas.cargar,
-                    );
-                  }
-
-                  return RefreshIndicator(
-                    onRefresh: ventas.cargar,
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      // Abajo queda libre para que "Acciones" no tape el final.
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
-                      children: [
-                        _Resumen(resumen: ventas.resumen),
-                        const SizedBox(height: 12),
-                        if (vender != null)
-                          FilledButton.icon(
-                            onPressed: vender,
-                            icon: const Icon(Icons.add_shopping_cart),
-                            label: const Text('Nueva venta'),
-                          ),
-                        const SizedBox(height: 12),
-                        if (ventas.cargando && lista.isEmpty)
-                          const Center(child: CircularProgressIndicator())
-                        else if (lista.isEmpty)
-                          const AppEmptyState(
-                            icon: Icons.receipt_long,
-                            title: 'Todavía no hay ventas hoy',
-                            message: 'Las que cobres aparecerán aquí.',
-                          ),
-                        for (final venta in lista)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _TarjetaVenta(
-                              venta: venta,
-                              abrir: (_) => NotaVentaPage(
-                                venta: venta,
-                                ventas: ventas,
-                                facturacion: facturacion,
-                                puedeEmitir: puedeEmitir,
-                                puedeAnular: puedeAnular,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+            AppPageHeader(
+              icon: widget.modulo.iconoActivo,
+              title: widget.modulo.titulo,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ElegirPeriodo(
+                  valor: _periodo,
+                  onCambio: (p) => setState(() => _periodo = p),
+                ),
               ),
+            ),
+            Expanded(
+              // Hoy se actualiza solo; otros días se piden al elegirlos.
+              child: _periodo == Periodo.hoy
+                  ? ListenableBuilder(
+                      listenable: _ventas,
+                      builder: (context, _) {
+                        final lista = _ventas.ventas;
+
+                        if (lista.isEmpty && _ventas.error != null) {
+                          return EstadoCarga(
+                            cargando: _ventas.cargando,
+                            error: _ventas.error,
+                            onReintentar: _ventas.cargar,
+                          );
+                        }
+                        return _lista(
+                          lista,
+                          _ventas.resumen,
+                          recargar: _ventas.cargar,
+                          cargando: _ventas.cargando,
+                        );
+                      },
+                    )
+                  : DatosRemotos<({List<Venta> ventas, ResumenVentas resumen})>(
+                      key: ValueKey('$_periodo-$_version'),
+                      cargar: () =>
+                          _ventas.listar(_periodo.desde, _periodo.hasta),
+                      builder: (context, datos, recargar) => _lista(
+                        datos.ventas,
+                        datos.resumen,
+                        recargar: recargar,
+                      ),
+                    ),
             ),
           ],
         ),
         BotonAcciones(
-          modulo: modulo,
+          modulo: widget.modulo,
           construidas: {
             if (vender != null) ...{
               'Nueva nota de venta': vender,
               'Escanear producto': () => vender(escanear: true),
-              if (puedeEmitir) ...{
+              if (widget.puedeEmitir) ...{
                 'Nueva boleta': () =>
                     vender(comprobante: TipoComprobante.boleta),
                 'Nueva factura': () =>
@@ -127,9 +204,10 @@ class VentasPage extends StatelessWidget {
 }
 
 class _Resumen extends StatelessWidget {
+  final Periodo periodo;
   final ResumenVentas resumen;
 
-  const _Resumen({required this.resumen});
+  const _Resumen({required this.periodo, required this.resumen});
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +221,11 @@ class _Resumen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Vendido hoy', style: apagado),
+          Text(switch (periodo) {
+            Periodo.hoy => 'Vendido hoy',
+            Periodo.semana => 'Vendido en 7 días',
+            Periodo.mes => 'Vendido este mes',
+          }, style: apagado),
           Text(
             formatMoney(resumen.total),
             style: theme.textTheme.headlineMedium?.copyWith(
@@ -166,9 +248,16 @@ class _Resumen extends StatelessWidget {
 
 class _TarjetaVenta extends StatelessWidget {
   final Venta venta;
-  final WidgetBuilder abrir;
 
-  const _TarjetaVenta({required this.venta, required this.abrir});
+  /// Fuera de hoy hace falta decir de qué día es.
+  final bool conDia;
+  final VoidCallback abrir;
+
+  const _TarjetaVenta({
+    required this.venta,
+    required this.conDia,
+    required this.abrir,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -180,11 +269,11 @@ class _TarjetaVenta extends StatelessWidget {
     final otros = venta.lineas.length - 1;
     final cliente = venta.cliente;
     final comprobante = venta.comprobante;
+    final hora = DateFormat(conDia ? 'dd/MM HH:mm' : 'HH:mm');
 
     return AppPressScale(
       child: AppCard(
-        onTap: () =>
-            Navigator.of(context).push(MaterialPageRoute<void>(builder: abrir)),
+        onTap: abrir,
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
@@ -193,9 +282,12 @@ class _TarjetaVenta extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${venta.numero} · '
-                    '${DateFormat('HH:mm').format(venta.fecha)}'
-                    '${venta.anulada == null ? '' : ' · Anulada'}',
+                    '${venta.numero} · ${hora.format(venta.fecha)}'
+                    '${venta.anulada != null
+                        ? ' · Anulada'
+                        : venta.cambios.isEmpty
+                        ? ''
+                        : ' · Corregida'}',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),

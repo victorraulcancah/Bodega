@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Una línea del kardex. */
 #[Fillable([
-    'empresa_id', 'producto_id', 'usuario_id', 'compra_id', 'venta_id', 'tipo', 'fecha', 'producto_nombre',
-    'presentacion_nombre', 'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe', 'ganancia', 'stock_resultante', 'suelto', 'motivo',
+    'empresa_id', 'producto_id', 'presentacion_id', 'usuario_id', 'compra_id', 'venta_id', 'tipo', 'fecha',
+    'producto_nombre', 'presentacion_nombre', 'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe',
+    'ganancia', 'stock_resultante', 'suelto', 'motivo', 'reemplazado_el',
 ])]
 class Movimiento extends Model
 {
@@ -30,6 +31,8 @@ class Movimiento extends Model
             'ganancia' => 'float',
             'stock_resultante' => 'float',
             'suelto' => 'boolean',
+            'presentacion_id' => 'integer',
+            'reemplazado_el' => 'datetime',
         ];
     }
 

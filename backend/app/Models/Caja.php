@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Un turno de caja. */
 #[Fillable([
     'empresa_id', 'abierta', 'monto_apertura', 'abierta_por', 'abierta_el', 'cerrada_por', 'cerrada_el',
-    'monto_esperado', 'monto_contado', 'diferencia', 'observacion',
+    'monto_esperado', 'monto_contado', 'diferencia', 'observacion', 'cobros_cierre',
 ])]
 class Caja extends Model
 {
@@ -27,6 +27,7 @@ class Caja extends Model
             'monto_esperado' => 'float',
             'monto_contado' => 'float',
             'diferencia' => 'float',
+            'cobros_cierre' => 'array',
         ];
     }
 

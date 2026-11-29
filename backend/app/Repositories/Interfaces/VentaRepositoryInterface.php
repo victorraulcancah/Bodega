@@ -32,4 +32,15 @@ interface VentaRepositoryInterface
     public function bloquear(Venta $venta): Venta;
 
     public function actualizar(Venta $venta, array $data): Venta;
+
+    /** @param  array<int, array<string, mixed>>  $movimientos */
+    public function agregarLineas(Venta $venta, array $movimientos): void;
+
+    /** @param  array<int, int>  $ids  líneas que dejan de ser de la venta */
+    public function reemplazarLineas(Venta $venta, array $ids): void;
+
+    public function anotarCambio(Venta $venta, array $data): void;
+
+    /** Si esa corrección ya se guardó. */
+    public function yaCambiada(Venta $venta, string $referencia): bool;
 }

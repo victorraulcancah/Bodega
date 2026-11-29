@@ -31,4 +31,18 @@ interface VentaServiceInterface
      * emite su nota de crédito. Repetirlo reintenta la nota si SUNAT la rechazó.
      */
     public function anular(User $usuario, Venta $venta, string $motivo): Venta;
+
+    /**
+     * Cómo quedaría una venta corregida, sin guardar nada. Las líneas con
+     * `linea_id` son las que ya tenía.
+     *
+     * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float, del_turno: bool}
+     */
+    public function cotizarCorreccion(User $usuario, Venta $venta, array $data): array;
+
+    /**
+     * Corrige una nota de venta: lo que cambia vuelve al stock y sale de nuevo,
+     * y se ajustan la caja y lo fiado. Con boleta o factura no se puede.
+     */
+    public function editar(User $usuario, Venta $venta, array $data): Venta;
 }

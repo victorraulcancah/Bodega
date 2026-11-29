@@ -17,14 +17,30 @@ class CuentaController extends Controller
         private readonly CuentaServiceInterface $cuentas,
     ) {}
 
-    public function porCobrar(): JsonResponse
+    public function porCobrar(Request $request): JsonResponse
     {
-        return $this->pendientes(TipoAbono::Cobro);
+        return $this->listar($request, TipoAbono::Cobro);
     }
 
-    public function porPagar(): JsonResponse
+    public function porPagar(Request $request): JsonResponse
     {
-        return $this->pendientes(TipoAbono::Pago);
+        return $this->listar($request, TipoAbono::Pago);
+    }
+
+    public function editarAbono(Request $request, Abono $abono): JsonResponse
+    {
+        $datos = $request->validate([
+            'monto' => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'medio_pago_id' => ['required', 'integer'],
+            // En un pago en efectivo: si el dinero salió del cajón.
+            'de_caja' => ['nullable', 'boolean'],
+            // Si es de otro turno: si la diferencia se mueve ahora.
+            'mover_caja' => ['nullable', 'boolean'],
+            'referencia_externa' => ['nullable', 'string', 'max:64'],
+        ]);
+        $this->cuentas->editarAbono($request->user(), $abono, $datos);
+
+        return $this->pendientes($abono->tipo);
     }
 
     public function cobrar(Request $request): JsonResponse
@@ -77,6 +93,16 @@ class CuentaController extends Controller
         $this->cuentas->abonar($request->user(), $tipo, $datos);
 
         return $this->pendientes($tipo);
+    }
+
+    /** Lo pendiente o, con `estado=pagadas`, lo último que se terminó de pagar. */
+    private function listar(Request $request, TipoAbono $tipo): JsonResponse
+    {
+        $filtros = $request->validate(['estado' => ['nullable', 'in:pendientes,pagadas']]);
+
+        return ($filtros['estado'] ?? null) === 'pagadas'
+            ? response()->json(['data' => $this->cuentas->saldadas($tipo)])
+            : $this->pendientes($tipo);
     }
 
     private function pendientes(TipoAbono $tipo, int $estado = 200): JsonResponse

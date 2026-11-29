@@ -63,6 +63,15 @@ class NuevaVentaPage extends StatefulWidget {
   /// Abre la cámara apenas entra.
   final bool escanearAlAbrir;
 
+  /// Si puede corregir ventas ya cobradas.
+  final bool puedeEditar;
+
+  /// La venta que se está corrigiendo: al guardar se devuelve cómo quedó.
+  final Venta? editar;
+
+  /// Una venta anulada que se vuelve a cobrar: el carrito empieza con ella.
+  final Venta? corrige;
+
   const NuevaVentaPage({
     super.key,
     required this.catalogo,
@@ -79,7 +88,50 @@ class NuevaVentaPage extends StatefulWidget {
     this.puedeRebajar = false,
     this.productoInicial,
     this.escanearAlAbrir = false,
+    this.puedeEditar = false,
+    this.editar,
+    this.corrige,
   });
+
+  /// El mismo mostrador, para otra venta o para corregir una.
+  NuevaVentaPage copia({
+    Venta? editar,
+    Venta? corrige,
+    TipoComprobante? comprobante,
+  }) => NuevaVentaPage(
+    catalogo: catalogo,
+    ventas: ventas,
+    medios: medios,
+    caja: caja,
+    facturacion: facturacion,
+    puedeEmitir: puedeEmitir,
+    comprobante: comprobante,
+    contactos: contactos,
+    puedeCrearCliente: puedeCrearCliente,
+    puedeAnular: puedeAnular,
+    puedeCrear: puedeCrear,
+    puedeRebajar: puedeRebajar,
+    puedeEditar: puedeEditar,
+    editar: editar,
+    corrige: corrige,
+  );
+
+  /// Cambiar una nota de venta; null: sin permiso.
+  Future<Venta?> Function(BuildContext context, Venta venta)? get alEditar =>
+      !puedeEditar
+      ? null
+      : (context, venta) => Navigator.of(
+          context,
+        ).push<Venta>(MaterialPageRoute(builder: (_) => copia(editar: venta)));
+
+  /// Volver a cobrar una venta con comprobante que se acaba de anular.
+  void Function(BuildContext context, Venta anulada) get alCorregir =>
+      (context, anulada) => Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              copia(corrige: anulada, comprobante: anulada.comprobante?.tipo),
+        ),
+      );
 
   @override
   State<NuevaVentaPage> createState() => _NuevaVentaPageState();
@@ -107,6 +159,9 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   void initState() {
     super.initState();
     _cotizador.addListener(_repintar);
+    if (widget.editar ?? widget.corrige case final venta?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _empezarCon(venta));
+    }
     final inicial = widget.productoInicial;
     if (inicial != null || widget.escanearAlAbrir) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,6 +172,28 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   }
 
   void _repintar() => setState(() {});
+
+  /// Llena el carrito y el pago con los de una venta.
+  void _empezarCon(Venta venta) {
+    if (!mounted) return;
+
+    final (:lineas, :faltan) = carritoDeVenta(
+      venta,
+      _catalogo.producto,
+      conservar: widget.editar != null,
+      puedeRebajar: widget.puedeRebajar,
+    );
+    _ultimoPago = Pago(
+      MedioPago(id: venta.medioId ?? 0, nombre: venta.medio, tipo: venta.tipo),
+      recibido: venta.recibido,
+      cliente: venta.cliente,
+      clienteId: venta.clienteId,
+    );
+    _cambiarCarrito(lineas);
+    if (faltan.isNotEmpty) {
+      setState(() => _aviso = 'Ya no están: ${faltan.join(', ')}.');
+    }
+  }
 
   @override
   void dispose() {
@@ -141,7 +218,14 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     if (carrito.isNotEmpty && !valido) {
       _cotizador.fallar('Escribe una cantidad mayor que cero.');
     } else {
-      _cotizador.pedir(valido ? () => widget.ventas.cotizar(carrito) : null);
+      final editada = widget.editar;
+      _cotizador.pedir(
+        !valido
+            ? null
+            : editada == null
+            ? () => widget.ventas.cotizar(carrito)
+            : () => widget.ventas.cotizarCambio(editada.id, carrito),
+      );
     }
   }
 
@@ -257,7 +341,9 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       if (medios.isEmpty) {
         throw const ApiException('No hay métodos de pago activos.');
       }
-      final situacion = await _situacion();
+      final editada = widget.editar;
+      // Corregir no emite comprobantes.
+      final situacion = editada == null ? await _situacion() : null;
       if (!mounted) return;
       // Mientras la persona cobra, no hay nada cargando.
       setState(() => _cobrando = false);
@@ -270,10 +356,28 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         anterior: _ultimoPago,
         contactos: widget.contactos,
         puedeCrearCliente: widget.puedeCrearCliente,
+        correccion: editada == null
+            ? null
+            : CorreccionCobro(
+                efectivoAntes: editada.tipo == TipoPago.efectivo
+                    ? editada.total
+                    : 0,
+                delTurno: _cotizador.resultado?.delTurno ?? true,
+              ),
       );
       if (pago == null || !mounted) return;
       _ultimoPago = pago;
       setState(() => _cobrando = true);
+      if (editada != null) {
+        final corregida = await widget.ventas.editar(
+          editada,
+          _carrito,
+          pago,
+          referencia: _referencia,
+        );
+        if (mounted) Navigator.of(context).pop(corregida);
+        return;
+      }
       final venta = await widget.ventas.cobrar(
         _carrito,
         pago,
@@ -290,19 +394,12 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
             facturacion: anterior.facturacion,
             puedeEmitir: anterior.puedeEmitir,
             puedeAnular: anterior.puedeAnular,
-            otraVenta: (_) => NuevaVentaPage(
-              catalogo: anterior.catalogo,
-              ventas: anterior.ventas,
-              medios: anterior.medios,
-              caja: anterior.caja,
-              facturacion: anterior.facturacion,
-              puedeEmitir: anterior.puedeEmitir,
-              comprobante: anterior.comprobante,
-              contactos: anterior.contactos,
-              puedeCrearCliente: anterior.puedeCrearCliente,
-              puedeAnular: anterior.puedeAnular,
-              puedeCrear: anterior.puedeCrear,
-              puedeRebajar: anterior.puedeRebajar,
+            onEditar: anterior.alEditar,
+            onCorregir: anterior.alCorregir,
+            otraVenta: (_) => anterior.copia(
+              comprobante: anterior.corrige == null
+                  ? anterior.comprobante
+                  : null,
             ),
           ),
         ),
@@ -330,8 +427,17 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         children: [
           AppPageHeader(
             icon: Icons.point_of_sale,
-            title: 'Nueva venta',
-            subtitle: widget.comprobante?.nombre ?? 'Nota de venta',
+            title: switch ((widget.editar, widget.corrige)) {
+              (final Venta v, _) => 'Corregir ${v.numero}',
+              (_, final Venta _) => 'Cobrar de nuevo',
+              _ => 'Nueva venta',
+            },
+            subtitle: switch ((widget.editar, widget.corrige)) {
+              (Venta _, _) => 'Cambia los productos o el pago',
+              (_, final Venta v) =>
+                'Reemplaza a ${v.comprobante?.numero ?? v.numero}',
+              _ => widget.comprobante?.nombre ?? 'Nota de venta',
+            },
             trailing: IconButton(
               tooltip: 'Cerrar',
               color: Colors.white,
@@ -344,7 +450,8 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 // Dentro de la lista: en pantallas chicas no quita espacio.
-                if (widget.caja != null) _AvisoCaja(widget.caja!),
+                if (widget.caja != null && widget.editar == null)
+                  _AvisoCaja(widget.caja!),
                 CampoCodigo(
                   control: _codigo,
                   foco: _foco,
@@ -389,11 +496,13 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         ],
       ),
       bottomNavigationBar: BarraTotal(
-        etiqueta: 'Total a cobrar',
+        etiqueta: widget.editar == null ? 'Total a cobrar' : 'Nuevo total',
         total: total,
         ocupado: _cotizador.calculando || _cobrando,
         error: _cotizador.error ?? _aviso,
-        boton: _cobrando ? 'Cobrando…' : 'Cobrar',
+        boton: widget.editar == null
+            ? (_cobrando ? 'Cobrando…' : 'Cobrar')
+            : (_cobrando ? 'Guardando…' : 'Continuar'),
         // Solo se cobra lo que el servidor ya revisó.
         onPressed: cotizacion == null || _cobrando
             ? null

@@ -21,5 +21,8 @@ final class ResultadoLinea
         public readonly ?string $regla = null,
         /** Código de unidad de SUNAT (NIU, KGM…). */
         public readonly string $unidadSunat = 'NIU',
+        public readonly ?int $presentacionId = null,
+        /** Solo al corregir: si el producto declara otro IGV que el de ahora. */
+        public readonly ?string $tipoIgv = null,
     ) {}
 }

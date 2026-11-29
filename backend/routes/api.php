@@ -128,6 +128,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::delete('cuentas-por-pagar/deudas/{deuda}', 'anularDeuda');
         });
         // El permiso depende de si es un cobro o un pago: lo revisa el servicio.
+        Route::put('abonos/{abono}', 'editarAbono');
         Route::post('abonos/{abono}/anular', 'anularAbono');
     });
 
@@ -146,6 +147,10 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             Route::post('cotizar', 'cotizar');
         });
         Route::post('{venta}/anular', 'anular')->middleware('permiso:ventas.anular');
+        Route::middleware('permiso:ventas.editar')->group(function () {
+            Route::put('{venta}', 'update');
+            Route::post('{venta}/cotizar', 'cotizarCorreccion');
+        });
         // Quien vende imprime lo que acaba de cobrar.
         Route::get('{venta}/pdf', 'pdf')->middleware('permiso:ventas.ver,ventas.crear');
     });

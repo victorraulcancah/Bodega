@@ -12,6 +12,7 @@ return [
             'ver' => 'Ver las ventas',
             'crear' => 'Vender y cobrar',
             'rebajar' => 'Cambiar precios al vender',
+            'editar' => 'Corregir ventas ya cobradas',
             'anular' => 'Anular ventas',
         ]],
         'compras' => ['Compras', [

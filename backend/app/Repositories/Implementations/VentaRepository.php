@@ -12,6 +12,7 @@ class VentaRepository implements VentaRepositoryInterface
 {
     private const DETALLE = [
         'lineas.producto:id,unidad_base', 'comprobantes.notasCredito', 'abonos', 'anuladaPor:id,name',
+        'cambios.usuario:id,name',
     ];
 
     public function paginar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -79,6 +80,26 @@ class VentaRepository implements VentaRepositoryInterface
         $venta->update($data);
 
         return $venta;
+    }
+
+    public function agregarLineas(Venta $venta, array $movimientos): void
+    {
+        $venta->lineas()->createMany($movimientos);
+    }
+
+    public function reemplazarLineas(Venta $venta, array $ids): void
+    {
+        $venta->lineas()->whereKey($ids)->update(['reemplazado_el' => now()]);
+    }
+
+    public function anotarCambio(Venta $venta, array $data): void
+    {
+        $venta->cambios()->create($data);
+    }
+
+    public function yaCambiada(Venta $venta, string $referencia): bool
+    {
+        return $venta->cambios()->where('referencia_externa', $referencia)->exists();
     }
 
     private function filtradas(array $filtros): Builder

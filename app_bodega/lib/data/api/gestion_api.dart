@@ -77,6 +77,30 @@ class CuentasApi implements CuentasRepository {
   }
 
   @override
+  Future<Cuentas> pagadas(TipoCuenta tipo) async =>
+      _cuentas(await _api.obtener(tipo.ruta, {'estado': 'pagadas'}));
+
+  @override
+  Future<Cuentas> editarAbono(
+    int abonoId, {
+    required double monto,
+    required int medioId,
+    required String referencia,
+    bool? deCaja,
+    bool moverCaja = true,
+  }) async {
+    final respuesta = await _api.reemplazar('abonos/$abonoId', {
+      'monto': monto,
+      'medio_pago_id': medioId,
+      'referencia_externa': referencia,
+      'de_caja': ?deCaja,
+      'mover_caja': moverCaja,
+    });
+    await alMover?.call();
+    return _cuentas(respuesta);
+  }
+
+  @override
   Future<Cuentas> anularAbono(int abonoId) async {
     final respuesta = await _api.enviar(
       'abonos/$abonoId/anular',

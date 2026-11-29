@@ -12,11 +12,23 @@ import 'numeros.dart';
 /// Los billetes con los que se suele pagar.
 const _billetes = [10.0, 20.0, 50.0, 100.0, 200.0];
 
+/// Lo que la hoja necesita saber al corregir una venta ya cobrada.
+class CorreccionCobro {
+  /// Lo que esa venta dejó en efectivo.
+  final double efectivoAntes;
+
+  /// Si entró en el turno de caja que está abierto.
+  final bool delTurno;
+
+  const CorreccionCobro({required this.efectivoAntes, required this.delTurno});
+}
+
 /// Hoja para cobrar con uno de los [medios] de la bodega (al menos uno).
 /// Devuelve el [Pago], o null si se cierra.
 ///
 /// Con [facturacion] se puede pedir boleta o factura (empieza en [comprobante]);
 /// con [anterior] se recupera lo escrito en un intento que no se pudo guardar.
+/// Con [correccion] se cambia cómo se pagó una venta ya cobrada.
 Future<Pago?> pedirPago(
   BuildContext context, {
   required double total,
@@ -26,6 +38,7 @@ Future<Pago?> pedirPago(
   Pago? anterior,
   ContactosRepository? contactos,
   bool puedeCrearCliente = false,
+  CorreccionCobro? correccion,
 }) => showModalBottomSheet<Pago>(
   context: context,
   isScrollControlled: true,
@@ -39,6 +52,7 @@ Future<Pago?> pedirPago(
     anterior: anterior,
     contactos: contactos,
     puedeCrearCliente: puedeCrearCliente,
+    correccion: correccion,
   ),
 );
 
@@ -50,6 +64,7 @@ class _CobroSheet extends StatefulWidget {
   final Pago? anterior;
   final ContactosRepository? contactos;
   final bool puedeCrearCliente;
+  final CorreccionCobro? correccion;
 
   const _CobroSheet({
     required this.total,
@@ -59,6 +74,7 @@ class _CobroSheet extends StatefulWidget {
     required this.anterior,
     required this.contactos,
     required this.puedeCrearCliente,
+    required this.correccion,
   });
 
   @override
@@ -82,10 +98,28 @@ class _CobroSheetState extends State<_CobroSheet> {
       ? _anterior?.comprobante?.tipo ?? widget.comprobante
       : null;
 
-  /// Empieza con el pago exacto.
+  /// Empieza con el pago exacto; al corregir, con lo que se había recibido.
   late final _recibido = TextEditingController(
-    text: widget.total.toStringAsFixed(2),
+    text: switch (_anterior?.recibido) {
+      final double antes
+          when widget.correccion != null && antes >= widget.total =>
+        antes.toStringAsFixed(2),
+      _ => widget.total.toStringAsFixed(2),
+    },
   );
+
+  /// Al corregir una venta de otro turno: si la diferencia se mueve en la caja.
+  bool _moverCaja = true;
+
+  /// Cuánto efectivo cambia con la corrección de una venta de otro turno.
+  double get _diferencia {
+    final correccion = widget.correccion;
+    if (correccion == null || correccion.delTurno) return 0;
+
+    final ahora = _medio.tipo == TipoPago.efectivo ? widget.total : 0.0;
+    return ahora - correccion.efectivoAntes;
+  }
+
   late final _cliente = TextEditingController(text: _anterior?.cliente);
   late final _datos = ClienteControl(_anterior?.comprobante);
 
@@ -123,7 +157,17 @@ class _CobroSheetState extends State<_CobroSheet> {
   /// Vale mientras no se haya escrito otro nombre encima.
   int? get _clienteId {
     final elegido = _elegido;
-    if (elegido == null || (!_fiado && _comprobante == null)) return null;
+    if (elegido == null) {
+      // Al corregir sigue el mismo cliente mientras no se cambie el nombre.
+      final antes = _anterior;
+      return widget.correccion != null &&
+              _fiado &&
+              antes?.cliente != null &&
+              _cliente.text.trim() == antes!.cliente
+          ? antes.clienteId
+          : null;
+    }
+    if (!_fiado && _comprobante == null) return null;
     final escrito = _pideDeudor ? _cliente.text : _datos.nombre.text;
     return escrito.trim() == elegido.nombre ? elegido.id : null;
   }
@@ -147,6 +191,7 @@ class _CobroSheetState extends State<_CobroSheet> {
       comprobante: tipo == null
           ? null
           : _datos.datos(tipo, fiado: _fiado, conNombre: _conNombre),
+      moverCaja: _moverCaja,
     );
   }
 
@@ -233,7 +278,10 @@ class _CobroSheetState extends State<_CobroSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Cobrar', style: theme.textTheme.titleLarge),
+            Text(
+              widget.correccion == null ? 'Cobrar' : 'Cómo se pagó',
+              style: theme.textTheme.titleLarge,
+            ),
             Text(
               formatMoney(widget.total),
               style: theme.textTheme.displaySmall?.copyWith(
@@ -330,6 +378,17 @@ class _CobroSheetState extends State<_CobroSheet> {
                 ),
               ],
             },
+            if (_diferencia.abs() >= 0.005)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${_diferencia > 0 ? 'Entran a' : 'Salen de'} la caja de '
+                  'ahora ${formatMoney(_diferencia.abs())}',
+                ),
+                subtitle: const Text('Apágalo si solo estaba mal anotado.'),
+                value: _moverCaja,
+                onChanged: (v) => setState(() => _moverCaja = v),
+              ),
             if (problema != null) ...[
               const SizedBox(height: 8),
               Text(problema, style: TextStyle(color: theme.colorScheme.error)),
@@ -339,7 +398,11 @@ class _CobroSheetState extends State<_CobroSheet> {
               onPressed: problema == null
                   ? () => Navigator.pop(context, pago)
                   : null,
-              child: const Text('Confirmar venta'),
+              child: Text(
+                widget.correccion == null
+                    ? 'Confirmar venta'
+                    : 'Guardar cambios',
+              ),
             ),
           ],
         ),

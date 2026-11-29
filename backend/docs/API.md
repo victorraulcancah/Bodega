@@ -246,6 +246,7 @@ Se pide al cobrar (campo `comprobante` en `POST /ventas`) o después, con `POST 
 | `ganancias.ver` | Ver costos y ganancias; sin él llegan como `null` |
 | `ventas.crear` | Vender y cotizar |
 | `ventas.rebajar` | Cobrar un precio distinto al de lista |
+| `ventas.editar` | Corregir ventas ya cobradas |
 | `compras.crear` | Registrar compras |
 | `productos.crear` | Crear productos, marcas, categorías y asignar códigos |
 | `comprobantes.emitir` | Emitir boletas, facturas y notas |
@@ -348,7 +349,8 @@ El tiempo real es solo un aviso: al reconectar, vuelve a consultar la API.
 | GET | `/reportes/ganancias?desde=&hasta=` | `ganancias.ver` |
 | GET | `/reportes/dashboard` | `dashboard.ver` (cada cifra es `null` si el rol no la ve) |
 
-Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_compra` y `ajuste` (con signo).
+Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_compra`, `correccion_venta` y `ajuste`
+(con signo).
 
 ## 16. Imprimir y escuchar cambios
 
@@ -356,3 +358,27 @@ Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_com
 - `GET /tiempo-real`: `{ "clave", "puerto", "seguro", "canal" }` para conectarse a Reverb en el mismo servidor, o
   `data: null` si no está configurado. El canal se autoriza en `POST /broadcasting/auth`.
 - Para que lleguen los avisos Reverb debe estar encendido: `php artisan reverb:start`.
+
+## 17. Corregir lo cobrado
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/ventas/{id}/cotizar` | `ventas.editar`: cómo quedaría, con `del_turno` |
+| PUT | `/ventas/{id}` | `ventas.editar` |
+| PUT | `/abonos/{id}` | `cuentas-por-cobrar.cobrar` o `cuentas-por-pagar.pagar` |
+| GET | `/cuentas-por-cobrar?estado=pagadas`, `/cuentas-por-pagar?estado=pagadas` | `.ver`: lo que ya se terminó de pagar |
+
+**Venta.** Solo notas de venta vigentes; con boleta o factura se anula y se vuelve a cobrar. El cuerpo es como el de
+`POST /ventas` (sin `comprobante`) y cada línea es:
+
+- una que ya tenía: `{ "linea_id" }`, con `cantidad` o `precio` si cambian (mantiene su precio; lo suelto no cambia:
+  se quita y se agrega de nuevo);
+- una nueva: igual que al vender.
+
+Las que no se envían vuelven al stock. La respuesta trae `cambios` (quién, cuándo, total y medio anteriores). Si ya se
+cobró parte de un fiado, debe seguir fiado al mismo cliente y no bajar de lo cobrado.
+
+**Abono.** `{ "monto", "medio_pago_id", "de_caja"?, "referencia_externa" }`. Queda un abono nuevo y el anterior anulado.
+
+**Caja.** Si la venta o el abono son del turno abierto, la caja se ajusta sola. Si son de otro, ese turno no cambia y
+la diferencia en efectivo entra o sale del actual, salvo que se envíe `"mover_caja": false` (solo estaba mal anotado).

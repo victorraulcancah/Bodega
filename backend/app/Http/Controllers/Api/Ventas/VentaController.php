@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\Ventas;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AnularRequest;
+use App\Http\Requests\Ventas\CotizarCorreccionRequest;
 use App\Http\Requests\Ventas\CotizarVentaRequest;
+use App\Http\Requests\Ventas\EditarVentaRequest;
 use App\Http\Requests\Ventas\EmitirDeVentaRequest;
 use App\Http\Requests\Ventas\StoreVentaRequest;
 use App\Http\Resources\CotizacionLineaResource;
@@ -70,6 +72,27 @@ class VentaController extends Controller
             'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
         ]]);
+    }
+
+    /** Cómo quedaría la venta corregida, antes de guardarla. */
+    public function cotizarCorreccion(CotizarCorreccionRequest $request, Venta $venta): JsonResponse
+    {
+        $cotizacion = $this->ventas->cotizarCorreccion($request->user(), $venta, $request->validated());
+
+        return response()->json(['data' => [
+            'total' => $cotizacion['total'],
+            'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
+            'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
+            // Si es de otro turno, la app pregunta si el dinero se mueve ahora.
+            'del_turno' => $cotizacion['del_turno'],
+        ]]);
+    }
+
+    public function update(EditarVentaRequest $request, Venta $venta): VentaResource
+    {
+        return new VentaResource(
+            $this->ventas->editar($request->user(), $venta, $request->validated()),
+        );
     }
 
     /** Boleta o factura de una venta que quedó como nota de venta. */

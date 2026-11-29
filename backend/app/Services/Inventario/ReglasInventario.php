@@ -3,6 +3,7 @@
 namespace App\Services\Inventario;
 
 use App\Enums\ModoSuelto;
+use App\Models\Movimiento;
 use App\Models\Presentacion;
 use App\Models\Producto;
 
@@ -72,6 +73,7 @@ class ReglasInventario
             round($cantidad * $presentacion->factor, 3),
             round($cantidad * $precio, 2),
             unidadSunat: $presentacion->codigo_sunat,
+            presentacionId: $presentacion->id,
         );
     }
 
@@ -110,7 +112,61 @@ class ReglasInventario
             regla: $regla,
             // Lo suelto se declara en la unidad que se pesó o midió.
             unidadSunat: $producto->unidad_base->codigoSunat(),
+            presentacionId: $suelta->id,
         );
+    }
+
+    /**
+     * Corrige cuántas se llevó de una línea ya vendida: mantiene el precio que
+     * se cobró (o el nuevo que se indique) y el costo de aquella venta. La línea
+     * anterior ya debe haber vuelto al stock con [devolver].
+     */
+    public function recontar(
+        Producto $producto,
+        Movimiento $linea,
+        float $cantidad,
+        float $precio,
+    ): ResultadoLinea {
+        $factor = $linea->unidades_base / $linea->cantidad;
+        // Solo lo suelto a granel admite decimales; empaques y unidades van enteros.
+        $admiteDecimales = $producto->unidad_base->fraccionable() && abs($factor - 1) < self::TOLERANCIA;
+
+        if ($cantidad <= 0) {
+            throw new ErrorInventario('Escribe una cantidad mayor que cero.');
+        }
+
+        if (! $admiteDecimales && abs($cantidad - round($cantidad)) > self::TOLERANCIA / 10) {
+            throw new ErrorInventario("\"{$linea->presentacion_nombre}\" se cuenta en números enteros.");
+        }
+
+        $unidades = round($cantidad * $factor, 3);
+        $costo = $this->costoVendido($linea);
+        $valor = $producto->stock * $producto->costo_promedio - $unidades * $costo;
+
+        $resultado = $this->sacar(
+            $producto,
+            $linea->presentacion_nombre,
+            $cantidad,
+            $unidades,
+            round($cantidad * $precio, 2),
+            unidadSunat: $linea->codigo_sunat ?? 'NIU',
+            presentacionId: $linea->presentacion_id,
+            costo: $costo,
+            tipoIgv: $linea->tipo_igv,
+        );
+
+        // Sale al costo con el que había vuelto: el promedio queda como estaba.
+        if ($producto->stock > 0 && $valor > 0) {
+            $producto->costo_promedio = round($valor / $producto->stock, 6);
+        }
+
+        return $resultado;
+    }
+
+    /** Lo que costó cada unidad base de una línea vendida. */
+    public function costoVendido(Movimiento $linea): float
+    {
+        return max(0, ($linea->importe - (float) $linea->ganancia) / $linea->unidades_base);
     }
 
     /**
@@ -187,6 +243,9 @@ class ReglasInventario
         bool $suelto = false,
         ?string $regla = null,
         string $unidadSunat = 'NIU',
+        ?int $presentacionId = null,
+        ?float $costo = null,
+        ?string $tipoIgv = null,
     ): ResultadoLinea {
         if ($salen > $producto->stock + self::TOLERANCIA) {
             $simbolo = $producto->unidad_base->simbolo();
@@ -207,10 +266,12 @@ class ReglasInventario
             importe: $importe,
             stockResultante: $producto->stock,
             costoPromedio: $producto->costo_promedio,
-            ganancia: round($importe - $salen * $producto->costo_promedio, 2),
+            ganancia: round($importe - $salen * ($costo ?? $producto->costo_promedio), 2),
             suelto: $suelto,
             regla: $regla,
             unidadSunat: $unidadSunat,
+            presentacionId: $presentacionId,
+            tipoIgv: $tipoIgv,
         );
     }
 

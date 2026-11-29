@@ -22,6 +22,12 @@ import '../widgets/numeros.dart';
 
 final _dia = DateFormat('dd/MM/yyyy');
 
+/// Lo abonado en los documentos de una persona.
+double _abonado(CuentaPersona persona) => persona.documentos.fold(
+  0,
+  (suma, d) => suma + d.abonos.fold(0, (s, a) => s + a.monto),
+);
+
 /// Cuentas por cobrar o por pagar: quién debe cuánto, y sus abonos.
 class CuentasPage extends StatefulWidget {
   final AppModulo modulo;
@@ -51,6 +57,9 @@ class _CuentasPageState extends State<CuentasPage> {
   Cuentas? _datos;
   String? _error;
 
+  /// Muestra lo que ya se terminó de pagar, para poder corregirlo.
+  bool _pagadas = false;
+
   bool get _cobrar => widget.tipo == TipoCuenta.cobrar;
 
   @override
@@ -60,13 +69,25 @@ class _CuentasPageState extends State<CuentasPage> {
   }
 
   Future<void> _cargar() async {
+    final pagadas = _pagadas;
     setState(() => _error = null);
     try {
-      final datos = await widget.cuentas.pendientes(widget.tipo);
-      if (mounted) setState(() => _datos = datos);
+      final datos = pagadas
+          ? await widget.cuentas.pagadas(widget.tipo)
+          : await widget.cuentas.pendientes(widget.tipo);
+      // Pudo cambiar de vista mientras respondía.
+      if (mounted && pagadas == _pagadas) setState(() => _datos = datos);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.mensaje);
+      if (mounted && pagadas == _pagadas) setState(() => _error = e.mensaje);
     }
+  }
+
+  Future<void> _mostrar(bool pagadas) {
+    setState(() {
+      _pagadas = pagadas;
+      _datos = null;
+    });
+    return _cargar();
   }
 
   void _actualizar(Cuentas datos) => setState(() => _datos = datos);
@@ -77,6 +98,7 @@ class _CuentasPageState extends State<CuentasPage> {
         pagina: widget,
         contactoId: persona.contactoId,
         inicial: _datos!,
+        pagadas: _pagadas,
         onCambio: _actualizar,
       ),
     ),
@@ -84,6 +106,8 @@ class _CuentasPageState extends State<CuentasPage> {
 
   /// Desde "Acciones": elegir a quién y abonarle.
   Future<void> _elegirYAbonar() async {
+    if (_pagadas) await _mostrar(false);
+    if (!mounted) return;
     final personas = [
       for (final p in _datos?.personas ?? const <CuentaPersona>[])
         if (p.contactoId != null) p,
@@ -117,7 +141,12 @@ class _CuentasPageState extends State<CuentasPage> {
       titulo: 'Nueva deuda',
       builder: (_) => _FormularioDeuda(pagina: widget),
     );
-    if (nuevas != null && mounted) _actualizar(nuevas);
+    if (nuevas == null || !mounted) return;
+    // Lo que responde es lo pendiente.
+    setState(() {
+      _pagadas = false;
+      _datos = nuevas;
+    });
   }
 
   Widget _contenido() {
@@ -141,7 +170,11 @@ class _CuentasPageState extends State<CuentasPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_cobrar ? 'Te deben' : 'Debes'),
+                Text(
+                  _pagadas
+                      ? (_cobrar ? 'Ya cobrado' : 'Ya pagado')
+                      : (_cobrar ? 'Te deben' : 'Debes'),
+                ),
                 Text(
                   formatMoney(datos.total),
                   style: theme.textTheme.headlineMedium?.copyWith(
@@ -155,8 +188,10 @@ class _CuentasPageState extends State<CuentasPage> {
           if (datos.personas.isEmpty)
             AppEmptyState(
               icon: widget.modulo.icono,
-              title: 'Todo al día',
-              message: _cobrar
+              title: _pagadas ? 'Nada pagado todavía' : 'Todo al día',
+              message: _pagadas
+                  ? 'Lo que se termine de pagar aparecerá aquí.'
+                  : _cobrar
                   ? 'Lo que vendas fiado aparecerá aquí.'
                   : 'Las compras al crédito aparecerán aquí.',
             ),
@@ -171,12 +206,13 @@ class _CuentasPageState extends State<CuentasPage> {
                   subtitle: Text(
                     [
                       '${persona.documentos.length} '
-                          '${persona.documentos.length == 1 ? 'pendiente' : 'pendientes'}',
+                          '${_pagadas ? 'pagada' : 'pendiente'}'
+                          '${persona.documentos.length == 1 ? '' : 's'}',
                       ?persona.telefono,
                     ].join(' · '),
                   ),
                   trailing: Text(
-                    formatMoney(persona.saldo),
+                    formatMoney(_pagadas ? _abonado(persona) : persona.saldo),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -198,6 +234,23 @@ class _CuentasPageState extends State<CuentasPage> {
             icon: widget.modulo.iconoActivo,
             title: widget.modulo.titulo,
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final pagadas in const [false, true])
+                    ChoiceChip(
+                      label: Text(pagadas ? 'Pagadas' : 'Pendientes'),
+                      selected: _pagadas == pagadas,
+                      onSelected: (_) => _mostrar(pagadas),
+                    ),
+                ],
+              ),
+            ),
+          ),
           Expanded(child: _contenido()),
         ],
       ),
@@ -217,12 +270,14 @@ class _CuentaPersonaPage extends StatefulWidget {
   final CuentasPage pagina;
   final int? contactoId;
   final Cuentas inicial;
+  final bool pagadas;
   final ValueChanged<Cuentas> onCambio;
 
   const _CuentaPersonaPage({
     required this.pagina,
     required this.contactoId,
     required this.inicial,
+    required this.pagadas,
     required this.onCambio,
   });
 
@@ -235,11 +290,29 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
 
   CuentasPage get _pagina => widget.pagina;
 
-  /// Muestra cómo quedó; sin saldo se vuelve a la lista.
-  void _aplicar(Cuentas nuevas) {
+  /// Muestra cómo quedó (cada cambio responde lo pendiente); si ya no queda
+  /// nada de esta persona en la vista, se vuelve a la lista.
+  Future<void> _aplicar(Cuentas pendientes) async {
+    final nuevas = widget.pagadas
+        ? await _pagina.cuentas.pagadas(_pagina.tipo)
+        : pendientes;
+    if (!mounted) return;
+
+    final antes = _datos.de(widget.contactoId)?.documentos.length ?? 0;
+    final ahora = nuevas.de(widget.contactoId)?.documentos.length ?? 0;
     widget.onCambio(nuevas);
-    if (nuevas.de(widget.contactoId) == null) {
-      avisar(context, 'Cuenta saldada.');
+
+    if (ahora < antes) {
+      avisar(
+        context,
+        widget.pagadas
+            ? 'Volvió a pendientes.'
+            : ahora == 0
+            ? 'Cuenta saldada: queda en Pagadas.'
+            : 'Quedó en Pagadas.',
+      );
+    }
+    if (ahora == 0) {
       Navigator.pop(context);
     } else {
       setState(() => _datos = nuevas);
@@ -261,7 +334,7 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
 
     try {
       final nuevas = await tarea();
-      if (mounted) _aplicar(nuevas);
+      if (mounted) await _aplicar(nuevas);
     } on ApiException catch (e) {
       if (mounted) avisar(context, e.mensaje);
     }
@@ -269,7 +342,22 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
 
   Future<void> _abonar(CuentaPersona persona) async {
     final nuevas = await pedirAbono(context, pagina: _pagina, persona: persona);
-    if (nuevas != null && mounted) _aplicar(nuevas);
+    if (nuevas != null && mounted) await _aplicar(nuevas);
+  }
+
+  Future<void> _cambiar(Abono abono) async {
+    final nuevas = await abrirFormulario<Cuentas>(
+      context,
+      titulo: 'Cambiar ${_pagina.tipo.abono}',
+      builder: (_) => _FormularioAbono(pagina: _pagina, abono: abono),
+    );
+    if (nuevas == null || !mounted) return;
+
+    try {
+      await _aplicar(nuevas);
+    } on ApiException catch (e) {
+      if (mounted) avisar(context, e.mensaje);
+    }
   }
 
   @override
@@ -286,7 +374,9 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
           AppPageHeader(
             icon: _pagina.modulo.iconoActivo,
             title: persona.nombre,
-            subtitle: 'Debe ${formatMoney(persona.saldo)}',
+            subtitle: widget.pagadas
+                ? 'Pagado ${formatMoney(_abonado(persona))}'
+                : 'Debe ${formatMoney(persona.saldo)}',
             trailing: IconButton(
               tooltip: 'Cerrar',
               color: Colors.white,
@@ -331,7 +421,7 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
                                 ),
                               ),
                               Text(
-                                formatMoney(d.saldo),
+                                formatMoney(widget.pagadas ? d.total : d.saldo),
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -349,18 +439,32 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
                               subtitle: Text(_dia.format(a.fecha)),
                               trailing: !_pagina.puedeAbonar
                                   ? null
-                                  : IconButton(
-                                      tooltip: 'Anular $abono',
-                                      icon: const Icon(Icons.undo),
-                                      onPressed: () => _hacer(
-                                        '¿Anular este $abono?',
-                                        'Vuelve a quedar pendiente '
-                                            '${formatMoney(a.monto)}.',
-                                        () => _pagina.cuentas.anularAbono(a.id),
-                                      ),
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Cambiar $abono',
+                                          icon: const Icon(Icons.edit_outlined),
+                                          onPressed: () => _cambiar(a),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Anular $abono',
+                                          icon: const Icon(Icons.undo),
+                                          onPressed: () => _hacer(
+                                            '¿Anular este $abono?',
+                                            'Vuelve a quedar pendiente '
+                                                '${formatMoney(a.monto)}.',
+                                            () => _pagina.cuentas.anularAbono(
+                                              a.id,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                             ),
-                          if (d.manual && _pagina.puedeAbonar)
+                          if (d.manual &&
+                              _pagina.puedeAbonar &&
+                              !widget.pagadas)
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton.icon(
@@ -382,7 +486,8 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
           ),
         ],
       ),
-      bottomNavigationBar: !_pagina.puedeAbonar || persona.contactoId == null
+      bottomNavigationBar:
+          widget.pagadas || !_pagina.puedeAbonar || persona.contactoId == null
           ? null
           : SafeArea(
               child: Padding(
@@ -411,11 +516,13 @@ Future<Cuentas?> pedirAbono(
   builder: (_) => _FormularioAbono(pagina: pagina, persona: persona),
 );
 
+/// Registra un abono a una [persona] o corrige un [abono] ya hecho.
 class _FormularioAbono extends StatefulWidget {
   final CuentasPage pagina;
-  final CuentaPersona persona;
+  final CuentaPersona? persona;
+  final Abono? abono;
 
-  const _FormularioAbono({required this.pagina, required this.persona});
+  const _FormularioAbono({required this.pagina, this.persona, this.abono});
 
   @override
   State<_FormularioAbono> createState() => _FormularioAbonoState();
@@ -423,7 +530,7 @@ class _FormularioAbono extends StatefulWidget {
 
 class _FormularioAbonoState extends State<_FormularioAbono> {
   late final _monto = TextEditingController(
-    text: widget.persona.saldo.toStringAsFixed(2),
+    text: (widget.abono?.monto ?? widget.persona!.saldo).toStringAsFixed(2),
   );
 
   /// Para no abonar dos veces si se reintenta.
@@ -431,9 +538,25 @@ class _FormularioAbonoState extends State<_FormularioAbono> {
   List<MedioPago>? _medios;
   MedioPago? _medio;
   String? _error;
-  bool _deCaja = true;
+  late bool _deCaja = widget.abono?.enEfectivo ?? true;
+
+  /// Al corregir uno de otro turno: si la diferencia se mueve en la caja.
+  bool _moverCaja = true;
 
   bool get _pagar => widget.pagina.tipo == TipoCuenta.pagar;
+
+  /// Cuánto efectivo de la caja cambia con la corrección.
+  double get _diferencia {
+    final abono = widget.abono;
+    final medio = _medio;
+    if (abono == null || medio == null) return 0;
+
+    final antes = abono.enEfectivo ? abono.monto : 0.0;
+    final ahora = medio.tipo == TipoPago.efectivo && (!_pagar || _deCaja)
+        ? leerNumero(_monto.text) ?? 0
+        : 0.0;
+    return ahora - antes;
+  }
 
   @override
   void initState() {
@@ -450,7 +573,9 @@ class _FormularioAbonoState extends State<_FormularioAbono> {
       if (!mounted) return;
       setState(() {
         _medios = medios;
-        _medio = medios.firstOrNull;
+        _medio =
+            medios.where((m) => m.id == widget.abono?.medioId).firstOrNull ??
+            medios.firstOrNull;
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.mensaje);
@@ -467,30 +592,50 @@ class _FormularioAbonoState extends State<_FormularioAbono> {
     final monto = leerNumero(_monto.text) ?? 0;
     if (monto <= 0) throw const ApiException('Escribe cuánto.');
 
-    final cuentas = await widget.pagina.cuentas.abonar(
-      widget.pagina.tipo,
-      contactoId: widget.persona.contactoId!,
-      monto: monto,
-      medioId: _medio!.id,
-      referencia: _referencia,
-      deCaja: _pagar && _medio!.tipo == TipoPago.efectivo && _deCaja,
-    );
+    final deCaja = _pagar && _medio!.tipo == TipoPago.efectivo && _deCaja;
+    final abono = widget.abono;
+    final cuentas = abono == null
+        ? await widget.pagina.cuentas.abonar(
+            widget.pagina.tipo,
+            contactoId: widget.persona!.contactoId!,
+            monto: monto,
+            medioId: _medio!.id,
+            referencia: _referencia,
+            deCaja: deCaja,
+          )
+        : await widget.pagina.cuentas.editarAbono(
+            abono.id,
+            monto: monto,
+            medioId: _medio!.id,
+            referencia: _referencia,
+            deCaja: _pagar ? deCaja : null,
+            moverCaja: _moverCaja,
+          );
     if (mounted) Navigator.pop(context, cuentas);
   }
 
   @override
   Widget build(BuildContext context) {
     final medios = _medios;
+    final abono = widget.abono;
+    final diferencia = _diferencia;
+    // Un cobro de más entra a la caja; un pago de más sale de ella.
+    final entra = _pagar ? diferencia < 0 : diferencia > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Debe ${formatMoney(widget.persona.saldo)}'),
+        Text(
+          abono == null
+              ? 'Debe ${formatMoney(widget.persona!.saldo)}'
+              : 'Era ${formatMoney(abono.monto)} en ${abono.medio}',
+        ),
         const SizedBox(height: 12),
         TextField(
           key: const Key('abono-monto'),
           controller: _monto,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Monto',
             prefixText: 'S/ ',
@@ -518,9 +663,24 @@ class _FormularioAbonoState extends State<_FormularioAbono> {
             value: _deCaja,
             onChanged: (v) => setState(() => _deCaja = v),
           ),
+        if (abono != null && !abono.delTurno && diferencia.abs() >= 0.005)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '${entra ? 'Entran a' : 'Salen de'} la caja de ahora '
+              '${formatMoney(diferencia.abs())}',
+            ),
+            subtitle: const Text('Apágalo si solo estaba mal anotado.'),
+            value: _moverCaja,
+            onChanged: (v) => setState(() => _moverCaja = v),
+          ),
         const SizedBox(height: 16),
         BotonEnviar(
-          texto: _pagar ? 'Guardar pago' : 'Guardar cobro',
+          texto: abono != null
+              ? 'Guardar cambios'
+              : _pagar
+              ? 'Guardar pago'
+              : 'Guardar cobro',
           enviar: _medio == null ? null : _guardar,
         ),
       ],

@@ -98,12 +98,22 @@ class Abono {
   final double monto;
   final String medio;
   final DateTime fecha;
+  final int? medioId;
+
+  /// Si ese dinero pasó por la caja en efectivo.
+  final bool enEfectivo;
+
+  /// Si se anotó en el turno de caja que está abierto.
+  final bool delTurno;
 
   const Abono({
     required this.id,
     required this.monto,
     required this.medio,
     required this.fecha,
+    this.medioId,
+    this.enEfectivo = false,
+    this.delTurno = true,
   });
 }
 

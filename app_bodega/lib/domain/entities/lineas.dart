@@ -30,11 +30,15 @@ class LineaVenta {
   /// Lo que el servidor calculó al pesarlo.
   final double? importeSuelto;
 
+  /// Al corregir una venta: la línea que ya tenía, que mantiene su precio.
+  final int? lineaId;
+
   const LineaVenta({
     required this.producto,
     required this.presentacion,
     required this.cantidad,
     this.precio,
+    this.lineaId,
   }) : suelto = null,
        importeSuelto = null;
 
@@ -44,6 +48,7 @@ class LineaVenta {
     required this.cantidad,
     required PedidoSuelto this.suelto,
     required double importe,
+    this.lineaId,
   }) : precio = null,
        importeSuelto = importe;
 
@@ -60,6 +65,7 @@ class LineaVenta {
     presentacion: presentacion,
     cantidad: nueva,
     precio: precio,
+    lineaId: lineaId,
   );
 }
 

@@ -8,7 +8,15 @@ class Cotizacion {
 
   final List<LineaCotizada> lineas;
 
-  const Cotizacion({required this.total, required this.lineas, this.ganancia});
+  /// Al corregir una venta: si entró en el turno de caja que está abierto.
+  final bool delTurno;
+
+  const Cotizacion({
+    required this.total,
+    required this.lineas,
+    this.ganancia,
+    this.delTurno = true,
+  });
 }
 
 class LineaCotizada {

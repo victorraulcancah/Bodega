@@ -24,7 +24,7 @@ const todos = {
   'comprobantes.emitir', 'ventas.anular', 'compras.anular', 'productos.editar',
   'almacen.ajustar', 'lista-de-precios.editar', 'clientes.crear',
   'proveedores.crear', 'cuentas-por-cobrar.cobrar',
-  'cuentas-por-pagar.pagar', //
+  'cuentas-por-pagar.pagar', 'ventas.editar', //
 };
 
 /// Los de un vendedor sin rol propio.
@@ -169,6 +169,26 @@ Json _cuentas(int contacto, String nombre, String concepto, num saldo) => {
   ],
 };
 
+/// Un fiado que se terminó de cobrar con Yape.
+Json _pagada() {
+  final json = _cuentas(1, 'Rosa Quispe', 'NV-000008', 20);
+  final persona = (json['cuentas'] as List).first as Json..['saldo'] = 0;
+  (persona['documentos'] as List).first as Json
+    ..['saldo'] = 0
+    ..['abonos'] = <Json>[
+      {
+        'id': 4,
+        'monto': 20,
+        'medio': 'Yape',
+        'medio_pago_id': 2,
+        'fecha': '2026-11-27 12:00:00',
+        'en_efectivo': false,
+        'del_turno': true,
+      },
+    ];
+  return json;
+}
+
 Json _comprobante(
   int id,
   String tipo,
@@ -265,6 +285,15 @@ class ServidorFalso {
   final cuentas = <String, Json>{
     'cuentas-por-cobrar': _cuentas(1, 'Rosa Quispe', 'NV-000009', 30),
     'cuentas-por-pagar': _cuentas(2, 'Distribuidora Sur', 'Compra', 185),
+  };
+
+  /// Si las ventas que se corrigen son del turno de caja abierto.
+  bool delTurno = true;
+
+  /// Lo que ya se terminó de pagar.
+  final pagadas = <String, Json>{
+    'cuentas-por-cobrar': _pagada(),
+    'cuentas-por-pagar': {'total': 0, 'cuentas': <Json>[]},
   };
 
   /// Los de la lista de comprobantes, por id.
@@ -414,6 +443,7 @@ class ServidorFalso {
       }
       total += importe;
       lineas.add({
+        'presentacion_id': suelto != null ? 12 : linea['presentacion_id'],
         'producto_id': producto['id'],
         'producto': producto['nombre'],
         'unidad_base': producto['unidad_base'],
@@ -431,6 +461,49 @@ class ServidorFalso {
     return (
       lineas: lineas,
       total: double.parse(total.toStringAsFixed(2)),
+      error: null,
+    );
+  }
+
+  /// Cómo quedaría una venta corregida.
+  ({List<Json> lineas, double total, String? error}) _corregir(
+    Json venta,
+    Json cuerpo,
+  ) {
+    final lineas = <Json>[];
+
+    for (final linea in (cuerpo['lineas'] as List).cast<Json>()) {
+      if (linea['linea_id'] != null) {
+        final antes = (venta['lineas'] as List).cast<Json>().firstWhere(
+          (l) => l['id'] == linea['linea_id'],
+        );
+        final cantidad =
+            (linea['cantidad'] as num?) ?? antes['cantidad'] as num;
+        final precio = (antes['importe'] as num) / (antes['cantidad'] as num);
+        lineas.add({
+          ...antes,
+          'cantidad': cantidad,
+          'importe': antes['suelto'] == true
+              ? antes['importe']
+              : cantidad * precio,
+          'stock_resultante': 1,
+        });
+      } else {
+        final c = _calcular({
+          'lineas': [linea],
+        });
+        if (c.error != null) return c;
+        lineas.add({
+          ...c.lineas.single,
+          'id': 100 + lineas.length,
+          'tipo': 'venta',
+          'fecha': '2026-11-28 12:00:00',
+        });
+      }
+    }
+    return (
+      lineas: lineas,
+      total: lineas.fold<double>(0, (s, l) => s + (l['importe'] as num)),
       error: null,
     );
   }
@@ -516,7 +589,11 @@ class ServidorFalso {
       case 'GET compras':
         return json({'data': compras});
       case 'GET cuentas-por-cobrar' || 'GET cuentas-por-pagar':
-        return json({'data': cuentas[ruta]});
+        return json({
+          'data': p.consulta['estado'] == 'pagadas'
+              ? pagadas[ruta]
+              : cuentas[ruta],
+        });
       case 'POST cuentas-por-cobrar/cobros' || 'POST cuentas-por-pagar/pagos':
         final cual = ruta.substring(0, ruta.lastIndexOf('/'));
         final persona = (cuentas[cual]!['cuentas'] as List).first as Json;
@@ -537,6 +614,48 @@ class ServidorFalso {
         return json({'data': cuentas[cual]});
       case 'POST cuentas-por-pagar/deudas':
         return json({'data': cuentas['cuentas-por-pagar']}, 201);
+    }
+
+    final venta = RegExp(r'^ventas/(\d+)(/cotizar)?$').firstMatch(ruta);
+    if (venta != null && p.metodo == (venta[2] == null ? 'PUT' : 'POST')) {
+      final actual = ventas.firstWhere((v) => v['id'] == int.parse(venta[1]!));
+      final c = _corregir(actual, p.cuerpo!);
+      if (c.error != null) return invalido('lineas.0', c.error!);
+      if (venta[2] != null) {
+        return json({
+          'data': {
+            'total': c.total,
+            'ganancia': 1,
+            'lineas': c.lineas,
+            'del_turno': delTurno,
+          },
+        });
+      }
+      final antes = actual['medio_pago'] as Json;
+      actual['cambios'] = [
+        {
+          'fecha': '2026-11-28 12:00:00',
+          'por': 'Ana Prueba',
+          'total_anterior': actual['total'],
+          'medio_anterior': antes['nombre'],
+        },
+      ];
+      actual
+        ..['lineas'] = c.lineas
+        ..['total'] = c.total
+        ..['medio_pago'] = medios.firstWhere(
+          (m) => m['id'] == p.cuerpo!['medio_pago_id'],
+        )
+        ..['recibido'] = p.cuerpo!['recibido']
+        ..['vuelto'] = 0
+        ..['cliente'] = p.cuerpo!['cliente'];
+      return json({'data': actual});
+    }
+
+    if (p.metodo == 'PUT' && RegExp(r'^abonos/\d+$').hasMatch(ruta)) {
+      // Con menos monto la venta vuelve a deber.
+      pagadas['cuentas-por-cobrar'] = {'total': 0, 'cuentas': <Json>[]};
+      return json({'data': cuentas['cuentas-por-cobrar']});
     }
 
     if (RegExp(r'^abonos/\d+/anular$').hasMatch(ruta)) {
@@ -724,8 +843,13 @@ class ServidorFalso {
           'total': c.total,
           'ganancia': 1,
           'lineas': [
-            for (final l in c.lineas)
-              {...l, 'tipo': 'venta', 'fecha': '2026-11-28 10:00:00'},
+            for (final (i, l) in c.lineas.indexed)
+              {
+                ...l,
+                'id': i + 1,
+                'tipo': 'venta',
+                'fecha': '2026-11-28 10:00:00',
+              },
           ],
         };
         ventas.insert(0, venta);

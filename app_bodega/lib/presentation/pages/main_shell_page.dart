@@ -129,26 +129,37 @@ class _MainShellPageState extends State<MainShellPage> {
       ? _datos.facturacion
       : null;
 
+  NuevaVentaPage _mostrador({
+    int? productoId,
+    bool escanear = false,
+    TipoComprobante? comprobante,
+  }) => NuevaVentaPage(
+    facturacion: _facturacion,
+    puedeEmitir: _puedeEmitir,
+    comprobante: comprobante,
+    contactos: _clientes,
+    puedeCrearCliente: _usuario.puede('clientes.crear'),
+    puedeAnular: _usuario.puede('ventas.anular'),
+    puedeEditar: _usuario.puede('ventas.editar'),
+    catalogo: _datos.catalogo,
+    ventas: _datos.ventas,
+    medios: _datos.medios,
+    caja: _usuario.puede('caja.ver') ? _datos.caja : null,
+    puedeCrear: _usuario.puede('productos.crear'),
+    puedeRebajar: _usuario.puede('ventas.rebajar'),
+    productoInicial: productoId,
+    escanearAlAbrir: escanear,
+  );
+
   void _vender({
     int? productoId,
     bool escanear = false,
     TipoComprobante? comprobante,
   }) => _empujar(
-    NuevaVentaPage(
-      facturacion: _facturacion,
-      puedeEmitir: _puedeEmitir,
+    _mostrador(
+      productoId: productoId,
+      escanear: escanear,
       comprobante: comprobante,
-      contactos: _clientes,
-      puedeCrearCliente: _usuario.puede('clientes.crear'),
-      puedeAnular: _usuario.puede('ventas.anular'),
-      catalogo: _datos.catalogo,
-      ventas: _datos.ventas,
-      medios: _datos.medios,
-      caja: _usuario.puede('caja.ver') ? _datos.caja : null,
-      puedeCrear: _usuario.puede('productos.crear'),
-      puedeRebajar: _usuario.puede('ventas.rebajar'),
-      productoInicial: productoId,
-      escanearAlAbrir: escanear,
     ),
   );
 
@@ -180,6 +191,10 @@ class _MainShellPageState extends State<MainShellPage> {
         facturacion: _facturacion,
         puedeEmitir: _puedeEmitir,
         puedeAnular: _usuario.puede('ventas.anular'),
+        onEditar: _mostrador().alEditar,
+        onCorregir: _usuario.puede('ventas.crear')
+            ? _mostrador().alCorregir
+            : null,
       ),
       'compras' => ComprasPage(
         modulo: modulo,

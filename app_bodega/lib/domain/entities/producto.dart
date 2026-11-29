@@ -191,7 +191,10 @@ enum TipoMovimiento {
   venta('venta', 'Venta'),
   anulacionVenta('anulacion_venta', 'Venta anulada'),
   anulacionCompra('anulacion_compra', 'Compra anulada'),
-  ajuste('ajuste', 'Ajuste');
+  ajuste('ajuste', 'Ajuste'),
+
+  /// Lo que volvió porque se corrigió la venta.
+  correccionVenta('correccion_venta', 'Venta corregida');
 
   const TipoMovimiento(this.clave, this.nombre);
 
@@ -228,6 +231,11 @@ class Movimiento {
   /// Por qué se ajustó o anuló.
   final String? motivo;
 
+  /// Con qué se puede volver a armar la línea de una venta.
+  final int? id;
+  final int? productoId;
+  final int? presentacionId;
+
   const Movimiento({
     required this.tipo,
     required this.fecha,
@@ -241,6 +249,9 @@ class Movimiento {
     this.suelto = false,
     this.unidad,
     this.motivo,
+    this.id,
+    this.productoId,
+    this.presentacionId,
   });
 
   /// Lo que sumó (o restó, en negativo) al stock.

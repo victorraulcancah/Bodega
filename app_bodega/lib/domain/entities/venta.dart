@@ -48,12 +48,32 @@ class Pago {
   /// null: queda como nota de venta.
   final DatosComprobante? comprobante;
 
+  /// Al corregir una venta de otro turno: si la diferencia en efectivo entra o
+  /// sale de la caja de ahora.
+  final bool moverCaja;
+
   const Pago(
     this.medio, {
     this.recibido,
     this.cliente,
     this.clienteId,
     this.comprobante,
+    this.moverCaja = true,
+  });
+}
+
+/// Una vez que se corrigió una venta, y cómo estaba antes.
+class CambioVenta {
+  final DateTime fecha;
+  final String? por;
+  final double totalAnterior;
+  final String medioAnterior;
+
+  const CambioVenta({
+    required this.fecha,
+    required this.totalAnterior,
+    required this.medioAnterior,
+    this.por,
   });
 }
 
@@ -86,6 +106,12 @@ class Venta {
   /// null: sigue vigente.
   final Anulacion? anulada;
 
+  final int? medioId;
+  final int? clienteId;
+
+  /// Las correcciones, de la primera a la última.
+  final List<CambioVenta> cambios;
+
   const Venta({
     required this.id,
     required this.numero,
@@ -101,7 +127,15 @@ class Venta {
     this.comprobante,
     this.pagado = 0,
     this.anulada,
+    this.medioId,
+    this.clienteId,
+    this.cambios = const [],
   });
+
+  /// Una nota de venta se puede cambiar; con boleta o factura vigente, no.
+  bool get seEdita =>
+      anulada == null &&
+      (comprobante == null || comprobante!.estado == EstadoSunat.rechazado);
 
   Venta conComprobante(ComprobanteVenta nuevo) => Venta(
     id: id,
@@ -118,6 +152,9 @@ class Venta {
     comprobante: nuevo,
     pagado: pagado,
     anulada: anulada,
+    medioId: medioId,
+    clienteId: clienteId,
+    cambios: cambios,
   );
 }
 

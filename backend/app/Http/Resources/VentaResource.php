@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Comprobante;
 use App\Models\Venta;
+use App\Models\VentaCambio;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -46,6 +47,13 @@ class VentaResource extends JsonResource
                 'motivo' => $this->motivo_anulacion,
                 'por' => $this->relationLoaded('anuladaPor') ? $this->anuladaPor?->name : null,
             ],
+            // Las veces que se corrigió y cómo estaba antes de cada una.
+            'cambios' => $this->whenLoaded('cambios', fn () => $this->cambios->map(fn (VentaCambio $c) => [
+                'fecha' => $c->fecha->format('Y-m-d H:i:s'),
+                'por' => $c->relationLoaded('usuario') ? $c->usuario?->name : null,
+                'total_anterior' => (float) $c->antes['total'],
+                'medio_anterior' => $c->antes['medio_pago'],
+            ])->all()),
             'total' => $this->total,
             'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),

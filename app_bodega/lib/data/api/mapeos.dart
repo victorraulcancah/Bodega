@@ -117,6 +117,9 @@ Movimiento movimientoDe(Json json) {
     suelto: json['suelto'] as bool? ?? false,
     unidad: unidad == null ? null : UnidadBase.values.byName(unidad),
     motivo: json['motivo'] as String?,
+    id: json['id'] as int?,
+    productoId: json['producto_id'] as int?,
+    presentacionId: json['presentacion_id'] as int?,
   );
 }
 
@@ -138,6 +141,17 @@ Venta ventaDe(Json json) => Venta(
   },
   pagado: _numero(json['pagado']),
   anulada: anulacionDe(json['anulada']),
+  medioId: (json['medio_pago'] as Json)['id'] as int?,
+  clienteId: json['cliente_id'] as int?,
+  cambios: [
+    for (final c in lista(json['cambios']))
+      CambioVenta(
+        fecha: DateTime.parse(c['fecha'] as String),
+        por: c['por'] as String?,
+        totalAnterior: _numero(c['total_anterior']),
+        medioAnterior: c['medio_anterior'] as String,
+      ),
+  ],
 );
 
 Anulacion? anulacionDe(Object? json) => json is Json
@@ -289,6 +303,7 @@ ResumenVentas resumenDe(Json json) => ResumenVentas(
 
 Cotizacion cotizacionDe(Json json) => Cotizacion(
   total: _numero(json['total']),
+  delTurno: json['del_turno'] as bool? ?? true,
   ganancia: _numeroONulo(json['ganancia']),
   lineas: [
     for (final l in lista(json['lineas']))
@@ -306,6 +321,14 @@ Cotizacion cotizacionDe(Json json) => Cotizacion(
 
 Json lineaVentaAJson(LineaVenta linea) {
   final suelto = linea.suelto;
+
+  // La que la venta ya tenía: basta decir cuál y cuántas quedan.
+  if (linea.lineaId != null) {
+    return {
+      'linea_id': linea.lineaId,
+      if (suelto == null) 'cantidad': linea.cantidad,
+    };
+  }
 
   return suelto != null
       ? {
@@ -480,6 +503,9 @@ DocumentoCuenta _documentoDe(Json json) {
           monto: _numero(a['monto']),
           medio: a['medio'] as String,
           fecha: DateTime.parse(a['fecha'] as String),
+          medioId: a['medio_pago_id'] as int?,
+          enEfectivo: a['en_efectivo'] as bool? ?? false,
+          delTurno: a['del_turno'] as bool? ?? true,
         ),
     ],
   );

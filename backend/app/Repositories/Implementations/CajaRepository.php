@@ -31,6 +31,11 @@ class CajaRepository implements CajaRepositoryInterface
         return Caja::create($data);
     }
 
+    public function bloquear(int $id): ?Caja
+    {
+        return Caja::whereKey($id)->lockForUpdate()->first();
+    }
+
     public function actualizar(Caja $caja, array $data): Caja
     {
         $caja->update($data);

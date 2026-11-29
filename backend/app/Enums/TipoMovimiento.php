@@ -12,10 +12,12 @@ enum TipoMovimiento: string
     case AnulacionCompra = 'anulacion_compra';
     /** Corrección tras contar: sus unidades llevan signo. */
     case Ajuste = 'ajuste';
+    /** Lo vendido que vuelve porque se corrigió la venta. */
+    case CorreccionVenta = 'correccion_venta';
 
     /** Si su importe es dinero de venta, visible para quien vende. */
     public function esDeVenta(): bool
     {
-        return $this === self::Venta || $this === self::AnulacionVenta;
+        return $this === self::Venta || $this === self::AnulacionVenta || $this === self::CorreccionVenta;
     }
 }

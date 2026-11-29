@@ -101,6 +101,7 @@ class CajaService implements CajaServiceInterface
                 // Positiva sobra, negativa falta.
                 'diferencia' => round($contado - $esperado, 2),
                 'observacion' => $data['observacion'] ?? null,
+                'cobros_cierre' => $this->cajas->cobros($caja),
             ]);
         }, 3);
 
@@ -114,7 +115,8 @@ class CajaService implements CajaServiceInterface
 
     public function estado(Caja $caja): EstadoCaja
     {
-        $cobros = $this->cajas->cobros($caja);
+        // Un turno cerrado muestra lo que tenía al cerrarse.
+        $cobros = $caja->cobros_cierre ?? $this->cajas->cobros($caja);
         $movimientos = $this->cajas->totalMovimientos($caja);
         // Solo el efectivo está en el cajón.
         $efectivo = array_sum(array_map(
@@ -218,6 +220,57 @@ class CajaService implements CajaServiceInterface
         }
 
         return [];
+    }
+
+    public function esDelTurno(User $usuario, Venta $venta): bool
+    {
+        $caja = $this->cajas->abierta($usuario->empresa_id);
+
+        return $caja !== null && $venta->caja_id === $caja->id;
+    }
+
+    public function corregirVenta(User $usuario, Venta $venta, float $efectivo, bool $mover): void
+    {
+        $caja = $this->tomarTurno($usuario);
+        $antes = $venta->medio_pago_tipo === TipoPago::Efectivo ? $venta->total : 0.0;
+        $diferencia = round($efectivo - $antes, 2);
+
+        // La del turno abierto se cuenta desde la venta: basta con cambiarla.
+        if ($caja !== null && $venta->caja_id === $caja->id) {
+            if ($diferencia < 0) {
+                $this->exigirEfectivo($caja, -$diferencia);
+            }
+
+            return;
+        }
+
+        $this->conservarCierre($venta->caja_id);
+
+        if (! $mover || abs($diferencia) < 0.001) {
+            return;
+        }
+
+        if ($caja === null) {
+            $this->fallar('caja', 'Abre la caja para registrar la diferencia, o indica que el dinero no se movió.');
+        }
+
+        $this->registrarAutomatico(
+            $usuario,
+            $caja,
+            $diferencia > 0 ? TipoCaja::Ingreso : TipoCaja::Egreso,
+            abs($diferencia),
+            "Corrección {$venta->numeroCompleto()}",
+        );
+    }
+
+    /** Los turnos cerrados antes de que se guardara su resumen lo guardan ahora. */
+    private function conservarCierre(?int $cajaId): void
+    {
+        $caja = $cajaId === null ? null : $this->cajas->bloquear($cajaId);
+
+        if ($caja !== null && $caja->cobros_cierre === null) {
+            $this->cajas->actualizar($caja, ['cobros_cierre' => $this->cajas->cobros($caja)]);
+        }
     }
 
     private function quitar(User $usuario, Caja $caja, CajaMovimiento $movimiento): void

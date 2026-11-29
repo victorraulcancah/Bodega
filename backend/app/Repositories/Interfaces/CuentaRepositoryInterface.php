@@ -2,8 +2,10 @@
 
 namespace App\Repositories\Interfaces;
 
+use App\Enums\TipoAbono;
 use App\Models\Abono;
 use App\Models\Deuda;
+use App\Models\Venta;
 use Illuminate\Database\Eloquent\Collection;
 
 /** Lo que deben los clientes y lo que debe la bodega. */
@@ -17,6 +19,15 @@ interface CuentaRepositoryInterface
 
     /** Deudas vigentes, de la más antigua a la más nueva, con abonos y proveedor. */
     public function deudas(?int $proveedorId = null, bool $bloquear = false): Collection;
+
+    /**
+     * Lo fiado o las deudas que ya se pagaron del todo, desde lo último que se
+     * abonó, con sus abonos.
+     */
+    public function saldados(TipoAbono $tipo, int $limite = 100): Collection;
+
+    /** La venta o la deuda de un abono, tomada hasta que termine la transacción. */
+    public function documentoDe(Abono $abono): Venta|Deuda;
 
     public function crearDeuda(array $data): Deuda;
 

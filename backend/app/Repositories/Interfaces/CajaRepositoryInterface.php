@@ -19,6 +19,9 @@ interface CajaRepositoryInterface
 
     public function crear(array $data): Caja;
 
+    /** Un turno cualquiera, tomado hasta que termine la transacción. */
+    public function bloquear(int $id): ?Caja;
+
     public function actualizar(Caja $caja, array $data): Caja;
 
     public function agregarMovimiento(Caja $caja, array $data): CajaMovimiento;

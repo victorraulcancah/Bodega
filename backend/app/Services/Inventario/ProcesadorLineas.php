@@ -6,6 +6,7 @@ use App\Models\Presentacion;
 use App\Models\Producto;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
 use Closure;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** Aplica las líneas de una compra o venta sobre el stock de la bodega. */
@@ -24,9 +25,10 @@ class ProcesadorLineas
      * @param  array<int, array<string, mixed>>  $lineas
      * @param  Closure(array<string, mixed>, Producto, ?Presentacion): ResultadoLinea  $regla
      * @param  bool  $bloquear  true al guardar; debe ir dentro de una transacción
+     * @param  Collection<int, Producto>|null  $ya  productos ya cargados, con su stock en memoria
      * @return array<int, ResultadoLinea>
      */
-    public function procesar(array $lineas, Closure $regla, bool $bloquear): array
+    public function procesar(array $lineas, Closure $regla, bool $bloquear, ?Collection $ya = null): array
     {
         // Los datos ya validados pueden venir con los índices desordenados (lo
         // suelto y los empaques se validan con reglas distintas). El orden es el
@@ -45,7 +47,13 @@ class ProcesadorLineas
             }
         }
 
-        $productos = $this->productos->porIds(array_values(array_unique($productoDe)), $bloquear);
+        $faltan = array_values(array_diff(array_unique($productoDe), $ya?->keys()->all() ?? []));
+        $productos = $this->productos->porIds($faltan, $bloquear);
+
+        foreach ($ya ?? [] as $id => $producto) {
+            $productos->put($id, $producto);
+        }
+
         $resultados = [];
 
         foreach ($lineas as $i => $linea) {
@@ -102,10 +110,11 @@ class ProcesadorLineas
         return array_map(fn (ResultadoLinea $r) => [
             ...$comun,
             'producto_id' => $r->producto->id,
+            'presentacion_id' => $r->presentacionId,
             'producto_nombre' => $r->producto->nombre,
             'presentacion_nombre' => $r->presentacion,
             'codigo_sunat' => $r->unidadSunat,
-            'tipo_igv' => $r->producto->tipo_igv,
+            'tipo_igv' => $r->tipoIgv ?? $r->producto->tipo_igv,
             'cantidad' => $r->cantidad,
             'unidades_base' => $r->unidadesBase,
             'importe' => $r->importe,

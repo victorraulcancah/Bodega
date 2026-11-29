@@ -56,6 +56,7 @@ class ReporteRepository implements ReporteRepositoryInterface
             ->join('productos', 'productos.id', '=', 'movimientos.producto_id')
             ->where('movimientos.tipo', TipoMovimiento::Venta->value)
             ->whereNull('ventas.anulada_el')
+            ->whereNull('movimientos.reemplazado_el')
             ->whereBetween('ventas.fecha', $this->rango($desde, $hasta))
             ->toBase()
             ->selectRaw(

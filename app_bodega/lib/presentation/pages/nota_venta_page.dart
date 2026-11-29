@@ -8,6 +8,7 @@ import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
+import '../widgets/aviso.dart';
 import '../widgets/botones_pdf.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/estado_comprobante.dart';
@@ -25,6 +26,12 @@ class NotaVentaPage extends StatefulWidget {
   /// Al venir de cobrar, permite empezar otra sin volver atrás.
   final WidgetBuilder? otraVenta;
 
+  /// Abre el mostrador para cambiarla y devuelve cómo quedó; null: sin permiso.
+  final Future<Venta?> Function(BuildContext context, Venta venta)? onEditar;
+
+  /// Vuelve a cobrar una venta con comprobante recién anulada; null: no vende.
+  final void Function(BuildContext context, Venta anulada)? onCorregir;
+
   const NotaVentaPage({
     super.key,
     required this.venta,
@@ -33,6 +40,8 @@ class NotaVentaPage extends StatefulWidget {
     this.puedeEmitir = false,
     this.puedeAnular = false,
     this.otraVenta,
+    this.onEditar,
+    this.onCorregir,
   });
 
   @override
@@ -54,6 +63,30 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
       anular: (motivo) => widget.ventas.anular(_venta, motivo),
     );
     if (anulada != null && mounted) setState(() => _venta = anulada);
+  }
+
+  Future<void> _editar() async {
+    final corregida = await widget.onEditar!(context, _venta);
+    if (corregida == null || !mounted) return;
+
+    setState(() => _venta = corregida);
+    avisar(context, 'Venta corregida.');
+  }
+
+  /// Una boleta o factura no se cambia: se anula y se cobra otra vez.
+  Future<void> _corregir() async {
+    final anulada = await pedirMotivo<Venta>(
+      context,
+      titulo: 'Corregir la venta',
+      explicacion:
+          'Se anula ${_venta.comprobante!.numero} con su nota de crédito y '
+          'se abre la venta para cobrarla bien.',
+      anular: (motivo) => widget.ventas.anular(_venta, motivo),
+    );
+    if (anulada == null || !mounted) return;
+
+    setState(() => _venta = anulada);
+    widget.onCorregir!(context, anulada);
   }
 
   /// "250 g" o "2 × Fardo x 10".
@@ -84,7 +117,10 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
       child: Row(
         children: [
           Expanded(child: Text(etiqueta, style: estilo)),
-          Text(valor, style: estilo),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(valor, style: estilo, textAlign: TextAlign.end),
+          ),
         ],
       ),
     );
@@ -178,6 +214,26 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                     ],
                   ),
                 ),
+                for (final cambio in venta.cambios)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Corregida el '
+                      '${DateFormat('dd/MM · HH:mm').format(cambio.fecha)}'
+                      '${cambio.por == null ? '' : ' por ${cambio.por}'}: '
+                      'antes ${formatMoney(cambio.totalAnterior)} en '
+                      '${cambio.medioAnterior}.',
+                      style: apagado,
+                    ),
+                  ),
+                if (venta.seEdita && widget.onEditar != null) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: _editar,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Editar venta'),
+                  ),
+                ],
                 // Con comprobante se imprime el comprobante.
                 if (comprobante == null) ...[
                   const SizedBox(height: 12),
@@ -197,6 +253,17 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                     puedeEmitir: widget.puedeEmitir,
                     puedeAnular: widget.puedeAnular,
                     onCambio: (nueva) => setState(() => _venta = nueva),
+                  ),
+                ],
+                if (widget.puedeAnular &&
+                    widget.onCorregir != null &&
+                    anulada == null &&
+                    !venta.seEdita) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: _corregir,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Corregir: anular y cobrar de nuevo'),
                   ),
                 ],
                 if (widget.puedeAnular && anulada == null) ...[

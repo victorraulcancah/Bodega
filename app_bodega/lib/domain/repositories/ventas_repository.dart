@@ -40,4 +40,22 @@ abstract class VentasRepository implements Listenable {
 
   /// Devuelve stock y dinero; con comprobante emite la nota de crédito.
   Future<Venta> anular(Venta venta, String motivo);
+
+  /// Las de un periodo, con sus totales.
+  Future<({List<Venta> ventas, ResumenVentas resumen})> listar(
+    DateTime desde,
+    DateTime hasta,
+  );
+
+  /// Cómo quedaría una venta corregida, sin guardar nada.
+  Future<Cotizacion> cotizarCambio(int ventaId, List<LineaVenta> lineas);
+
+  /// Corrige una nota de venta. Repetir la misma [referencia] no la cambia dos
+  /// veces.
+  Future<Venta> editar(
+    Venta venta,
+    List<LineaVenta> lineas,
+    Pago pago, {
+    required String referencia,
+  });
 }

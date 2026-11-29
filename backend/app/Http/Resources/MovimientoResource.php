@@ -17,6 +17,7 @@ class MovimientoResource extends JsonResource
             'tipo' => $this->tipo->value,
             'fecha' => $this->fecha->format('Y-m-d H:i:s'),
             'producto_id' => $this->producto_id,
+            'presentacion_id' => $this->presentacion_id,
             'producto' => $this->producto_nombre,
             // Para escribir lo suelto ("250 g") en una nota de venta o compra.
             'unidad_base' => $this->whenLoaded('producto', fn () => $this->producto->unidad_base->value),
