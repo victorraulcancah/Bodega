@@ -23,14 +23,22 @@ Future<void> abrirCompra(
 /// Hoja para elegir cuánto se vende de un producto: suelto (por kilos, gramos o
 /// un monto en soles) o por empaque entero. No guarda nada: devuelve la línea
 /// para la venta.
+///
+/// Con [cotizar] la vista previa se pide de otra forma (al corregir una venta).
 Future<LineaVenta?> pedirLineaVenta(
   BuildContext context, {
   required VentasRepository ventas,
   required Producto producto,
   required bool puedeRebajar,
+  Future<Cotizacion> Function(LineaVenta linea)? cotizar,
 }) => _mostrar<LineaVenta>(
   context,
-  _OperacionSheet.venta(producto, ventas, puedeRebajar: puedeRebajar),
+  _OperacionSheet.venta(
+    producto,
+    ventas,
+    puedeRebajar: puedeRebajar,
+    cotizar: cotizar,
+  ),
 );
 
 Future<T?> _mostrar<T>(BuildContext context, Widget hoja) =>
@@ -62,14 +70,19 @@ class _OperacionSheet extends StatefulWidget {
   /// Si puede cobrar un precio distinto al de lista.
   final bool puedeRebajar;
 
+  /// Otra forma de pedir la vista previa de una venta.
+  final Future<Cotizacion> Function(LineaVenta linea)? cotizar;
+
   const _OperacionSheet.compra(this.producto, ComprasRepository this.compras)
     : ventas = null,
-      puedeRebajar = false;
+      puedeRebajar = false,
+      cotizar = null;
 
   const _OperacionSheet.venta(
     this.producto,
     VentasRepository this.ventas, {
     required this.puedeRebajar,
+    this.cotizar,
   }) : compras = null;
 
   @override
@@ -203,7 +216,9 @@ class _OperacionSheetState extends State<_OperacionSheet> {
     } else if (linea.suelto == null && linea.precioUnitario <= 0) {
       _cotizador.fallar('Falta el precio de venta.');
     } else {
-      _cotizador.pedir(() => widget.ventas!.cotizar([linea]));
+      _cotizador.pedir(
+        () => widget.cotizar?.call(linea) ?? widget.ventas!.cotizar([linea]),
+      );
     }
   }
 

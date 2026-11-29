@@ -115,8 +115,10 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
     Widget fila(String etiqueta, String valor, [TextStyle? estilo]) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        // El valor va al borde y, con letra grande, baja de línea.
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(etiqueta, style: estilo)),
+          Flexible(child: Text(etiqueta, style: estilo)),
           const SizedBox(width: 8),
           Flexible(
             child: Text(valor, style: estilo, textAlign: TextAlign.end),
@@ -228,7 +230,7 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                   ),
                 if (venta.seEdita && widget.onEditar != null) ...[
                   const SizedBox(height: 12),
-                  FilledButton.tonalIcon(
+                  OutlinedButton.icon(
                     onPressed: _editar,
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Editar venta'),
@@ -260,7 +262,7 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                     anulada == null &&
                     !venta.seEdita) ...[
                   const SizedBox(height: 12),
-                  FilledButton.tonalIcon(
+                  OutlinedButton.icon(
                     onPressed: _corregir,
                     icon: const Icon(Icons.edit_note),
                     label: const Text('Corregir: anular y cobrar de nuevo'),

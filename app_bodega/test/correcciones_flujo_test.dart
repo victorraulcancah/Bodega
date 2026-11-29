@@ -114,6 +114,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('se puede volver a elegir lo que la venta dejó sin stock', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso();
+    await abrirApp(tester, servidor);
+    await venderUnFardo(tester);
+    await tocar(tester, find.byTooltip('Cerrar'));
+    // Con esa venta se acabó; Almacén vuelve a pedir el catálogo.
+    servidor.productos[1]['stock'] = 0;
+    await irA(tester, 'Almacén');
+    await irA(tester, 'Ventas');
+
+    // En una venta nueva no queda nada que elegir...
+    await tocar(tester, find.text('Nueva venta'));
+    await tocar(tester, find.text('Buscar productos'));
+    expect(find.text('Sin stock'), findsOneWidget);
+    await tocar(tester, find.byTooltip('Cerrar'));
+    await tocar(tester, find.byTooltip('Cerrar'));
+
+    // ...pero al corregir sí está lo que esa venta se llevó.
+    await tocar(tester, find.textContaining('NV-000001'));
+    await tocar(tester, find.text('Editar venta'));
+    await tocar(tester, find.text('Buscar productos'));
+    expect(find.text('Sin stock'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sin permiso no se ofrece editar', (tester) async {
     await abrirApp(tester, ServidorFalso(rol: 'vendedor'));
     await venderUnFardo(tester);

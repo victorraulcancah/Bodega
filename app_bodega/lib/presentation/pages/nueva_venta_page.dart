@@ -232,13 +232,40 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   void _poner(LineaVenta linea) =>
       _cambiarCarrito(agregarAlCarrito(_carrito, linea));
 
+  /// Al corregir, lo que esa venta se llevó también se puede volver a vender.
+  Producto _disponible(Producto producto) {
+    final suyo = (widget.editar?.lineas ?? const <Movimiento>[])
+        .where((l) => l.productoId == producto.id)
+        .fold<double>(0, (suma, l) => suma + l.unidadesBase);
+    return suyo == 0 ? producto : producto.conStock(producto.stock + suyo);
+  }
+
+  /// La vista previa de una línea nueva al corregir: se calcula junto con lo
+  /// que queda en la venta, y se muestra solo ella.
+  Future<Cotizacion> _cotizarNueva(Venta venta, LineaVenta linea) async {
+    final todo = await widget.ventas.cotizarCambio(venta.id, [
+      ..._carrito,
+      linea,
+    ]);
+    final ultima = todo.lineas.last;
+    return Cotizacion(
+      total: ultima.importe,
+      ganancia: ultima.ganancia,
+      lineas: [ultima],
+    );
+  }
+
   /// Pregunta cuánto: suelto o en qué empaque.
   Future<void> _pedir(Producto producto) async {
+    final editada = widget.editar;
     final linea = await pedirLineaVenta(
       context,
       ventas: widget.ventas,
-      producto: producto,
+      producto: _disponible(producto),
       puedeRebajar: widget.puedeRebajar,
+      cotizar: editada == null
+          ? null
+          : (linea) => _cotizarNueva(editada, linea),
     );
     if (linea != null && mounted) _poner(linea);
   }
@@ -287,7 +314,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
     final elegidos = await buscarProductos(
       context,
       titulo: '¿Qué lleva?',
-      productos: _catalogo.productos,
+      productos: [for (final p in _catalogo.productos) _disponible(p)],
       opciones: opcionesDeVenta,
     );
     if (elegidos == null || !mounted) return;
