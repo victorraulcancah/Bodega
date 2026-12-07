@@ -390,6 +390,39 @@ class FacturacionTest extends TestCase
         $this->getJson('/api/ventas')->assertJsonPath('data.0.comprobante.numero_completo', 'B001-1');
     }
 
+    public function test_la_boleta_declara_lo_rebajado_y_lo_regalado(): void
+    {
+        $this->configurar();
+        [, $caja] = $this->catalogo();
+
+        $venta = $this->cobro([
+            ['presentacion_id' => $caja, 'cantidad' => 1, 'descuento' => ['tipo' => 'monto', 'valor' => 4]],
+            ['presentacion_id' => $caja, 'cantidad' => 1, 'regalo' => true],
+        ], ['comprobante' => ['tipo' => 'boleta']]);
+
+        // Hay una sola caja: la compra es de una y la otra no alcanza.
+        $this->postJson('/api/ventas', $venta)->assertJsonValidationErrors('lineas.1');
+
+        $this->postJson('/api/compras', ['lineas' => [
+            ['presentacion_id' => $caja, 'cantidad' => 1, 'costo_unitario' => 27],
+        ]])->assertCreated();
+        $id = $this->postJson('/api/ventas', $venta)
+            ->assertCreated()
+            ->assertJsonPath('data.total', 30)
+            ->assertJsonPath('data.comprobante.estado', 'aceptado')
+            ->json('data.comprobante.id');
+
+        // Se declara lo que se cobró y, aparte, lo regalado como operación gratuita.
+        $this->getJson("/api/comprobantes/{$id}")
+            ->assertJsonPath('data.totales.total', 30)
+            ->assertJsonPath('data.detalles.0.total', 30)
+            ->assertJsonPath('data.detalles.1.descripcion', 'Galleta - Caja x 48 (bonificación)')
+            ->assertJsonPath('data.detalles.1.afectacion', '15')
+            ->assertJsonPath('data.detalles.1.total', 0);
+        $this->assertGreaterThan(0, $this->getJson("/api/comprobantes/{$id}")->json('data.totales.gratuitas'));
+        $this->get("/api/comprobantes/{$id}/pdf")->assertOk();
+    }
+
     public function test_si_no_se_puede_emitir_tampoco_se_cobra(): void
     {
         [, $caja, $galleta] = $this->catalogo();

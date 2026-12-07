@@ -69,6 +69,9 @@ class VentaController extends Controller
 
         return response()->json(['data' => [
             'total' => $cotizacion['total'],
+            'subtotal' => $cotizacion['subtotal'],
+            'descuento' => $cotizacion['descuento'],
+            'regalos' => $cotizacion['regalos'],
             'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
         ]]);
@@ -81,6 +84,9 @@ class VentaController extends Controller
 
         return response()->json(['data' => [
             'total' => $cotizacion['total'],
+            'subtotal' => $cotizacion['subtotal'],
+            'descuento' => $cotizacion['descuento'],
+            'regalos' => $cotizacion['regalos'],
             'ganancia' => $request->user()->puede('ganancias.ver') ? $cotizacion['ganancia'] : null,
             'lineas' => CotizacionLineaResource::collection($cotizacion['lineas']),
             // Si es de otro turno, la app pregunta si el dinero se mueve ahora.

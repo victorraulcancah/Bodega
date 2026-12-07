@@ -25,6 +25,7 @@ import '../widgets/cobro_sheet.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/contador.dart';
 import '../widgets/opciones_carga.dart';
+import '../widgets/rebaja_sheet.dart';
 import '../widgets/operacion_sheet.dart';
 import 'buscar_productos_page.dart';
 import 'nota_venta_page.dart';
@@ -57,6 +58,9 @@ class NuevaVentaPage extends StatefulWidget {
   /// Si puede cobrar un precio distinto al de lista.
   final bool puedeRebajar;
 
+  /// Si puede dar descuentos y regalar.
+  final bool puedeDescontar;
+
   /// Pregunta apenas entra cuánto se vende de este producto.
   final int? productoInicial;
 
@@ -86,6 +90,7 @@ class NuevaVentaPage extends StatefulWidget {
     this.puedeAnular = false,
     this.puedeCrear = false,
     this.puedeRebajar = false,
+    this.puedeDescontar = false,
     this.productoInicial,
     this.escanearAlAbrir = false,
     this.puedeEditar = false,
@@ -111,6 +116,7 @@ class NuevaVentaPage extends StatefulWidget {
     puedeAnular: puedeAnular,
     puedeCrear: puedeCrear,
     puedeRebajar: puedeRebajar,
+    puedeDescontar: puedeDescontar,
     puedeEditar: puedeEditar,
     editar: editar,
     corrige: corrige,
@@ -142,6 +148,9 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   final _foco = FocusNode();
   final _cotizador = Cotizador();
   List<LineaVenta> _carrito = [];
+
+  /// El descuento a toda la venta, si se dio uno.
+  Descuento? _descuento;
 
   /// Por qué no se pudo agregar o cobrar.
   String? _aviso;
@@ -182,6 +191,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
       _catalogo.producto,
       conservar: widget.editar != null,
       puedeRebajar: widget.puedeRebajar,
+      puedeDescontar: widget.puedeDescontar,
     );
     _ultimoPago = Pago(
       MedioPago(id: venta.medioId ?? 0, nombre: venta.medio, tipo: venta.tipo),
@@ -207,6 +217,8 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
   void _cambiarCarrito(List<LineaVenta> carrito) {
     setState(() {
       _carrito = carrito;
+      // Sin productos no queda nada que rebajar.
+      if (carrito.isEmpty) _descuento = null;
       _aviso = null;
       _referencia = nuevaReferencia();
     });
@@ -223,7 +235,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         !valido
             ? null
             : editada == null
-            ? () => widget.ventas.cotizar(carrito)
+            ? () => widget.ventas.cotizar(carrito, descuento: _descuento)
             : () => widget.ventas.cotizarCambio(editada.id, carrito),
       );
     }
@@ -231,6 +243,44 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
 
   void _poner(LineaVenta linea) =>
       _cambiarCarrito(agregarAlCarrito(_carrito, linea));
+
+  /// Descuento o regalo de un producto del carrito.
+  Future<void> _rebajar(int i) async {
+    final linea = _carrito[i];
+    final cotizada = _cotizador.resultado?.lineas.elementAtOrNull(i);
+    // Lo suelto sabe cuánto vale cuando el servidor lo pesa.
+    final lista = linea.suelto == null
+        ? linea.valorLista
+        : cotizada == null
+        ? null
+        : cotizada.importe + cotizada.descuento;
+
+    final rebaja = await pedirRebaja(
+      context,
+      titulo: 'Descuento o regalo',
+      detalle: linea.producto.nombre,
+      valorLista: lista,
+      actual: Rebaja(descuento: linea.descuento, regalo: linea.regalo),
+    );
+    if (rebaja != null && mounted) {
+      _cambiarCarrito([..._carrito]..[i] = linea.conRebaja(rebaja));
+    }
+  }
+
+  /// Descuento a toda la venta.
+  Future<void> _rebajarVenta() async {
+    final rebaja = await pedirRebaja(
+      context,
+      titulo: 'Descuento a toda la venta',
+      detalle: 'Se reparte entre los productos que se cobran.',
+      conRegalo: false,
+      actual: Rebaja(descuento: _descuento),
+    );
+    if (rebaja == null || !mounted) return;
+
+    _descuento = rebaja.descuento;
+    _cambiarCarrito(_carrito);
+  }
 
   /// Al corregir, lo que esa venta se llevó también se puede volver a vender.
   Producto _disponible(Producto producto) {
@@ -409,6 +459,7 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
         _carrito,
         pago,
         referencia: _referencia,
+        descuento: _descuento,
       );
       if (!mounted) return;
 
@@ -515,6 +566,25 @@ class _NuevaVentaPageState extends State<NuevaVentaPage> {
                       ),
                       onQuitar: () =>
                           _cambiarCarrito([..._carrito]..removeAt(i)),
+                      // Lo que la venta ya tenía no se rebaja.
+                      onRebaja: widget.puedeDescontar && linea.lineaId == null
+                          ? () => _rebajar(i)
+                          : null,
+                    ),
+                  ),
+                if (cotizacion != null &&
+                    (cotizacion.descuento > 0 || cotizacion.regalos > 0))
+                  _ResumenRebajas(cotizacion),
+                if (widget.puedeDescontar &&
+                    widget.editar == null &&
+                    _carrito.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: _rebajarVenta,
+                    icon: const Icon(Icons.local_offer_outlined),
+                    label: Text(
+                      _descuento == null
+                          ? 'Descuento a toda la venta'
+                          : 'Descuento de ${_descuento!.texto} · cambiar',
                     ),
                   ),
               ],
@@ -581,13 +651,32 @@ class _Renglon extends StatelessWidget {
   final ValueChanged<double> onCantidad;
   final VoidCallback onQuitar;
 
+  /// Descuento o regalo; null si no se puede.
+  final VoidCallback? onRebaja;
+
   const _Renglon({
     required this.linea,
     required this.cotizada,
     required this.posicion,
     required this.onCantidad,
     required this.onQuitar,
+    this.onRebaja,
   });
+
+  /// Lo que se rebajó o regaló de este producto, para mostrarlo.
+  String? _rebaja(LineaCotizada? cotizada) {
+    if (cotizada != null) {
+      if (cotizada.regalo) {
+        return 'Regalo · vale ${formatMoney(cotizada.descuento)}';
+      }
+      if (cotizada.descuento > 0) {
+        return 'Descuento −${formatMoney(cotizada.descuento)}';
+      }
+    }
+    if (linea.regalo) return 'Regalo';
+    final descuento = linea.descuento;
+    return descuento == null ? null : 'Descuento ${descuento.texto}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -624,9 +713,27 @@ class _Renglon extends StatelessWidget {
                                 '${formatMoney(linea.precioUnitario)} c/u',
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (_rebaja(cotizada) case final texto?)
+                      Text(
+                        texto,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                   ],
                 ),
               ),
+              if (onRebaja != null)
+                IconButton(
+                  tooltip: 'Descuento o regalo de $nombre',
+                  onPressed: onRebaja,
+                  icon: Icon(
+                    linea.regalo || linea.descuento != null
+                        ? Icons.local_offer
+                        : Icons.local_offer_outlined,
+                  ),
+                ),
               IconButton(
                 tooltip: 'Quitar $nombre',
                 onPressed: onQuitar,
@@ -662,6 +769,45 @@ class _Renglon extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Cuánto se rebajó y cuánto se regala, junto al carrito.
+class _ResumenRebajas extends StatelessWidget {
+  final Cotizacion cotizacion;
+
+  const _ResumenRebajas(this.cotizacion);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    Widget fila(String etiqueta, String valor) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(child: Text(etiqueta)),
+          const SizedBox(width: 8),
+          Text(valor, style: theme.textTheme.titleSmall),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        child: Column(
+          children: [
+            fila('Sin descuentos', formatMoney(cotizacion.subtotal)),
+            if (cotizacion.descuento > 0)
+              fila('Descuentos', '−${formatMoney(cotizacion.descuento)}'),
+            if (cotizacion.regalos > 0)
+              fila('Regalos (lo que valen)', formatMoney(cotizacion.regalos)),
+          ],
+        ),
       ),
     );
   }

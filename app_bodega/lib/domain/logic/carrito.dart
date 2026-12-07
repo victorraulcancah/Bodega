@@ -35,6 +35,10 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
         // Lo que ya tenía una venta no se junta con lo nuevo: cambia el precio.
         l.lineaId == null &&
         nueva.lineaId == null &&
+        l.descuento == null &&
+        nueva.descuento == null &&
+        !l.regalo &&
+        !nueva.regalo &&
         l.producto.id == nueva.producto.id &&
         l.presentacion.id == nueva.presentacion.id &&
         l.precio == nueva.precio,
@@ -55,6 +59,7 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
   Producto? Function(int id) buscar, {
   required bool conservar,
   bool puedeRebajar = false,
+  bool puedeDescontar = false,
 }) {
   final lineas = <LineaVenta>[];
   final faltan = <String>[];
@@ -94,7 +99,17 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
           factor: vendida.unidadesBase / vendida.cantidad,
         );
     final importe = vendida.importe ?? 0;
+    // Al cobrar de nuevo, el descuento o el regalo van como lo que eran.
+    final traeRebaja = !conservar && puedeDescontar && vendida.descuento > 0;
+    final regalo = traeRebaja && vendida.regalo;
+    final descuento = traeRebaja && !vendida.regalo
+        ? Descuento(TipoDescuento.monto, vendida.descuento)
+        : null;
+    // El precio de lista de cada una, antes del descuento.
+    final lista =
+        (importe + (traeRebaja ? vendida.descuento : 0)) / vendida.cantidad;
     final cobrado = importe / vendida.cantidad;
+    final precioPropio = traeRebaja ? lista : cobrado;
 
     lineas.add(
       vendida.suelto
@@ -103,8 +118,10 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
               presentacion: presentacion,
               cantidad: vendida.unidadesBase,
               suelto: PedidoSuelto(ModoSuelto.medida, vendida.unidadesBase),
-              importe: importe,
+              importe: traeRebaja ? importe + vendida.descuento : importe,
               lineaId: conservar ? vendida.id : null,
+              descuento: descuento,
+              regalo: regalo,
             )
           : LineaVenta(
               producto: producto,
@@ -113,10 +130,13 @@ List<LineaVenta> agregarAlCarrito(List<LineaVenta> carrito, LineaVenta nueva) {
               precio:
                   conservar ||
                       (puedeRebajar &&
-                          (cobrado - presentacion.precioVenta).abs() > 0.001)
-                  ? cobrado
+                          (precioPropio - presentacion.precioVenta).abs() >
+                              0.001)
+                  ? precioPropio
                   : null,
               lineaId: conservar ? vendida.id : null,
+              descuento: descuento,
+              regalo: regalo,
             ),
     );
   }

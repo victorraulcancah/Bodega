@@ -55,6 +55,12 @@ class VentaResource extends JsonResource
                 'medio_anterior' => $c->antes['medio_pago'],
             ])->all()),
             'total' => $this->total,
+            // Cuánto se rebajó (y cuánto se regaló) respecto a los precios de lista.
+            ...$this->whenLoaded('lineas', fn () => [
+                'descuento' => round($this->lineas->where('regalo', false)->sum('descuento'), 2),
+                'regalos' => round($this->lineas->where('regalo', true)->sum('descuento'), 2),
+                'subtotal' => round($this->total + $this->lineas->where('regalo', false)->sum('descuento'), 2),
+            ]),
             'ganancia' => $request->user()->puede('ganancias.ver') ? $this->ganancia : null,
             'lineas' => MovimientoResource::collection($this->whenLoaded('lineas')),
             // null: se quedó como nota de venta.

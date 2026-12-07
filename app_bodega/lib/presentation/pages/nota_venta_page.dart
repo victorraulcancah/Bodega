@@ -182,15 +182,45 @@ class _NotaVentaPageState extends State<NotaVentaPage> {
                                   children: [
                                     Text(linea.producto),
                                     Text(_cantidad(linea), style: apagado),
+                                    if (linea.regalo)
+                                      Text(
+                                        'Regalo · vale '
+                                        '${formatMoney(linea.descuento)}',
+                                        style: apagado?.copyWith(
+                                          color: theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      )
+                                    else if (linea.descuento > 0)
+                                      Text(
+                                        'Descuento −${formatMoney(linea.descuento)}',
+                                        style: apagado?.copyWith(
+                                          color: theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Text(formatMoney(linea.importe ?? 0)),
+                              Text(
+                                linea.regalo
+                                    ? 'Gratis'
+                                    : formatMoney(linea.importe ?? 0),
+                              ),
                             ],
                           ),
                         ),
                       const Divider(height: 14),
+                      if (venta.descuento > 0) ...[
+                        fila('Sin descuentos', formatMoney(venta.subtotal)),
+                        fila('Descuentos', '−${formatMoney(venta.descuento)}'),
+                      ],
+                      if (venta.regalos > 0)
+                        fila(
+                          'Regalos (lo que valen)',
+                          formatMoney(venta.regalos),
+                        ),
                       fila(
                         'Total',
                         formatMoney(venta.total),

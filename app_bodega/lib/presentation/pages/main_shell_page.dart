@@ -147,6 +147,7 @@ class _MainShellPageState extends State<MainShellPage> {
     caja: _usuario.puede('caja.ver') ? _datos.caja : null,
     puedeCrear: _usuario.puede('productos.crear'),
     puedeRebajar: _usuario.puede('ventas.rebajar'),
+    puedeDescontar: _usuario.puede('ventas.descontar'),
     productoInicial: productoId,
     escanearAlAbrir: escanear,
   );

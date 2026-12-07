@@ -236,6 +236,10 @@ class Movimiento {
   final int? productoId;
   final int? presentacionId;
 
+  /// En las ventas: lo que se rebajó, o lo que vale lo regalado.
+  final double descuento;
+  final bool regalo;
+
   const Movimiento({
     required this.tipo,
     required this.fecha,
@@ -252,6 +256,8 @@ class Movimiento {
     this.id,
     this.productoId,
     this.presentacionId,
+    this.descuento = 0,
+    this.regalo = false,
   });
 
   /// Lo que sumó (o restó, en negativo) al stock.

@@ -121,6 +121,8 @@ class ProcesadorLineas
             'ganancia' => $r->ganancia,
             'stock_resultante' => $r->stockResultante,
             'suelto' => $r->suelto,
+            'descuento' => $r->descuento,
+            'regalo' => $r->regalo,
         ], $resultados);
     }
 

@@ -31,6 +31,12 @@ class CotizarCorreccionRequest extends FormRequest
             'lineas.*.suelto.modo' => ['required_with:lineas.*.suelto', Rule::enum(ModoSuelto::class)],
             'lineas.*.suelto.valor' => ['required_with:lineas.*.suelto', 'numeric', 'gt:0', 'max:999999'],
             'lineas.*.suelto.redondear' => ['nullable', 'boolean'],
+
+            // Lo que se agrega puede llevar descuento o ir de regalo.
+            'lineas.*.descuento' => ['nullable', 'array'],
+            'lineas.*.descuento.tipo' => ['required_with:lineas.*.descuento', Rule::in(['monto', 'porcentaje'])],
+            'lineas.*.descuento.valor' => ['required_with:lineas.*.descuento', 'numeric', 'gt:0', 'max:9999999'],
+            'lineas.*.regalo' => ['nullable', 'boolean'],
         ];
     }
 }

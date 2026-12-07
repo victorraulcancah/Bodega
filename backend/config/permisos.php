@@ -13,6 +13,7 @@ return [
             'crear' => 'Vender y cobrar',
             'rebajar' => 'Cambiar precios al vender',
             'editar' => 'Corregir ventas ya cobradas',
+            'descontar' => 'Dar descuentos y regalos',
             'anular' => 'Anular ventas',
         ]],
         'compras' => ['Compras', [

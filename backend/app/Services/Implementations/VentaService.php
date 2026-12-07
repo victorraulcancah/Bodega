@@ -64,12 +64,14 @@ class VentaService implements VentaServiceInterface
 
     public function cotizar(User $usuario, array $data): array
     {
-        $resultados = $this->calcular($usuario, $data['lineas'], false);
+        $resultados = $this->calcular($usuario, $data['lineas'], false, null, $data['descuento'] ?? null);
+        $this->exigirCobro($resultados);
 
         return [
             'lineas' => $resultados,
             'total' => $this->sumar($resultados, 'importe'),
             'ganancia' => $this->sumar($resultados, 'ganancia'),
+            ...$this->rebajas($resultados),
         ];
     }
 
@@ -89,7 +91,8 @@ class VentaService implements VentaServiceInterface
 
         try {
             [$venta, $productos, $comprobante] = DB::transaction(function () use ($usuario, $data, $pedido) {
-                $resultados = $this->calcular($usuario, $data['lineas'], true);
+                $resultados = $this->calcular($usuario, $data['lineas'], true, null, $data['descuento'] ?? null);
+                $this->exigirCobro($resultados);
                 $total = $this->sumar($resultados, 'importe');
                 // El pago se revisa antes de guardar: si no alcanza, no cambia nada.
                 $pago = $this->pago($usuario, $data, $total);
@@ -184,11 +187,13 @@ class VentaService implements VentaServiceInterface
     {
         $this->exigirCorregible($venta);
         $plan = $this->correccion($usuario, $venta, $data['lineas'], false);
+        $this->exigirCobro($plan['lineas']);
 
         return [
             'lineas' => $plan['lineas'],
             'total' => $this->sumar($plan['lineas'], 'importe'),
             'ganancia' => $this->sumar($plan['lineas'], 'ganancia'),
+            ...$this->rebajas($plan['lineas']),
             'del_turno' => $this->caja->esDelTurno($usuario, $venta),
         ];
     }
@@ -206,6 +211,7 @@ class VentaService implements VentaServiceInterface
 
             $this->exigirCorregible($venta);
             $plan = $this->correccion($usuario, $venta, $data['lineas'], true);
+            $this->exigirCobro($plan['lineas']);
             $total = $this->sumar($plan['lineas'], 'importe');
             $pago = $this->pago($usuario, $data, $total, $venta);
             $this->exigirCobrosCompatibles($venta, $pago, $total);
@@ -362,6 +368,8 @@ class VentaService implements VentaServiceInterface
             costoPromedio: $producto->costo_promedio,
             ganancia: $linea->ganancia,
             suelto: $linea->suelto,
+            descuento: $linea->descuento,
+            regalo: $linea->regalo,
         );
     }
 
@@ -515,26 +523,128 @@ class VentaService implements VentaServiceInterface
     }
 
     /** @return array<int, ResultadoLinea> */
-    private function calcular(User $usuario, array $lineas, bool $bloquear, ?Collection $productos = null): array
-    {
-        return $this->procesador->procesar(
+    private function calcular(
+        User $usuario,
+        array $lineas,
+        bool $bloquear,
+        ?Collection $productos = null,
+        ?array $global = null,
+    ): array {
+        $resultados = $this->procesador->procesar(
             $lineas,
-            fn (array $linea, Producto $producto, ?Presentacion $presentacion) => $presentacion === null
-                ? $this->reglas->venderSuelto(
-                    $producto,
-                    ModoSuelto::from($linea['suelto']['modo']),
-                    (float) $linea['suelto']['valor'],
-                    (bool) ($linea['suelto']['redondear'] ?? true),
-                )
-                : $this->reglas->vender(
-                    $producto,
-                    $presentacion,
-                    (float) $linea['cantidad'],
-                    $this->precio($usuario, $presentacion, $linea['precio'] ?? null),
-                ),
+            function (array $linea, Producto $producto, ?Presentacion $presentacion) use ($usuario) {
+                [$descuento, $regalo] = $this->rebajaDe($usuario, $linea);
+
+                return $presentacion === null
+                    ? $this->reglas->venderSuelto(
+                        $producto,
+                        ModoSuelto::from($linea['suelto']['modo']),
+                        (float) $linea['suelto']['valor'],
+                        (bool) ($linea['suelto']['redondear'] ?? true),
+                        $descuento,
+                        $regalo,
+                    )
+                    : $this->reglas->vender(
+                        $producto,
+                        $presentacion,
+                        (float) $linea['cantidad'],
+                        $this->precio($usuario, $presentacion, $linea['precio'] ?? null),
+                        $descuento,
+                        $regalo,
+                    );
+            },
             $bloquear,
             $productos,
         );
+
+        return $global === null ? $resultados : $this->repartir($usuario, $resultados, $global);
+    }
+
+    /**
+     * El descuento y el regalo que pide una línea; hace falta permiso.
+     *
+     * @return array{?array<string, mixed>, bool}
+     */
+    private function rebajaDe(User $usuario, array $linea): array
+    {
+        $descuento = $linea['descuento'] ?? null;
+        $regalo = (bool) ($linea['regalo'] ?? false);
+
+        if (($descuento !== null || $regalo) && ! $usuario->puede('ventas.descontar')) {
+            throw new ErrorInventario('No tienes permiso para dar descuentos ni regalos.');
+        }
+
+        return [$descuento, $regalo];
+    }
+
+    /**
+     * Un descuento a toda la venta: se reparte entre lo que se cobra, en
+     * proporción a lo que vale cada línea, para que cada una lleve su parte.
+     *
+     * @param  array<int, ResultadoLinea>  $resultados
+     * @param  array{tipo: string, valor: float|int|string}  $global
+     * @return array<int, ResultadoLinea>
+     */
+    private function repartir(User $usuario, array $resultados, array $global): array
+    {
+        if (! $usuario->puede('ventas.descontar')) {
+            $this->fallar('descuento', 'No tienes permiso para dar descuentos ni regalos.');
+        }
+
+        $cobradas = array_keys(array_filter($resultados, fn (ResultadoLinea $r) => ! $r->regalo));
+        $base = round(array_sum(array_map(fn (int $i) => $resultados[$i]->importe, $cobradas)), 2);
+
+        try {
+            $descuento = $this->reglas->rebaja($base, $global);
+        } catch (ErrorInventario $e) {
+            $this->fallar('descuento', $e->getMessage());
+        }
+
+        $resto = $descuento;
+
+        foreach ($cobradas as $posicion => $i) {
+            $ultima = $posicion === array_key_last($cobradas);
+            $parte = $ultima
+                ? $resto
+                : round($descuento * $resultados[$i]->importe / $base, 2);
+            // Ninguna línea queda en cero por el reparto.
+            $parte = min($parte, round($resultados[$i]->importe - 0.01, 2));
+            $resto = round($resto - $parte, 2);
+
+            $resultados[$i] = $resultados[$i]->conDescuentoExtra($parte);
+        }
+
+        return $resultados;
+    }
+
+    /** Que quede algo por cobrar: no todo puede ser regalo. */
+    private function exigirCobro(array $resultados): void
+    {
+        if ($this->sumar($resultados, 'importe') <= 0) {
+            $this->fallar('lineas', 'Debe haber algo que cobrar: no todo puede ser regalo.');
+        }
+    }
+
+    /**
+     * Cuánto se rebajó y cuánto se regaló, para mostrarlo junto al total.
+     *
+     * @param  array<int, ResultadoLinea>  $resultados
+     * @return array{subtotal: float, descuento: float, regalos: float}
+     */
+    private function rebajas(array $resultados): array
+    {
+        $cobradas = array_filter($resultados, fn (ResultadoLinea $r) => ! $r->regalo);
+        $descuento = round(array_sum(array_map(fn (ResultadoLinea $r) => $r->descuento, $cobradas)), 2);
+        $regalos = round(array_sum(array_map(
+            fn (ResultadoLinea $r) => $r->regalo ? $r->descuento : 0,
+            $resultados,
+        )), 2);
+
+        return [
+            'subtotal' => round($this->sumar($cobradas, 'importe') + $descuento, 2),
+            'descuento' => $descuento,
+            'regalos' => $regalos,
+        ];
     }
 
     /** Cobrar otro precio que el de la presentación necesita permiso. */

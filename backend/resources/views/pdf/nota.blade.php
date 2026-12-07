@@ -47,13 +47,24 @@
                 @else
                     <td>{{ rtrim(rtrim(number_format($l->cantidad, 3, '.', ''), '0'), '.') }} x {{ $l->presentacion_nombre }} a {{ number_format($l->importe / $l->cantidad, 2) }}</td>
                 @endif
-                <td class="derecha">{{ number_format($l->importe, 2) }}</td>
+                <td class="derecha">{{ $l->regalo ? 'REGALO' : number_format($l->importe, 2) }}</td>
             </tr>
+            @if ($l->descuento > 0 && ! $l->regalo)
+                <tr>
+                    <td>Descuento</td>
+                    <td class="derecha">- {{ number_format($l->descuento, 2) }}</td>
+                </tr>
+            @endif
         @endforeach
     </table>
 
     <div class="linea"></div>
     <table>
+        @php($rebaja = $v->lineas->where('regalo', false)->sum('descuento'))
+        @if ($rebaja > 0)
+            <tr><td>Subtotal</td><td class="derecha">S/ {{ number_format($v->total + $rebaja, 2) }}</td></tr>
+            <tr><td>Descuento</td><td class="derecha">- S/ {{ number_format($rebaja, 2) }}</td></tr>
+        @endif
         <tr class="fuerte" style="font-size: {{ $ancha ? '13pt' : '9.5pt' }};"><td>TOTAL</td><td class="derecha">S/ {{ number_format($v->total, 2) }}</td></tr>
         <tr><td>Pago</td><td class="derecha">{{ $v->medio_pago_nombre }}</td></tr>
         @if ($v->recibido !== null)

@@ -24,7 +24,7 @@ const todos = {
   'comprobantes.emitir', 'ventas.anular', 'compras.anular', 'productos.editar',
   'almacen.ajustar', 'lista-de-precios.editar', 'clientes.crear',
   'proveedores.crear', 'cuentas-por-cobrar.cobrar',
-  'cuentas-por-pagar.pagar', 'ventas.editar', //
+  'cuentas-por-pagar.pagar', 'ventas.editar', 'ventas.descontar', //
 };
 
 /// Los de un vendedor sin rol propio.
@@ -384,10 +384,23 @@ class ServidorFalso {
     (p) => (p['presentaciones'] as List).any((x) => x['id'] == presentacion),
   );
 
+  /// Lo rebajado y lo regalado en el último cálculo.
+  double _rebajado = 0;
+  double _regalado = 0;
+
+  /// Cuánto se rebaja de [valor] según un descuento pedido.
+  double _rebaja(double valor, Json? descuento) {
+    if (descuento == null) return 0;
+    final pedido = (descuento['valor'] as num).toDouble();
+    return descuento['tipo'] == 'porcentaje' ? valor * pedido / 100 : pedido;
+  }
+
   /// Lo que costaría cada línea, o el error de stock.
   ({List<Json> lineas, double total, String? error}) _calcular(Json cuerpo) {
     final lineas = <Json>[];
     var total = 0.0;
+    _rebajado = 0;
+    _regalado = 0;
 
     for (final linea in (cuerpo['lineas'] as List).cast<Json>()) {
       final suelto = linea['suelto'] as Json?;
@@ -441,8 +454,15 @@ class ServidorFalso {
           error: '${producto['nombre']}: No alcanza el stock.',
         );
       }
-      total += importe;
+      final regalo = linea['regalo'] == true;
+      final rebaja = regalo
+          ? importe
+          : _rebaja(importe, linea['descuento'] as Json?);
+      regalo ? _regalado += rebaja : _rebajado += rebaja;
+      total += importe - rebaja;
       lineas.add({
+        'descuento': rebaja,
+        'regalo': regalo,
         'presentacion_id': suelto != null ? 12 : linea['presentacion_id'],
         'producto_id': producto['id'],
         'producto': producto['nombre'],
@@ -450,7 +470,7 @@ class ServidorFalso {
         'presentacion': nombre,
         'cantidad': suelto != null ? unidades : linea['cantidad'],
         'unidades_base': unidades,
-        'importe': importe,
+        'importe': importe - rebaja,
         'ganancia': 1,
         'stock_resultante': stock,
         'costo_promedio': producto['costo_promedio'],
@@ -810,14 +830,23 @@ class ServidorFalso {
         });
       case 'POST ventas/cotizar' || 'POST compras/cotizar':
         final c = _calcular(p.cuerpo!);
-        return c.error != null
-            ? invalido('lineas.0', c.error!)
-            : json({
-                'data': {'total': c.total, 'ganancia': 1, 'lineas': c.lineas},
-              });
+        if (c.error != null) return invalido('lineas.0', c.error!);
+        final global = _rebaja(c.total, p.cuerpo!['descuento'] as Json?);
+        return json({
+          'data': {
+            'total': c.total - global,
+            'subtotal': c.total + _rebajado,
+            'descuento': _rebajado + global,
+            'regalos': _regalado,
+            'ganancia': 1,
+            'lineas': c.lineas,
+          },
+        });
       case 'POST ventas':
         final c = _calcular(p.cuerpo!);
         if (c.error != null) return invalido('lineas.0', c.error!);
+        final global = _rebaja(c.total, p.cuerpo!['descuento'] as Json?);
+        final cobrado = double.parse((c.total - global).toStringAsFixed(2));
         final pedido = p.cuerpo!['comprobante'] as Json?;
         if (pedido != null && sinFacturacion != null) {
           return invalido('configuracion', sinFacturacion!);
@@ -827,7 +856,7 @@ class ServidorFalso {
           (m) => m['id'] == p.cuerpo!['medio_pago_id'],
         );
         if (medio['tipo'] == 'efectivo' && caja != null) {
-          caja!['esperado'] = (caja!['esperado'] as num) + c.total;
+          caja!['esperado'] = (caja!['esperado'] as num) + cobrado;
         }
         final venta = {
           'id': ventas.length + 1,
@@ -837,10 +866,12 @@ class ServidorFalso {
           'recibido': recibido,
           'vuelto': recibido == null
               ? 0
-              : double.parse((recibido - c.total).toStringAsFixed(2)),
+              : double.parse((recibido - cobrado).toStringAsFixed(2)),
           'cliente': p.cuerpo!['cliente'],
           'comprobante': pedido == null ? null : _emitir(pedido),
-          'total': c.total,
+          'total': cobrado,
+          'descuento': _rebajado + global,
+          'regalos': _regalado,
           'ganancia': 1,
           'lineas': [
             for (final (i, l) in c.lineas.indexed)

@@ -25,6 +25,8 @@ class CotizacionLineaResource extends JsonResource
                 ? $this->resource->costoPromedio
                 : null,
             'suelto' => $this->resource->suelto,
+            'descuento' => $this->resource->descuento,
+            'regalo' => $this->resource->regalo,
             'regla' => $this->resource->regla,
         ];
     }

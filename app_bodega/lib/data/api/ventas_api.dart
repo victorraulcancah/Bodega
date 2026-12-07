@@ -65,9 +65,13 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   }
 
   @override
-  Future<Cotizacion> cotizar(List<LineaVenta> lineas) async {
+  Future<Cotizacion> cotizar(
+    List<LineaVenta> lineas, {
+    Descuento? descuento,
+  }) async {
     final respuesta = await _api.enviar('ventas/cotizar', {
       'lineas': lineas.map(lineaVentaAJson).toList(),
+      if (descuento != null) 'descuento': descuentoAJson(descuento),
     });
     return cotizacionDe(respuesta['data'] as Json);
   }
@@ -77,10 +81,12 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
     List<LineaVenta> lineas,
     Pago pago, {
     required String referencia,
+    Descuento? descuento,
   }) async {
     final comprobante = pago.comprobante;
     final respuesta = await _api.enviar('ventas', {
       'referencia_externa': referencia,
+      if (descuento != null) 'descuento': descuentoAJson(descuento),
       'medio_pago_id': pago.medio.id,
       if (pago.recibido != null) 'recibido': pago.recibido,
       if (pago.cliente != null) 'cliente': pago.cliente,

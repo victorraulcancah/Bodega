@@ -32,6 +32,8 @@ class MovimientoResource extends JsonResource
             'stock_resultante' => $this->stock_resultante,
             'suelto' => $this->suelto,
             'motivo' => $this->motivo,
+            'descuento' => $this->descuento,
+            'regalo' => $this->regalo,
         ];
     }
 }

@@ -19,7 +19,7 @@ interface VentaServiceInterface
     /**
      * Cuánto se cobraría y qué saldría del stock, sin guardar nada.
      *
-     * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float}
+     * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float, subtotal: float, descuento: float, regalos: float}
      */
     public function cotizar(User $usuario, array $data): array;
 
@@ -36,7 +36,7 @@ interface VentaServiceInterface
      * Cómo quedaría una venta corregida, sin guardar nada. Las líneas con
      * `linea_id` son las que ya tenía.
      *
-     * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float, del_turno: bool}
+     * @return array{lineas: array<int, ResultadoLinea>, total: float, ganancia: float, subtotal: float, descuento: float, regalos: float, del_turno: bool}
      */
     public function cotizarCorreccion(User $usuario, Venta $venta, array $data): array;
 

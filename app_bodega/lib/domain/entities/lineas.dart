@@ -13,6 +13,43 @@ class PedidoSuelto {
   const PedidoSuelto(this.modo, this.valor, {this.redondear = true});
 }
 
+enum TipoDescuento { monto, porcentaje }
+
+/// Una rebaja: S/ 5 o 10 %.
+class Descuento {
+  final TipoDescuento tipo;
+  final double valor;
+
+  const Descuento(this.tipo, this.valor);
+
+  /// "S/ 5.00" o "10 %".
+  String get texto {
+    final entero = valor == valor.roundToDouble();
+    return tipo == TipoDescuento.monto
+        ? 'S/ ${valor.toStringAsFixed(2)}'
+        : '${entero ? valor.toStringAsFixed(0) : valor.toString()} %';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Descuento && other.tipo == tipo && other.valor == valor;
+
+  @override
+  int get hashCode => Object.hash(tipo, valor);
+}
+
+/// Lo que se elige al rebajar un renglón: un descuento o regalarlo.
+class Rebaja {
+  final Descuento? descuento;
+  final bool regalo;
+
+  const Rebaja({this.descuento, this.regalo = false});
+
+  static const ninguna = Rebaja();
+
+  bool get esNinguna => descuento == null && !regalo;
+}
+
 /// Un renglón del carrito.
 class LineaVenta {
   final Producto producto;
@@ -33,12 +70,18 @@ class LineaVenta {
   /// Al corregir una venta: la línea que ya tenía, que mantiene su precio.
   final int? lineaId;
 
+  /// Lo que se rebaja de esta línea, o si se regala.
+  final Descuento? descuento;
+  final bool regalo;
+
   const LineaVenta({
     required this.producto,
     required this.presentacion,
     required this.cantidad,
     this.precio,
     this.lineaId,
+    this.descuento,
+    this.regalo = false,
   }) : suelto = null,
        importeSuelto = null;
 
@@ -49,15 +92,52 @@ class LineaVenta {
     required PedidoSuelto this.suelto,
     required double importe,
     this.lineaId,
+    this.descuento,
+    this.regalo = false,
   }) : precio = null,
        importeSuelto = importe;
 
   double get precioUnitario => precio ?? presentacion.precioVenta;
 
-  /// Para mostrar mientras el servidor confirma el total.
-  double get importe =>
+  /// Lo que vale a precio de lista, sin rebajas.
+  double get valorLista =>
       importeSuelto ??
       double.parse((cantidad * precioUnitario).toStringAsFixed(2));
+
+  /// Para mostrar mientras el servidor confirma el total.
+  double get importe {
+    final lista = valorLista;
+    final rebaja = descuento;
+    if (regalo) return 0;
+    if (rebaja == null) return lista;
+
+    final menos = rebaja.tipo == TipoDescuento.monto
+        ? rebaja.valor
+        : lista * rebaja.valor / 100;
+    return double.parse((lista - menos).toStringAsFixed(2));
+  }
+
+  /// La misma línea con otra rebaja.
+  LineaVenta conRebaja(Rebaja rebaja) => suelto != null
+      ? LineaVenta.suelta(
+          producto: producto,
+          presentacion: presentacion,
+          cantidad: cantidad,
+          suelto: suelto!,
+          importe: importeSuelto ?? 0,
+          lineaId: lineaId,
+          descuento: rebaja.descuento,
+          regalo: rebaja.regalo,
+        )
+      : LineaVenta(
+          producto: producto,
+          presentacion: presentacion,
+          cantidad: cantidad,
+          precio: precio,
+          lineaId: lineaId,
+          descuento: rebaja.descuento,
+          regalo: rebaja.regalo,
+        );
 
   /// Cambia cuántos empaques son. Lo suelto se vuelve a pesar, no se cuenta.
   LineaVenta conCantidad(double nueva) => LineaVenta(
@@ -66,6 +146,8 @@ class LineaVenta {
     cantidad: nueva,
     precio: precio,
     lineaId: lineaId,
+    descuento: descuento,
+    regalo: regalo,
   );
 }
 

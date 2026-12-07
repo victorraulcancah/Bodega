@@ -323,12 +323,35 @@ class ComprobanteService implements ComprobanteServiceInterface
             ? ''
             : " - {$linea->presentacion_nombre}";
 
-        return [
+        $tipoIgv = $linea->tipo_igv ?? 'gravado';
+        $item = [
             'descripcion' => $linea->producto_nombre.$empaque,
             'unidad' => $linea->codigo_sunat ?? 'NIU',
             'cantidad' => $linea->cantidad,
+            // Con descuento, lo que se declara es lo que se cobra.
             'precio' => $linea->importe / $linea->cantidad,
-            'tipo_igv' => $linea->tipo_igv ?? 'gravado',
+            'tipo_igv' => $tipoIgv,
+        ];
+
+        if (! $linea->regalo) {
+            return $item;
+        }
+
+        // Lo regalado se declara como operación gratuita (bonificación), con su
+        // valor referencial sin IGV.
+        $unitario = $linea->descuento / $linea->cantidad;
+
+        return [
+            ...$item,
+            'descripcion' => $item['descripcion'].' (bonificación)',
+            'afectacion' => match ($tipoIgv) {
+                'exonerado' => '21',
+                'inafecto' => '31',
+                default => '15',
+            },
+            'valor_gratuito' => $tipoIgv === 'gravado'
+                ? round($unitario / (1 + (float) config('facturacion.igv')), 10)
+                : $unitario,
         ];
     }
 

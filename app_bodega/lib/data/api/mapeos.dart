@@ -120,6 +120,8 @@ Movimiento movimientoDe(Json json) {
     id: json['id'] as int?,
     productoId: json['producto_id'] as int?,
     presentacionId: json['presentacion_id'] as int?,
+    descuento: _numeroONulo(json['descuento']) ?? 0,
+    regalo: json['regalo'] as bool? ?? false,
   );
 }
 
@@ -143,6 +145,8 @@ Venta ventaDe(Json json) => Venta(
   anulada: anulacionDe(json['anulada']),
   medioId: (json['medio_pago'] as Json)['id'] as int?,
   clienteId: json['cliente_id'] as int?,
+  descuento: _numeroONulo(json['descuento']) ?? 0,
+  regalos: _numeroONulo(json['regalos']) ?? 0,
   cambios: [
     for (final c in lista(json['cambios']))
       CambioVenta(
@@ -304,6 +308,9 @@ ResumenVentas resumenDe(Json json) => ResumenVentas(
 Cotizacion cotizacionDe(Json json) => Cotizacion(
   total: _numero(json['total']),
   delTurno: json['del_turno'] as bool? ?? true,
+  subtotal: _numeroONulo(json['subtotal']) ?? 0,
+  descuento: _numeroONulo(json['descuento']) ?? 0,
+  regalos: _numeroONulo(json['regalos']) ?? 0,
   ganancia: _numeroONulo(json['ganancia']),
   lineas: [
     for (final l in lista(json['lineas']))
@@ -315,6 +322,8 @@ Cotizacion cotizacionDe(Json json) => Cotizacion(
         stockResultante: _numero(l['stock_resultante']),
         costoPromedio: _numeroONulo(l['costo_promedio']),
         regla: l['regla'] as String?,
+        descuento: _numeroONulo(l['descuento']) ?? 0,
+        regalo: l['regalo'] as bool? ?? false,
       ),
   ],
 );
@@ -330,7 +339,7 @@ Json lineaVentaAJson(LineaVenta linea) {
     };
   }
 
-  return suelto != null
+  final base = suelto != null
       ? {
           'producto_id': linea.producto.id,
           'suelto': {
@@ -345,7 +354,18 @@ Json lineaVentaAJson(LineaVenta linea) {
           // Sin rebaja manda el precio que tenga el servidor.
           if (linea.precio != null) 'precio': linea.precio,
         };
+
+  return {
+    ...base,
+    if (linea.descuento != null) 'descuento': descuentoAJson(linea.descuento!),
+    if (linea.regalo) 'regalo': true,
+  };
 }
+
+Json descuentoAJson(Descuento descuento) => {
+  'tipo': descuento.tipo.name,
+  'valor': descuento.valor,
+};
 
 Json lineaCompraAJson(LineaCompra linea) => {
   'presentacion_id': linea.presentacion.id,

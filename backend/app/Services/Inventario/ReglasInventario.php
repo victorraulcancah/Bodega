@@ -51,9 +51,20 @@ class ReglasInventario
         );
     }
 
-    /** Venta de empaques o unidades. Sin precio usa el de la presentación. */
-    public function vender(Producto $producto, Presentacion $presentacion, float $cantidad, ?float $precio = null): ResultadoLinea
-    {
+    /**
+     * Venta de empaques o unidades. Sin precio usa el de la presentación.
+     *
+     * @param  array{tipo: string, valor: float|int|string}|null  $descuento  se rebaja de lo que vale la línea
+     * @param  bool  $regalo  se entrega sin cobrar
+     */
+    public function vender(
+        Producto $producto,
+        Presentacion $presentacion,
+        float $cantidad,
+        ?float $precio = null,
+        ?array $descuento = null,
+        bool $regalo = false,
+    ): ResultadoLinea {
         if (! $presentacion->se_vende) {
             throw new ErrorInventario("\"{$presentacion->nombre}\" no se vende.");
         }
@@ -66,14 +77,18 @@ class ReglasInventario
             throw new ErrorInventario('Falta el precio de venta.');
         }
 
+        [$importe, $rebaja] = $this->descontar(round($cantidad * $precio, 2), $descuento, $regalo);
+
         return $this->sacar(
             $producto,
             $presentacion->nombre,
             $cantidad,
             round($cantidad * $presentacion->factor, 3),
-            round($cantidad * $precio, 2),
+            $importe,
             unidadSunat: $presentacion->codigo_sunat,
             presentacionId: $presentacion->id,
+            descuento: $rebaja,
+            regalo: $regalo,
         );
     }
 
@@ -81,8 +96,14 @@ class ReglasInventario
      * Venta pesada o medida al momento. [$valor] son kilos, gramos o soles según
      * el modo; el servidor calcula cuánto sale y cuánto se cobra.
      */
-    public function venderSuelto(Producto $producto, ModoSuelto $modo, float $valor, bool $redondear = true): ResultadoLinea
-    {
+    public function venderSuelto(
+        Producto $producto,
+        ModoSuelto $modo,
+        float $valor,
+        bool $redondear = true,
+        ?array $descuento = null,
+        bool $regalo = false,
+    ): ResultadoLinea {
         $suelta = $this->presentacionSuelta($producto)
             ?? throw new ErrorInventario('Este producto no se vende suelto.');
 
@@ -102,18 +123,75 @@ class ReglasInventario
             throw new ErrorInventario('Sale en S/ 0.00: vende un poco más.');
         }
 
+        [$cobrado, $rebaja] = $this->descontar(round($importe, 2), $descuento, $regalo);
+
         return $this->sacar(
             $producto,
             $suelta->nombre,
             $unidades,
             $unidades,
-            round($importe, 2),
+            $cobrado,
             suelto: true,
             regla: $regla,
             // Lo suelto se declara en la unidad que se pesó o midió.
             unidadSunat: $producto->unidad_base->codigoSunat(),
             presentacionId: $suelta->id,
+            descuento: $rebaja,
+            regalo: $regalo,
         );
+    }
+
+    /**
+     * Cuánto se cobra y cuánto se rebaja de lo que vale una línea. Un regalo no
+     * se cobra: lo rebajado es todo su valor.
+     *
+     * @param  array{tipo: string, valor: float|int|string}|null  $descuento
+     * @return array{float, float} importe y descuento
+     */
+    public function descontar(float $valor, ?array $descuento, bool $regalo = false): array
+    {
+        if ($regalo) {
+            if ($descuento !== null) {
+                throw new ErrorInventario('Un regalo no lleva descuento.');
+            }
+
+            return [0.0, $valor];
+        }
+
+        if ($descuento === null) {
+            return [$valor, 0.0];
+        }
+
+        $rebaja = $this->rebaja($valor, $descuento);
+
+        return [round($valor - $rebaja, 2), $rebaja];
+    }
+
+    /**
+     * Cuánto es el descuento sobre un valor: un monto o un porcentaje. No puede
+     * llegar a todo el valor (eso es un regalo).
+     *
+     * @param  array{tipo: string, valor: float|int|string}  $descuento
+     */
+    public function rebaja(float $valor, array $descuento): float
+    {
+        $pedido = (float) $descuento['valor'];
+
+        if ($descuento['tipo'] === 'porcentaje') {
+            if ($pedido <= 0 || $pedido >= 100) {
+                throw new ErrorInventario('El porcentaje va de 0 a 100 sin llegar a 100: para no cobrar usa regalo.');
+            }
+
+            $rebaja = round($valor * $pedido / 100, 2);
+        } else {
+            $rebaja = round($pedido, 2);
+        }
+
+        if ($rebaja <= 0 || $rebaja >= $valor - 0.001) {
+            throw new ErrorInventario('El descuento debe ser menor que lo que vale (S/ '.number_format($valor, 2).').');
+        }
+
+        return $rebaja;
     }
 
     /**
@@ -153,6 +231,9 @@ class ReglasInventario
             presentacionId: $linea->presentacion_id,
             costo: $costo,
             tipoIgv: $linea->tipo_igv,
+            // Lo rebajado o regalado sigue en la misma proporción.
+            descuento: round($cantidad * $linea->descuento / $linea->cantidad, 2),
+            regalo: $linea->regalo,
         );
 
         // Sale al costo con el que había vuelto: el promedio queda como estaba.
@@ -246,6 +327,8 @@ class ReglasInventario
         ?int $presentacionId = null,
         ?float $costo = null,
         ?string $tipoIgv = null,
+        float $descuento = 0,
+        bool $regalo = false,
     ): ResultadoLinea {
         if ($salen > $producto->stock + self::TOLERANCIA) {
             $simbolo = $producto->unidad_base->simbolo();
@@ -272,6 +355,8 @@ class ReglasInventario
             unidadSunat: $unidadSunat,
             presentacionId: $presentacionId,
             tipoIgv: $tipoIgv,
+            descuento: $descuento,
+            regalo: $regalo,
         );
     }
 

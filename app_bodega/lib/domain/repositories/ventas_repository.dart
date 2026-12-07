@@ -17,14 +17,16 @@ abstract class VentasRepository implements Listenable {
 
   Future<void> cargar();
 
-  /// Cuánto se cobraría y qué saldría del stock, sin guardar nada.
-  Future<Cotizacion> cotizar(List<LineaVenta> lineas);
+  /// Cuánto se cobraría y qué saldría del stock, sin guardar nada. Con
+  /// [descuento] se rebaja toda la venta.
+  Future<Cotizacion> cotizar(List<LineaVenta> lineas, {Descuento? descuento});
 
   /// Cobra: todo o nada. Repetir la misma [referencia] no cobra dos veces.
   Future<Venta> cobrar(
     List<LineaVenta> lineas,
     Pago pago, {
     required String referencia,
+    Descuento? descuento,
   });
 
   /// Boleta o factura de una venta que quedó como nota de venta.

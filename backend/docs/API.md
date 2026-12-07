@@ -247,6 +247,7 @@ Se pide al cobrar (campo `comprobante` en `POST /ventas`) o después, con `POST 
 | `ventas.crear` | Vender y cotizar |
 | `ventas.rebajar` | Cobrar un precio distinto al de lista |
 | `ventas.editar` | Corregir ventas ya cobradas |
+| `ventas.descontar` | Dar descuentos y regalar productos |
 | `compras.crear` | Registrar compras |
 | `productos.crear` | Crear productos, marcas, categorías y asignar códigos |
 | `comprobantes.emitir` | Emitir boletas, facturas y notas |
@@ -382,3 +383,21 @@ cobró parte de un fiado, debe seguir fiado al mismo cliente y no bajar de lo co
 
 **Caja.** Si la venta o el abono son del turno abierto, la caja se ajusta sola. Si son de otro, ese turno no cambia y
 la diferencia en efectivo entra o sale del actual, salvo que se envíe `"mover_caja": false` (solo estaba mal anotado).
+
+## 18. Descuentos y regalos
+
+Piden el permiso `ventas.descontar`. Valen en `POST /ventas/cotizar`, `POST /ventas` y, para lo que se agrega, en
+`POST /ventas/{id}/cotizar` y `PUT /ventas/{id}`.
+
+- **Por línea:** `"descuento": { "tipo": "monto" | "porcentaje", "valor": 5 }` rebaja esa línea. Con `"regalo": true`
+  se entrega sin cobrar (no lleva descuento).
+- **A toda la venta:** `"descuento": { "tipo", "valor" }` en la raíz del pedido; se reparte entre las líneas que se
+  cobran, en proporción a lo que valen, y suma lo mismo.
+- Un descuento debe ser menor que lo que vale (no puede ser todo: para eso está el regalo) y la venta debe quedar con
+  algo por cobrar.
+- La respuesta de venta y de cotización trae `subtotal` (lo que valdría sin descuentos), `descuento` (lo rebajado) y
+  `regalos` (lo que valen lo regalado). Cada línea trae `descuento` (lo rebajado, o lo que vale si es regalo) y
+  `regalo`.
+- Lo regalado sale del stock y cuesta (baja la ganancia). En la boleta o factura se declara como operación gratuita
+  (bonificación); lo rebajado se declara al precio ya descontado.
+- Al corregir una venta, lo que cambia de cantidad conserva su descuento en proporción.

@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'empresa_id', 'producto_id', 'presentacion_id', 'usuario_id', 'compra_id', 'venta_id', 'tipo', 'fecha',
     'producto_nombre', 'presentacion_nombre', 'codigo_sunat', 'tipo_igv', 'cantidad', 'unidades_base', 'importe',
-    'ganancia', 'stock_resultante', 'suelto', 'motivo', 'reemplazado_el',
+    'ganancia', 'stock_resultante', 'suelto', 'motivo', 'reemplazado_el', 'descuento', 'regalo',
 ])]
 class Movimiento extends Model
 {
@@ -32,6 +32,8 @@ class Movimiento extends Model
             'stock_resultante' => 'float',
             'suelto' => 'boolean',
             'presentacion_id' => 'integer',
+            'descuento' => 'float',
+            'regalo' => 'boolean',
             'reemplazado_el' => 'datetime',
         ];
     }

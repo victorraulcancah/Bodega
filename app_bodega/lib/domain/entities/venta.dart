@@ -112,6 +112,10 @@ class Venta {
   /// Las correcciones, de la primera a la última.
   final List<CambioVenta> cambios;
 
+  /// Lo rebajado a lo que se cobró y el valor de lo regalado.
+  final double descuento;
+  final double regalos;
+
   const Venta({
     required this.id,
     required this.numero,
@@ -130,7 +134,12 @@ class Venta {
     this.medioId,
     this.clienteId,
     this.cambios = const [],
+    this.descuento = 0,
+    this.regalos = 0,
   });
+
+  /// Lo que valían las cosas cobradas, antes de rebajarlas.
+  double get subtotal => total + descuento;
 
   /// Una nota de venta se puede cambiar; con boleta o factura vigente, no.
   bool get seEdita =>
@@ -155,6 +164,8 @@ class Venta {
     medioId: medioId,
     clienteId: clienteId,
     cambios: cambios,
+    descuento: descuento,
+    regalos: regalos,
   );
 }
 
