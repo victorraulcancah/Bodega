@@ -6,6 +6,7 @@ import '../../domain/logic/medidas.dart';
 import '../components/components.dart';
 import '../utils/barcode_scanner.dart';
 import '../widgets/numeros.dart';
+import '../widgets/filtros.dart';
 import '../widgets/opciones_carga.dart';
 
 /// Un producto marcado, con la unidad y la cantidad elegidas.
@@ -56,7 +57,6 @@ class _BuscarProductosPageState extends State<_BuscarProductosPage> {
   final _buscar = TextEditingController();
   String? _categoria;
   String? _marca;
-  bool _verFiltros = false;
 
   /// Por id de producto. Se conserva aunque la búsqueda lo esconda.
   final Map<int, _Marcado> _marcados = {};
@@ -119,7 +119,8 @@ class _BuscarProductosPageState extends State<_BuscarProductosPage> {
     if (codigo != null && mounted) setState(() => _buscar.text = codigo);
   }
 
-  Widget _filtro(
+  /// Un filtro de la hoja: elegir una de las categorías o marcas que hay.
+  Widget _desplegable(
     String etiqueta,
     String? valor,
     Iterable<String?> valores,
@@ -127,12 +128,12 @@ class _BuscarProductosPageState extends State<_BuscarProductosPage> {
   ) {
     final opciones = valores.whereType<String>().toSet().toList()..sort();
 
-    return Expanded(
-      child: DropdownButtonFormField<String?>(
+    return FiltroSeccion(
+      etiqueta: etiqueta,
+      hijo: DropdownButtonFormField<String?>(
         key: ValueKey('$etiqueta-$valor'),
         initialValue: valor,
         isExpanded: true,
-        decoration: InputDecoration(labelText: etiqueta),
         items: [
           const DropdownMenuItem(child: Text('Todas')),
           for (final o in opciones)
@@ -141,9 +142,37 @@ class _BuscarProductosPageState extends State<_BuscarProductosPage> {
               child: Text(o, overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: (v) => setState(() => onChanged(v)),
+        onChanged: onChanged,
       ),
     );
+  }
+
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<({String? categoria, String? marca})>(
+      context,
+      actual: (categoria: _categoria, marca: _marca),
+      vacio: (categoria: null, marca: null),
+      campos: (valor, cambiar) => [
+        _desplegable(
+          'Categoría',
+          valor.categoria,
+          _ofrecidos.keys.map((p) => p.categoria),
+          (v) => cambiar((categoria: v, marca: valor.marca)),
+        ),
+        _desplegable(
+          'Marca',
+          valor.marca,
+          _ofrecidos.keys.map((p) => p.marca),
+          (v) => cambiar((categoria: valor.categoria, marca: v)),
+        ),
+      ],
+    );
+    if (nuevo == null || !mounted) return;
+
+    setState(() {
+      _categoria = nuevo.categoria;
+      _marca = nuevo.marca;
+    });
   }
 
   @override
@@ -202,51 +231,9 @@ class _BuscarProductosPageState extends State<_BuscarProductosPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Badge(
-                      isLabelVisible: _filtros > 0,
-                      label: Text('$_filtros'),
-                      child: IconButton.filledTonal(
-                        tooltip: 'Filtros',
-                        isSelected: _verFiltros,
-                        onPressed: () =>
-                            setState(() => _verFiltros = !_verFiltros),
-                        icon: const Icon(Icons.tune),
-                      ),
-                    ),
+                    BotonFiltros(activos: _filtros, onPressed: _filtrar),
                   ],
                 ),
-                if (_verFiltros) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _filtro(
-                        'Categoría',
-                        _categoria,
-                        _ofrecidos.keys.map((p) => p.categoria),
-                        (v) => _categoria = v,
-                      ),
-                      const SizedBox(width: 8),
-                      _filtro(
-                        'Marca',
-                        _marca,
-                        _ofrecidos.keys.map((p) => p.marca),
-                        (v) => _marca = v,
-                      ),
-                    ],
-                  ),
-                  if (_filtros > 0)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () => setState(() {
-                          _categoria = null;
-                          _marca = null;
-                        }),
-                        icon: const Icon(Icons.filter_alt_off_outlined),
-                        label: const Text('Limpiar filtros'),
-                      ),
-                    ),
-                ],
                 const SizedBox(height: 8),
                 Row(
                   children: [

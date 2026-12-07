@@ -11,6 +11,7 @@ import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/estado_carga.dart';
+import '../widgets/filtros.dart';
 import '../widgets/periodo.dart';
 import 'nota_venta_page.dart';
 
@@ -53,6 +54,10 @@ class VentasPage extends StatefulWidget {
 
 class _VentasPageState extends State<VentasPage> {
   Periodo _periodo = Periodo.hoy;
+  String _busqueda = '';
+
+  /// Los totales de lo que se está viendo, para la hoja de resumen.
+  ResumenVentas _resumenVisto = const ResumenVentas();
 
   /// Cambia para volver a pedir las de otros días.
   int _version = 0;
@@ -77,13 +82,85 @@ class _VentasPageState extends State<VentasPage> {
     if (mounted) setState(() => _version++);
   }
 
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<Periodo>(
+      context,
+      actual: _periodo,
+      vacio: Periodo.hoy,
+      campos: (valor, cambiar) => [
+        FiltroOpciones<Periodo>(
+          etiqueta: 'Periodo',
+          valor: valor,
+          opciones: [for (final p in Periodo.values) (p, p.nombre)],
+          onCambio: cambiar,
+        ),
+      ],
+    );
+    if (nuevo != null && mounted) setState(() => _periodo = nuevo);
+  }
+
+  /// Cuánto se vendió en lo que se está viendo.
+  Future<void> _verResumen() {
+    final ganancia = _resumenVisto.ganancia;
+
+    return abrirResumen(
+      context,
+      titulo: switch (_periodo) {
+        Periodo.hoy => 'Ventas de hoy',
+        Periodo.semana => 'Ventas de los últimos 7 días',
+        Periodo.mes => 'Ventas de este mes',
+      },
+      tarjetas: (_) => TarjetasInfo(
+        tarjetas: [
+          TarjetaInfo(
+            icono: Icons.point_of_sale,
+            etiqueta: 'Vendido',
+            valor: formatMoney(_resumenVisto.total),
+            color: const Color(0xFF16A34A),
+          ),
+          TarjetaInfo(
+            icono: Icons.receipt_long,
+            etiqueta: 'Ventas',
+            valor: '${_resumenVisto.cantidad}',
+            color: const Color(0xFF0E90C7),
+          ),
+          if (ganancia != null)
+            TarjetaInfo(
+              icono: Icons.trending_up,
+              etiqueta: 'Ganancia',
+              valor: formatMoney(ganancia),
+              color: const Color(0xFF7C3AED),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _coincide(Venta venta) {
+    final texto = [
+      venta.numero,
+      venta.cliente,
+      venta.medio,
+      venta.comprobante?.numero,
+      for (final l in venta.lineas) l.producto,
+    ].whereType<String>().join(' ').toLowerCase();
+
+    return _busqueda
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .every(texto.contains);
+  }
+
   Widget _lista(
-    List<Venta> lista,
+    List<Venta> todas,
     ResumenVentas resumen, {
     required Future<void> Function() recargar,
     bool cargando = false,
   }) {
     final vender = widget.onNuevaVenta;
+    final lista = todas.where(_coincide).toList();
+    _resumenVisto = resumen;
 
     return RefreshIndicator(
       onRefresh: recargar,
@@ -92,8 +169,6 @@ class _VentasPageState extends State<VentasPage> {
         // Abajo queda libre para que "Acciones" no tape el final.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
         children: [
-          _Resumen(periodo: _periodo, resumen: resumen),
-          const SizedBox(height: 12),
           if (vender != null)
             FilledButton.icon(
               onPressed: vender,
@@ -106,10 +181,14 @@ class _VentasPageState extends State<VentasPage> {
           else if (lista.isEmpty)
             AppEmptyState(
               icon: Icons.receipt_long,
-              title: _periodo == Periodo.hoy
+              title: todas.isNotEmpty
+                  ? 'Ninguna venta coincide'
+                  : _periodo == Periodo.hoy
                   ? 'Todavía no hay ventas hoy'
                   : 'Sin ventas en este periodo',
-              message: 'Las que cobres aparecerán aquí.',
+              message: todas.isNotEmpty
+                  ? 'Prueba con otro texto.'
+                  : 'Las que cobres aparecerán aquí.',
             ),
           for (final venta in lista)
             Padding(
@@ -139,12 +218,11 @@ class _VentasPageState extends State<VentasPage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ElegirPeriodo(
-                  valor: _periodo,
-                  onCambio: (p) => setState(() => _periodo = p),
-                ),
+              child: BarraBusqueda(
+                hint: 'Buscar ventas…',
+                onChanged: (v) => setState(() => _busqueda = v),
+                filtros: _periodo == Periodo.hoy ? 0 : 1,
+                onFiltros: _filtrar,
               ),
             ),
             Expanded(
@@ -186,6 +264,7 @@ class _VentasPageState extends State<VentasPage> {
         BotonAcciones(
           modulo: widget.modulo,
           construidas: {
+            'Ver resumen': _verResumen,
             if (vender != null) ...{
               'Nueva nota de venta': vender,
               'Escanear producto': () => vender(escanear: true),
@@ -199,49 +278,6 @@ class _VentasPageState extends State<VentasPage> {
           },
         ),
       ],
-    );
-  }
-}
-
-class _Resumen extends StatelessWidget {
-  final Periodo periodo;
-  final ResumenVentas resumen;
-
-  const _Resumen({required this.periodo, required this.resumen});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final apagado = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final ganancia = resumen.ganancia;
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(switch (periodo) {
-            Periodo.hoy => 'Vendido hoy',
-            Periodo.semana => 'Vendido en 7 días',
-            Periodo.mes => 'Vendido este mes',
-          }, style: apagado),
-          Text(
-            formatMoney(resumen.total),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          Text(
-            [
-              '${resumen.cantidad} '
-                  '${resumen.cantidad == 1 ? 'venta' : 'ventas'}',
-              if (ganancia != null) 'ganancia ${formatMoney(ganancia)}',
-            ].join(' · '),
-            style: apagado,
-          ),
-        ],
-      ),
     );
   }
 }

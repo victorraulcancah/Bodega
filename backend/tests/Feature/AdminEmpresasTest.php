@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Empresa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AdminEmpresasTest extends TestCase
@@ -54,6 +55,55 @@ class AdminEmpresasTest extends TestCase
             ->assertJsonValidationErrors(['dueno.email', 'suscripcion.meses']);
 
         $this->assertDatabaseCount('empresas', 0);
+    }
+
+    public function test_editar_la_empresa_cambia_los_datos_y_la_clave_del_dueno(): void
+    {
+        $id = $this->postJson('/api/admin/empresas', $this->datos())->json('data.id');
+        $dueno = User::where('email', 'rosa@bodega.test')->firstOrFail();
+        $cambio = ['nombre' => 'Bodega Rosita', 'ruc' => '20123456789'];
+
+        // Sin tocar al dueño, nada le cambia.
+        $this->putJson("/api/admin/empresas/{$id}", [...$cambio, 'telefono' => '999888777'])
+            ->assertOk()
+            ->assertJsonPath('data.dueno.email', 'rosa@bodega.test');
+        $this->assertTrue(Hash::check('clave-segura', $dueno->fresh()->password));
+
+        // El nombre y el correo cambian; la contraseña vacía deja la que tenía.
+        $this->putJson("/api/admin/empresas/{$id}", [
+            ...$cambio,
+            'dueno' => ['name' => 'Rosa Mejía', 'email' => ' ROSA2@Bodega.test ', 'password' => ''],
+        ])->assertOk()
+            ->assertJsonPath('data.dueno.name', 'Rosa Mejía')
+            ->assertJsonPath('data.dueno.email', 'rosa2@bodega.test');
+        $this->assertTrue(Hash::check('clave-segura', $dueno->fresh()->password));
+
+        // La contraseña nueva es la que sirve para ingresar.
+        $this->putJson("/api/admin/empresas/{$id}", [
+            ...$cambio,
+            'dueno' => ['name' => 'Rosa Mejía', 'email' => 'rosa2@bodega.test', 'password' => 'otra-clave-123'],
+        ])->assertOk();
+        $this->assertTrue(Hash::check('otra-clave-123', $dueno->fresh()->password));
+        $this->postJson('/api/auth/login', ['email' => 'rosa2@bodega.test', 'password' => 'otra-clave-123'])
+            ->assertOk();
+    }
+
+    public function test_editar_al_dueno_valida_el_correo_y_la_clave(): void
+    {
+        $id = $this->postJson('/api/admin/empresas', $this->datos())->json('data.id');
+        User::factory()->create(['email' => 'ocupado@bodega.test']);
+        $cambio = ['nombre' => 'Bodega Rosita'];
+
+        $this->putJson("/api/admin/empresas/{$id}", [
+            ...$cambio, 'dueno' => ['name' => 'Rosa', 'email' => 'ocupado@bodega.test'],
+        ])->assertStatus(422)->assertJsonValidationErrors('dueno.email');
+        $this->putJson("/api/admin/empresas/{$id}", [
+            ...$cambio, 'dueno' => ['name' => 'Rosa', 'email' => 'rosa@bodega.test', 'password' => 'corta'],
+        ])->assertStatus(422)->assertJsonValidationErrors('dueno.password');
+        // Su propio correo no cuenta como repetido.
+        $this->putJson("/api/admin/empresas/{$id}", [
+            ...$cambio, 'dueno' => ['name' => 'Rosa', 'email' => 'rosa@bodega.test'],
+        ])->assertOk();
     }
 
     public function test_renovar_antes_de_vencer_empieza_al_dia_siguiente(): void

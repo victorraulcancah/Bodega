@@ -1,7 +1,7 @@
 import { api } from '@/lib/apiClient'
 import type {
   DatosAlta,
-  DatosEmpresa,
+  DatosEdicion,
   DatosSuscripcion,
   Empresa,
   Pagina,
@@ -37,7 +37,7 @@ export const empresasApi = {
 
   registrar: (datos: DatosAlta) => api.post<{ data: Empresa }>(BASE, datos).then((r) => r.data),
 
-  actualizar: (id: number, datos: DatosEmpresa) =>
+  actualizar: (id: number, datos: DatosEdicion) =>
     api.put<{ data: Empresa }>(`${BASE}/${id}`, datos).then((r) => r.data),
 
   cambiarEstado: (id: number, estado: Empresa['estado']) =>

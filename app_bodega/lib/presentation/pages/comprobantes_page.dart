@@ -13,6 +13,7 @@ import '../modules/app_modulo.dart';
 import '../widgets/boton_enviar.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/dialogos.dart';
+import '../widgets/filtros.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
 import '../widgets/periodo.dart';
@@ -65,6 +66,64 @@ class _ComprobantesPageState extends State<ComprobantesPage> {
     if (mounted) setState(() => _version++);
   }
 
+  /// Cuántos filtros están puestos: lo que no es lo de siempre.
+  int get _filtros =>
+      (_periodo == Periodo.semana ? 0 : 1) +
+      (_tipo == null ? 0 : 1) +
+      (_soloPorEnviar ? 1 : 0);
+
+  Future<void> _filtrar() async {
+    final nuevo =
+        await pedirFiltros<
+          ({Periodo periodo, TipoComprobante? tipo, bool porEnviar})
+        >(
+          context,
+          actual: (periodo: _periodo, tipo: _tipo, porEnviar: _soloPorEnviar),
+          vacio: (periodo: Periodo.semana, tipo: null, porEnviar: false),
+          campos: (valor, cambiar) => [
+            FiltroOpciones<Periodo>(
+              etiqueta: 'Periodo',
+              valor: valor.periodo,
+              opciones: [for (final p in Periodo.values) (p, p.nombre)],
+              onCambio: (p) => cambiar((
+                periodo: p,
+                tipo: valor.tipo,
+                porEnviar: valor.porEnviar,
+              )),
+            ),
+            FiltroOpciones<TipoComprobante?>(
+              etiqueta: 'Tipo',
+              valor: valor.tipo,
+              opciones: [
+                (null, 'Todos'),
+                for (final t in TipoComprobante.values) (t, t.nombre),
+              ],
+              onCambio: (t) => cambiar((
+                periodo: valor.periodo,
+                tipo: t,
+                porEnviar: valor.porEnviar,
+              )),
+            ),
+            FiltroInterruptor(
+              etiqueta: 'Solo los que faltan enviar a SUNAT',
+              valor: valor.porEnviar,
+              onCambio: (v) => cambiar((
+                periodo: valor.periodo,
+                tipo: valor.tipo,
+                porEnviar: v,
+              )),
+            ),
+          ],
+        );
+    if (nuevo == null || !mounted) return;
+
+    setState(() {
+      _periodo = nuevo.periodo;
+      _tipo = nuevo.tipo;
+      _soloPorEnviar = nuevo.porEnviar;
+    });
+  }
+
   bool _coincide(ComprobanteResumen c) =>
       (!_soloPorEnviar || c.datos.estado.sePuedeEnviar) &&
       '${c.datos.numero} ${c.cliente} ${c.documento ?? ''}'
@@ -80,6 +139,15 @@ class _ComprobantesPageState extends State<ComprobantesPage> {
         AppPageHeader(
           icon: widget.modulo.iconoActivo,
           title: widget.modulo.titulo,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: BarraBusqueda(
+            hint: 'Buscar por número o cliente',
+            onChanged: (v) => setState(() => _busqueda = v),
+            filtros: _filtros,
+            onFiltros: _filtrar,
+          ),
         ),
         Expanded(
           child: DatosRemotos<List<ComprobanteResumen>>(
@@ -98,40 +166,6 @@ class _ComprobantesPageState extends State<ComprobantesPage> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   children: [
-                    ElegirPeriodo(
-                      valor: _periodo,
-                      onCambio: (p) => setState(() => _periodo = p),
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final tipo in <TipoComprobante?>[
-                          null,
-                          ...TipoComprobante.values,
-                        ])
-                          ChoiceChip(
-                            label: Text(tipo?.nombre ?? 'Todos'),
-                            selected: _tipo == tipo,
-                            onSelected: (_) => setState(() => _tipo = tipo),
-                          ),
-                        FilterChip(
-                          label: const Text('Por enviar'),
-                          selected: _soloPorEnviar,
-                          onSelected: (v) => setState(() => _soloPorEnviar = v),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      initialValue: _busqueda,
-                      onChanged: (v) => setState(() => _busqueda = v),
-                      decoration: const InputDecoration(
-                        hintText: 'Buscar por número o cliente',
-                        prefixIcon: Icon(Icons.search),
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
                     if (visibles.isEmpty)
                       const AppEmptyState(
                         icon: Icons.receipt_long,

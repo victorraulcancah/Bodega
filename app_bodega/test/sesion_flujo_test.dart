@@ -57,7 +57,11 @@ void main() {
     }, 403);
 
     await irA(tester, 'Ventas');
-    await tester.fling(find.text('Vendido hoy'), const Offset(0, 400), 1000);
+    await tester.fling(
+      find.byType(RefreshIndicator).first,
+      const Offset(0, 400),
+      1000,
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('El alquiler venció.'), findsOneWidget);

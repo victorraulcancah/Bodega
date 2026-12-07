@@ -13,6 +13,8 @@ import '../widgets/ajuste_sheet.dart';
 import '../widgets/aviso.dart';
 import '../widgets/codigo_nuevo.dart';
 import '../widgets/datos_remotos.dart';
+import '../widgets/filtros.dart';
+import '../widgets/hoja_formulario.dart';
 
 /// Cuánto hay de cada cosa y cuánto vale; desde aquí se corrige el stock.
 class AlmacenPage extends StatefulWidget {
@@ -39,9 +41,6 @@ class _AlmacenPageState extends State<AlmacenPage> {
   String _busqueda = '';
   bool _soloSinStock = false;
 
-  /// Cambia para volver a pedir el resumen.
-  int _version = 0;
-
   CatalogoRepository get _catalogo => widget.catalogo;
 
   @override
@@ -59,10 +58,7 @@ class _AlmacenPageState extends State<AlmacenPage> {
       catalogo: _catalogo,
       producto: producto,
     );
-    if (guardado && mounted) {
-      setState(() => _version++);
-      avisar(context, 'Stock ajustado.');
-    }
+    if (guardado && mounted) avisar(context, 'Stock ajustado.');
   }
 
   Future<void> _escanear() async {
@@ -78,6 +74,54 @@ class _AlmacenPageState extends State<AlmacenPage> {
     if (hallazgo != null && mounted) await _ajustar(hallazgo.producto);
   }
 
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<bool>(
+      context,
+      actual: _soloSinStock,
+      vacio: false,
+      campos: (valor, cambiar) => [
+        FiltroInterruptor(
+          etiqueta: 'Solo sin stock',
+          valor: valor,
+          onCambio: cambiar,
+        ),
+      ],
+    );
+    if (nuevo != null && mounted) setState(() => _soloSinStock = nuevo);
+  }
+
+  /// Cuánto vale lo que hay, en tarjetas.
+  Future<void> _verResumen() => abrirFormulario<void>(
+    context,
+    titulo: 'Resumen del almacén',
+    builder: (_) => DatosRemotos<ResumenAlmacen>(
+      cargar: _catalogo.almacen,
+      builder: (context, resumen, _) => TarjetasInfo(
+        tarjetas: [
+          if (resumen.valor != null)
+            TarjetaInfo(
+              icono: Icons.payments_outlined,
+              etiqueta: 'Vale a costo',
+              valor: formatMoney(resumen.valor!),
+              color: const Color(0xFF16A34A),
+            ),
+          TarjetaInfo(
+            icono: Icons.inventory_2_outlined,
+            etiqueta: 'Productos',
+            valor: '${resumen.productos}',
+            color: const Color(0xFF0E90C7),
+          ),
+          TarjetaInfo(
+            icono: Icons.production_quantity_limits,
+            etiqueta: 'Sin stock',
+            valor: '${resumen.sinStock}',
+            color: const Color(0xFFDC2626),
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -90,6 +134,15 @@ class _AlmacenPageState extends State<AlmacenPage> {
             AppPageHeader(
               icon: widget.modulo.iconoActivo,
               title: widget.modulo.titulo,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: BarraBusqueda(
+                hint: 'Buscar producto',
+                onChanged: (v) => setState(() => _busqueda = v),
+                filtros: _soloSinStock ? 1 : 0,
+                onFiltros: _filtrar,
+              ),
             ),
             Expanded(
               child: ListenableBuilder(
@@ -109,49 +162,6 @@ class _AlmacenPageState extends State<AlmacenPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
                       children: [
-                        DatosRemotos<ResumenAlmacen>(
-                          key: ValueKey(_version),
-                          cargar: _catalogo.almacen,
-                          builder: (context, resumen, _) => AppCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (resumen.valor != null) ...[
-                                  const Text('Vale a costo'),
-                                  Text(
-                                    formatMoney(resumen.valor!),
-                                    style: theme.textTheme.headlineMedium
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                  ),
-                                ],
-                                Text(
-                                  '${resumen.productos} productos · '
-                                  '${resumen.sinStock} sin stock',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          onChanged: (v) => setState(() => _busqueda = v),
-                          decoration: const InputDecoration(
-                            hintText: 'Buscar producto',
-                            prefixIcon: Icon(Icons.search),
-                            contentPadding: EdgeInsets.symmetric(vertical: 12),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FilterChip(
-                            label: const Text('Solo sin stock'),
-                            selected: _soloSinStock,
-                            onSelected: (v) =>
-                                setState(() => _soloSinStock = v),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
                         if (productos.isEmpty)
                           const AppEmptyState(
                             icon: Icons.inventory_2_outlined,
@@ -197,6 +207,7 @@ class _AlmacenPageState extends State<AlmacenPage> {
           construidas: {
             'Escanear código': _escanear,
             'Ingresar stock': ?ingresar,
+            'Ver resumen': _verResumen,
           },
         ),
       ],

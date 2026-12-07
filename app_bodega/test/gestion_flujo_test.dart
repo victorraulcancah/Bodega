@@ -1,4 +1,5 @@
 import 'package:app_bodega/presentation/modules/modulos.dart';
+import 'package:app_bodega/presentation/widgets/filtros.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -76,7 +77,16 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Compras');
-    expect(find.text('Comprado: S/ 185.00'), findsOneWidget);
+    await accion(tester, 'Ver resumen');
+    expect(find.text('Comprado'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TarjetasInfo),
+        matching: find.text('S/ 185.00'),
+      ),
+      findsOneWidget,
+    );
+    await cerrarHoja(tester);
 
     await tocar(tester, find.text('Distribuidora Sur'));
     expect(find.textContaining('faltan S/ 185.00'), findsOneWidget);
@@ -86,7 +96,9 @@ void main() {
 
     expect(find.text('ANULADA · Llegó mal'), findsOneWidget);
     await tocar(tester, find.byTooltip('Cerrar'));
-    expect(find.text('Comprado: S/ 0.00'), findsOneWidget);
+    await accion(tester, 'Ver resumen');
+    expect(find.text('S/ 0.00'), findsOneWidget);
+    await cerrarHoja(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -141,7 +153,16 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Cuentas por cobrar');
+    await accion(tester, 'Ver resumen');
     expect(find.text('Te deben'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TarjetasInfo),
+        matching: find.text('S/ 30.00'),
+      ),
+      findsOneWidget,
+    );
+    await cerrarHoja(tester);
 
     await tocar(tester, find.text('Rosa Quispe'));
     await tocar(tester, find.widgetWithText(FilledButton, 'Registrar cobro'));
@@ -289,7 +310,9 @@ void main() {
     await abrirApp(tester, servidor);
 
     await irA(tester, 'Almacén');
+    await accion(tester, 'Ver resumen');
     expect(find.text('S/ 1,267.75'), findsOneWidget);
+    await cerrarHoja(tester);
 
     await irA(tester, 'Kardex');
     expect(find.textContaining('Se malogró'), findsOneWidget);
@@ -297,7 +320,10 @@ void main() {
 
     await irA(tester, 'Ganancias');
     expect(find.text('S/ 25.21'), findsWidgets);
-    await tocar(tester, find.widgetWithText(ChoiceChip, 'Hoy'));
+    await filtrar(
+      tester,
+      () => tocar(tester, find.widgetWithText(ChoiceChip, 'Hoy')),
+    );
     expect(servidor.hechos('GET', 'reportes/ganancias'), hasLength(2));
     expect(tester.takeException(), isNull);
   });

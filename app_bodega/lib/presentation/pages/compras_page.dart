@@ -10,6 +10,7 @@ import '../modules/boton_acciones.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/fila_movimiento.dart';
+import '../widgets/filtros.dart';
 import '../widgets/periodo.dart';
 
 final _fecha = DateFormat('dd/MM/yyyy · HH:mm');
@@ -41,9 +42,67 @@ class ComprasPage extends StatefulWidget {
 
 class _ComprasPageState extends State<ComprasPage> {
   Periodo _periodo = Periodo.semana;
+  String _busqueda = '';
+
+  /// Lo comprado en lo que se está viendo, para la hoja de resumen.
+  List<Compra> _vistas = const [];
 
   /// Cambia para volver a pedir la lista.
   int _version = 0;
+
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<Periodo>(
+      context,
+      actual: _periodo,
+      vacio: Periodo.semana,
+      campos: (valor, cambiar) => [
+        FiltroOpciones<Periodo>(
+          etiqueta: 'Periodo',
+          valor: valor,
+          opciones: [for (final p in Periodo.values) (p, p.nombre)],
+          onCambio: cambiar,
+        ),
+      ],
+    );
+    if (nuevo != null && mounted) setState(() => _periodo = nuevo);
+  }
+
+  /// Cuánto se compró en lo que se está viendo; lo anulado no se suma.
+  Future<void> _verResumen() {
+    final vigentes = _vistas.where((c) => c.anulada == null).toList();
+    final alCredito = vigentes.where((c) => c.deuda != null).length;
+
+    return abrirResumen(
+      context,
+      titulo: 'Compras del periodo',
+      tarjetas: (_) => TarjetasInfo(
+        tarjetas: [
+          TarjetaInfo(
+            icono: Icons.shopping_cart_outlined,
+            etiqueta: 'Comprado',
+            valor: formatMoney(vigentes.fold<double>(0, (s, c) => s + c.total)),
+            color: const Color(0xFF7C3AED),
+          ),
+          TarjetaInfo(
+            icono: Icons.receipt_long,
+            etiqueta: 'Compras',
+            valor: '${vigentes.length}',
+            color: const Color(0xFF0E90C7),
+          ),
+          TarjetaInfo(
+            icono: Icons.schedule,
+            etiqueta: 'Al crédito',
+            valor: '$alCredito',
+            color: const Color(0xFFD97706),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _coincide(Compra compra) => (compra.proveedor ?? 'Sin proveedor')
+      .toLowerCase()
+      .contains(_busqueda.trim().toLowerCase());
 
   Future<void> _ver(Compra compra) async {
     await Navigator.of(context).push<void>(
@@ -77,16 +136,19 @@ class _ComprasPageState extends State<ComprasPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (recibir != null)
+                  if (recibir != null) ...[
                     FilledButton.icon(
                       onPressed: recibir,
                       icon: const Icon(Icons.add_shopping_cart),
                       label: const Text('Registrar compra'),
                     ),
-                  const SizedBox(height: 8),
-                  ElegirPeriodo(
-                    valor: _periodo,
-                    onCambio: (p) => setState(() => _periodo = p),
+                    const SizedBox(height: 12),
+                  ],
+                  BarraBusqueda(
+                    hint: 'Buscar por proveedor',
+                    onChanged: (v) => setState(() => _busqueda = v),
+                    filtros: _periodo == Periodo.semana ? 0 : 1,
+                    onFiltros: _filtrar,
                   ),
                 ],
               ),
@@ -96,11 +158,9 @@ class _ComprasPageState extends State<ComprasPage> {
                 key: ValueKey('$_periodo-$_version'),
                 cargar: () =>
                     widget.compras.listar(_periodo.desde, _periodo.hasta),
-                builder: (context, compras, recargar) {
-                  // Lo anulado se ve, pero no se suma.
-                  final total = compras
-                      .where((c) => c.anulada == null)
-                      .fold<double>(0, (s, c) => s + c.total);
+                builder: (context, todas, recargar) {
+                  _vistas = todas;
+                  final compras = todas.where(_coincide).toList();
 
                   return RefreshIndicator(
                     onRefresh: recargar,
@@ -109,15 +169,14 @@ class _ComprasPageState extends State<ComprasPage> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
                       children: [
                         if (compras.isEmpty)
-                          const AppEmptyState(
+                          AppEmptyState(
                             icon: Icons.shopping_cart_outlined,
-                            title: 'Sin compras',
-                            message: 'No hay compras en este periodo.',
-                          )
-                        else
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Text('Comprado: ${formatMoney(total)}'),
+                            title: todas.isNotEmpty
+                                ? 'Ninguna compra coincide'
+                                : 'Sin compras',
+                            message: todas.isNotEmpty
+                                ? 'Prueba con otro proveedor.'
+                                : 'No hay compras en este periodo.',
                           ),
                         for (final c in compras)
                           Padding(
@@ -165,6 +224,7 @@ class _ComprasPageState extends State<ComprasPage> {
         BotonAcciones(
           modulo: widget.modulo,
           construidas: {
+            'Ver resumen': _verResumen,
             if (recibir != null) ...{
               'Registrar compra': recibir,
               'Escanear producto': () => recibir(escanear: true),

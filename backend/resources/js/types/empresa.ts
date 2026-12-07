@@ -38,6 +38,17 @@ export interface DatosEmpresa {
   direccion: string
 }
 
+export interface DatosDueno {
+  name: string
+  email: string
+  password: string
+}
+
+/** Al editar, el dueño es opcional y la contraseña vacía deja la que tiene. */
+export interface DatosEdicion extends DatosEmpresa {
+  dueno?: DatosDueno
+}
+
 export interface DatosSuscripcion {
   meses: number
   monto: string
@@ -45,6 +56,6 @@ export interface DatosSuscripcion {
 }
 
 export interface DatosAlta extends DatosEmpresa {
-  dueno: { name: string; email: string; password: string }
+  dueno: DatosDueno
   suscripcion: DatosSuscripcion
 }

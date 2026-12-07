@@ -24,7 +24,11 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
     telefono: empresa?.telefono ?? '',
     direccion: empresa?.direccion ?? '',
   })
-  const [dueno, setDueno] = useState({ name: '', email: '', password: '' })
+  const [dueno, setDueno] = useState({
+    name: empresa?.dueno?.name ?? '',
+    email: empresa?.dueno?.email ?? '',
+    password: '',
+  })
   const [suscripcion, setSuscripcion] = useState(SUSCRIPCION_VACIA)
   const { enviar, enviando, error, errorDe } = useEnvio()
   const toast = useToast()
@@ -34,7 +38,7 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
     void enviar(
       () =>
         empresa
-          ? empresasApi.actualizar(empresa.id, datos)
+          ? empresasApi.actualizar(empresa.id, { ...datos, ...(empresa.dueno ? { dueno } : {}) })
           : empresasApi.registrar({ ...datos, dueno, suscripcion }),
       () => {
         toast.exito(empresa ? 'Empresa actualizada.' : 'Empresa registrada. Ya puede ingresar.')
@@ -82,23 +86,27 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
           <Input className="sm:col-span-2" label="Dirección" optional maxLength={255} {...campo('direccion')} />
         </div>
 
+        {(!empresa || empresa.dueno) && (
+          <fieldset className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+            <p className="ui-label sm:col-span-2">Usuario dueño (con este ingresa a la app)</p>
+            <Input className="sm:col-span-2" label="Nombre" required {...campoDueno('name')} />
+            <Input label="Correo" type="email" required autoComplete="off" {...campoDueno('email')} />
+            <Input
+              label={empresa ? 'Nueva contraseña' : 'Contraseña'}
+              type="password"
+              revealable
+              required={!empresa}
+              optional={!!empresa}
+              minLength={8}
+              autoComplete="new-password"
+              placeholder={empresa ? 'Déjala vacía para no cambiarla' : undefined}
+              {...campoDueno('password')}
+            />
+          </fieldset>
+        )}
+
         {!empresa && (
           <>
-            <fieldset className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
-              <p className="ui-label sm:col-span-2">Usuario dueño (con este ingresa a la app)</p>
-              <Input className="sm:col-span-2" label="Nombre" required {...campoDueno('name')} />
-              <Input label="Correo" type="email" required autoComplete="off" {...campoDueno('email')} />
-              <Input
-                label="Contraseña"
-                type="password"
-                revealable
-                required
-                minLength={8}
-                autoComplete="new-password"
-                {...campoDueno('password')}
-              />
-            </fieldset>
-
             <fieldset className="flex flex-col gap-3 border-t border-line pt-3">
               <p className="ui-label">Primer periodo (empieza hoy)</p>
               <CamposSuscripcion valor={suscripcion} onChange={setSuscripcion} errorDe={errorDe} prefijo="suscripcion." />

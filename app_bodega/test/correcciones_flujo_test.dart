@@ -97,12 +97,17 @@ void main() {
     await tocar(tester, find.byTooltip('Cerrar'));
 
     // Se abre desde la lista de otros días.
-    await tocar(tester, find.widgetWithText(ChoiceChip, '7 días'));
+    await filtrar(
+      tester,
+      () => tocar(tester, find.widgetWithText(ChoiceChip, '7 días')),
+    );
     expect(
       servidor.hechos('GET', 'ventas').last.consulta.keys,
       containsAll(['desde', 'hasta']),
     );
-    expect(find.text('Vendido en 7 días'), findsOneWidget);
+    await accion(tester, 'Ver resumen');
+    expect(find.text('Ventas de los últimos 7 días'), findsOneWidget);
+    await cerrarHoja(tester);
     await tocar(tester, find.textContaining('NV-000001'));
     await tocar(tester, find.text('Editar venta'));
     await tocar(tester, find.text('Continuar'));
@@ -181,8 +186,13 @@ void main() {
     await abrirApp(tester, servidor, tamano: const Size(320, 640), letra: 1.3);
     await irA(tester, 'Cuentas por cobrar');
 
-    await tocar(tester, find.widgetWithText(ChoiceChip, 'Pagadas'));
+    await filtrar(
+      tester,
+      () => tocar(tester, find.widgetWithText(ChoiceChip, 'Pagadas')),
+    );
+    await accion(tester, 'Ver resumen');
     expect(find.text('Ya cobrado'), findsOneWidget);
+    await cerrarHoja(tester);
     await tocar(tester, find.text('Rosa Quispe'));
     expect(find.text('Registrar cobro'), findsNothing);
     await tocar(tester, find.byTooltip('Cambiar cobro'));

@@ -77,6 +77,7 @@ const modulosApp = <AppModulo>[
         _consultar,
         permiso: 'ventas.crear',
       ),
+      AccionModulo('Ver resumen', Icons.insights_outlined, _consultar),
     ],
   ),
   AppModulo(
@@ -103,6 +104,7 @@ const modulosApp = <AppModulo>[
         _mover,
         permiso: 'proveedores.crear',
       ),
+      AccionModulo('Ver resumen', Icons.insights_outlined, _consultar),
     ],
   ),
   AppModulo(
@@ -123,6 +125,7 @@ const modulosApp = <AppModulo>[
         _consultar,
         permiso: 'almacen.ajustar',
       ),
+      AccionModulo('Ver resumen', Icons.insights_outlined, _consultar),
     ],
   ),
   AppModulo(
@@ -208,6 +211,7 @@ const modulosApp = <AppModulo>[
         _crear,
         permiso: 'cuentas-por-cobrar.cobrar',
       ),
+      AccionModulo('Ver resumen', Icons.insights_outlined, _consultar),
     ],
   ),
   AppModulo(
@@ -229,6 +233,7 @@ const modulosApp = <AppModulo>[
         _mover,
         permiso: 'cuentas-por-pagar.pagar',
       ),
+      AccionModulo('Ver resumen', Icons.insights_outlined, _consultar),
     ],
   ),
   AppModulo(

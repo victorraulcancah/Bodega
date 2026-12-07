@@ -85,16 +85,17 @@ void main() {
     await abrirBuscador(tester);
 
     await tocar(tester, find.text('Arroz a granel'));
-    await tocar(tester, find.byTooltip('Filtros'));
-    await tocar(tester, find.byKey(const ValueKey('Marca-null')));
-    await tocar(tester, find.text('Costeño').last);
+    await filtrar(tester, () async {
+      await tocar(tester, find.byKey(const ValueKey('Marca-null')));
+      await tocar(tester, find.text('Costeño').last);
+    });
 
     expect(find.text('1 producto'), findsOneWidget);
     expect(find.text('Arroz a granel'), findsNothing);
     expect(find.text('1 elegido'), findsOneWidget);
     expect(find.text('Agregar (1)'), findsOneWidget);
 
-    await tocar(tester, find.text('Limpiar filtros'));
+    await filtrar(tester, () => tocar(tester, find.text('Restablecer')));
     expect(find.text('2 productos'), findsOneWidget);
 
     // Por varias palabras o por el código de barras.
@@ -153,7 +154,11 @@ void main() {
       letra: 1.4,
     );
     await abrirBuscador(tester);
+    await filtrar(tester, () async {});
     await tocar(tester, find.byTooltip('Filtros'));
+    expect(tester.takeException(), isNull);
+    await tocar(tester, find.text('Restablecer'));
+    await tocar(tester, find.text('Aplicar filtros'));
     await tocar(tester, find.text('Arroz a granel'));
 
     expect(tester.takeException(), isNull);

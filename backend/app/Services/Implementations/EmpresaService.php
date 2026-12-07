@@ -60,7 +60,18 @@ class EmpresaService implements EmpresaServiceInterface
 
     public function actualizar(Empresa $empresa, array $data): Empresa
     {
-        return $this->detalle($this->empresas->update($empresa, $data));
+        DB::transaction(function () use ($empresa, $data) {
+            $this->empresas->update($empresa, Arr::except($data, 'dueno'));
+
+            $dueno = $empresa->dueno;
+
+            if ($dueno !== null && isset($data['dueno'])) {
+                // La contraseña, si viene, la encripta el cast 'hashed' del modelo.
+                $this->usuarios->update($dueno, Arr::only($data['dueno'], ['name', 'email', 'password']));
+            }
+        });
+
+        return $this->detalle($empresa->refresh());
     }
 
     public function cambiarEstado(Empresa $empresa, EstadoEmpresa $estado): Empresa

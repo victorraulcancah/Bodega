@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:app_bodega/presentation/widgets/filtros.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -36,7 +37,16 @@ void main() {
     expect(find.text('NV-000001'), findsOneWidget);
     expect(find.text('S/ 0.20'), findsOneWidget);
     await tocar(tester, find.byTooltip('Cerrar'));
-    expect(find.textContaining('1 venta ·'), findsOneWidget);
+    await accion(tester, 'Ver resumen');
+    expect(find.text('Vendido'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TarjetasInfo),
+        matching: find.text('Ventas'),
+      ),
+      findsOneWidget,
+    );
+    await cerrarHoja(tester);
     expect(tester.takeException(), isNull);
   });
 

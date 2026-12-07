@@ -7,6 +7,7 @@ import '../modules/app_modulo.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/elegir_producto.dart';
 import '../widgets/fila_movimiento.dart';
+import '../widgets/filtros.dart';
 import '../widgets/periodo.dart';
 
 /// Todo lo que entró y salió del almacén.
@@ -24,10 +25,89 @@ class _KardexPageState extends State<KardexPage> {
   Periodo _periodo = Periodo.semana;
   TipoMovimiento? _tipo;
   Producto? _producto;
+  String _busqueda = '';
 
   CatalogoRepository get _catalogo => widget.catalogo;
 
-  Future<void> _elegirProducto() async {
+  /// Cuántos filtros están puestos: lo que no es lo de siempre.
+  int get _filtros =>
+      (_periodo == Periodo.semana ? 0 : 1) +
+      (_tipo == null ? 0 : 1) +
+      (_producto == null ? 0 : 1);
+
+  Future<void> _filtrar() async {
+    final nuevo =
+        await pedirFiltros<
+          ({Periodo periodo, TipoMovimiento? tipo, Producto? producto})
+        >(
+          context,
+          actual: (periodo: _periodo, tipo: _tipo, producto: _producto),
+          vacio: (periodo: Periodo.semana, tipo: null, producto: null),
+          campos: (valor, cambiar) => [
+            FiltroOpciones<Periodo>(
+              etiqueta: 'Periodo',
+              valor: valor.periodo,
+              opciones: [for (final p in Periodo.values) (p, p.nombre)],
+              onCambio: (p) => cambiar((
+                periodo: p,
+                tipo: valor.tipo,
+                producto: valor.producto,
+              )),
+            ),
+            FiltroOpciones<TipoMovimiento?>(
+              etiqueta: 'Movimiento',
+              valor: valor.tipo,
+              opciones: [
+                (null, 'Todos'),
+                for (final t in TipoMovimiento.values) (t, t.nombre),
+              ],
+              onCambio: (t) => cambiar((
+                periodo: valor.periodo,
+                tipo: t,
+                producto: valor.producto,
+              )),
+            ),
+            FiltroSeccion(
+              etiqueta: 'Producto',
+              hijo: valor.producto == null
+                  ? OutlinedButton.icon(
+                      onPressed: () async {
+                        final elegido = await _elegirProducto();
+                        if (elegido != null) {
+                          cambiar((
+                            periodo: valor.periodo,
+                            tipo: valor.tipo,
+                            producto: elegido,
+                          ));
+                        }
+                      },
+                      icon: const Icon(Icons.search),
+                      label: const Text('Elegir producto'),
+                    )
+                  : InputChip(
+                      label: Text(
+                        valor.producto!.nombre,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onDeleted: () => cambiar((
+                        periodo: valor.periodo,
+                        tipo: valor.tipo,
+                        producto: null,
+                      )),
+                    ),
+            ),
+          ],
+        );
+    if (nuevo == null || !mounted) return;
+
+    setState(() {
+      _periodo = nuevo.periodo;
+      _tipo = nuevo.tipo;
+      _producto = nuevo.producto;
+    });
+  }
+
+  Future<Producto?> _elegirProducto() async {
     final elegido = await elegirPresentacion(
       context,
       productos: _catalogo.productos,
@@ -35,9 +115,7 @@ class _KardexPageState extends State<KardexPage> {
       // Una por producto: aquí solo importa cuál es.
       solo: (h) => h.presentacion.esBase,
     );
-    if (elegido != null && mounted) {
-      setState(() => _producto = elegido.producto);
-    }
+    return elegido?.producto;
   }
 
   @override
@@ -52,50 +130,11 @@ class _KardexPageState extends State<KardexPage> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ElegirPeriodo(
-                valor: _periodo,
-                onCambio: (p) => setState(() => _periodo = p),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<TipoMovimiento?>(
-                      initialValue: _tipo,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Movimiento',
-                      ),
-                      items: [
-                        const DropdownMenuItem(child: Text('Todos')),
-                        for (final t in TipoMovimiento.values)
-                          DropdownMenuItem(value: t, child: Text(t.nombre)),
-                      ],
-                      onChanged: (t) => setState(() => _tipo = t),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: producto == null
-                        ? OutlinedButton.icon(
-                            onPressed: _elegirProducto,
-                            icon: const Icon(Icons.search),
-                            label: const Text('Producto'),
-                          )
-                        : InputChip(
-                            label: Text(
-                              producto.nombre,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onDeleted: () => setState(() => _producto = null),
-                          ),
-                  ),
-                ],
-              ),
-            ],
+          child: BarraBusqueda(
+            hint: 'Buscar producto',
+            onChanged: (v) => setState(() => _busqueda = v),
+            filtros: _filtros,
+            onFiltros: _filtrar,
           ),
         ),
         Expanded(
@@ -107,30 +146,40 @@ class _KardexPageState extends State<KardexPage> {
               tipo: _tipo,
               productoId: producto?.id,
             ),
-            builder: (context, movimientos, recargar) => RefreshIndicator(
-              onRefresh: recargar,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
-                children: [
-                  if (movimientos.isEmpty)
-                    const AppEmptyState(
-                      icon: Icons.sync_alt,
-                      title: 'Sin movimientos',
-                      message: 'Cambia el periodo o los filtros.',
-                    )
-                  else
-                    AppCard(
-                      child: Column(
-                        children: [
-                          for (final m in movimientos)
-                            FilaMovimiento(movimiento: m, conProducto: true),
-                        ],
+            builder: (context, todos, recargar) {
+              final movimientos = [
+                for (final m in todos)
+                  if (m.producto.toLowerCase().contains(
+                    _busqueda.trim().toLowerCase(),
+                  ))
+                    m,
+              ];
+
+              return RefreshIndicator(
+                onRefresh: recargar,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+                  children: [
+                    if (movimientos.isEmpty)
+                      const AppEmptyState(
+                        icon: Icons.sync_alt,
+                        title: 'Sin movimientos',
+                        message: 'Cambia el periodo o los filtros.',
+                      )
+                    else
+                      AppCard(
+                        child: Column(
+                          children: [
+                            for (final m in movimientos)
+                              FilaMovimiento(movimiento: m, conProducto: true),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ],

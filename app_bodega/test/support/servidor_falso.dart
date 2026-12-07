@@ -1116,6 +1116,28 @@ Future<void> tocar(WidgetTester tester, Finder objetivo) async {
   await tester.pumpAndSettle();
 }
 
+/// Abre la hoja de filtros, hace [cambios] y la aplica.
+Future<void> filtrar(
+  WidgetTester tester,
+  Future<void> Function() cambios,
+) async {
+  await tocar(tester, find.byTooltip('Filtros'));
+  await cambios();
+  await tocar(tester, find.text('Aplicar filtros'));
+}
+
+/// Abre "Acciones" y toca una de sus opciones.
+Future<void> accion(WidgetTester tester, String nombre) async {
+  await tocar(tester, find.text('Acciones'));
+  await tocar(tester, find.byTooltip(nombre));
+}
+
+/// Cierra una hoja de abajo tocando afuera.
+Future<void> cerrarHoja(WidgetTester tester) async {
+  await tester.tapAt(const Offset(5, 5));
+  await tester.pumpAndSettle();
+}
+
 Finder enLaBarra(String texto) =>
     find.descendant(of: find.byType(NavigationBar), matching: find.text(texto));
 

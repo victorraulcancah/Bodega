@@ -131,6 +131,25 @@ class CamposComprobante extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
+        // La factura solo es para quien tiene RUC; la boleta puede salir sin
+        // datos, a nombre de "CLIENTES VARIOS", mientras no pase del límite.
+        if (factura)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'La factura es solo para clientes con RUC. Para quien no lo '
+              'tenga, usa boleta.',
+              style: theme.textTheme.bodySmall,
+            ),
+          )
+        else if (!exige)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Si no escribes nada, sale a nombre de "CLIENTES VARIOS".',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         _campo(
           'comprobante-documento',
           cliente.documento,

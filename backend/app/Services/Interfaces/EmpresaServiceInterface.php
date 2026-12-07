@@ -19,11 +19,16 @@ interface EmpresaServiceInterface
     /**
      * Registra la empresa, su usuario dueño y el primer periodo de alquiler.
      *
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     public function registrar(array $data): Empresa;
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Cambia los datos de la empresa y, si viene `dueno`, el nombre, el correo y
+     * (solo si se envía) la contraseña de su usuario dueño.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function actualizar(Empresa $empresa, array $data): Empresa;
 
     public function cambiarEstado(Empresa $empresa, EstadoEmpresa $estado): Empresa;

@@ -17,6 +17,7 @@ import '../widgets/boton_enviar.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/elegir_contacto.dart';
 import '../widgets/estado_carga.dart';
+import '../widgets/filtros.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
 
@@ -59,6 +60,7 @@ class _CuentasPageState extends State<CuentasPage> {
 
   /// Muestra lo que ya se terminó de pagar, para poder corregirlo.
   bool _pagadas = false;
+  String _busqueda = '';
 
   bool get _cobrar => widget.tipo == TipoCuenta.cobrar;
 
@@ -91,6 +93,55 @@ class _CuentasPageState extends State<CuentasPage> {
   }
 
   void _actualizar(Cuentas datos) => setState(() => _datos = datos);
+
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<bool>(
+      context,
+      actual: _pagadas,
+      vacio: false,
+      campos: (valor, cambiar) => [
+        FiltroOpciones<bool>(
+          etiqueta: 'Estado',
+          valor: valor,
+          opciones: const [(false, 'Pendientes'), (true, 'Pagadas')],
+          onCambio: cambiar,
+        ),
+      ],
+    );
+    if (nuevo != null && mounted && nuevo != _pagadas) await _mostrar(nuevo);
+  }
+
+  /// Cuánto se debe (o ya se pagó) y a cuántas personas.
+  Future<void> _verResumen() {
+    final datos = _datos;
+    if (datos == null) return Future.value();
+
+    final cantidad = datos.personas.length;
+    final etiqueta = _pagadas
+        ? (_cobrar ? 'Ya cobrado' : 'Ya pagado')
+        : (_cobrar ? 'Te deben' : 'Debes');
+
+    return abrirResumen(
+      context,
+      titulo: _cobrar ? 'Cuentas por cobrar' : 'Cuentas por pagar',
+      tarjetas: (_) => TarjetasInfo(
+        tarjetas: [
+          TarjetaInfo(
+            icono: _cobrar ? Icons.request_quote : Icons.money_off,
+            etiqueta: etiqueta,
+            valor: formatMoney(datos.total),
+            color: _cobrar ? const Color(0xFFD97706) : const Color(0xFFDC2626),
+          ),
+          TarjetaInfo(
+            icono: _cobrar ? Icons.people_alt : Icons.local_shipping,
+            etiqueta: _cobrar ? 'Clientes' : 'Proveedores',
+            valor: '$cantidad',
+            color: const Color(0xFF0E90C7),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _ver(CuentaPersona persona) => Navigator.of(context).push<void>(
     MaterialPageRoute(
@@ -159,6 +210,11 @@ class _CuentasPageState extends State<CuentasPage> {
       );
     }
     final theme = Theme.of(context);
+    final buscado = _busqueda.trim().toLowerCase();
+    final personas = [
+      for (final p in datos.personas)
+        if (p.nombre.toLowerCase().contains(buscado)) p,
+    ];
 
     return RefreshIndicator(
       onRefresh: _cargar,
@@ -166,36 +222,23 @@ class _CuentasPageState extends State<CuentasPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
         children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _pagadas
-                      ? (_cobrar ? 'Ya cobrado' : 'Ya pagado')
-                      : (_cobrar ? 'Te deben' : 'Debes'),
-                ),
-                Text(
-                  formatMoney(datos.total),
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (datos.personas.isEmpty)
+          if (personas.isEmpty)
             AppEmptyState(
               icon: widget.modulo.icono,
-              title: _pagadas ? 'Nada pagado todavía' : 'Todo al día',
-              message: _pagadas
+              title: datos.personas.isNotEmpty
+                  ? 'Nadie coincide'
+                  : _pagadas
+                  ? 'Nada pagado todavía'
+                  : 'Todo al día',
+              message: datos.personas.isNotEmpty
+                  ? 'Prueba con otro nombre.'
+                  : _pagadas
                   ? 'Lo que se termine de pagar aparecerá aquí.'
                   : _cobrar
                   ? 'Lo que vendas fiado aparecerá aquí.'
                   : 'Las compras al crédito aparecerán aquí.',
             ),
-          for (final persona in datos.personas)
+          for (final persona in personas)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: AppCard(
@@ -236,19 +279,11 @@ class _CuentasPageState extends State<CuentasPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  for (final pagadas in const [false, true])
-                    ChoiceChip(
-                      label: Text(pagadas ? 'Pagadas' : 'Pendientes'),
-                      selected: _pagadas == pagadas,
-                      onSelected: (_) => _mostrar(pagadas),
-                    ),
-                ],
-              ),
+            child: BarraBusqueda(
+              hint: _cobrar ? 'Buscar cliente' : 'Buscar proveedor',
+              onChanged: (v) => setState(() => _busqueda = v),
+              filtros: _pagadas ? 1 : 0,
+              onFiltros: _filtrar,
             ),
           ),
           Expanded(child: _contenido()),
@@ -259,6 +294,7 @@ class _CuentasPageState extends State<CuentasPage> {
         construidas: {
           _cobrar ? 'Registrar cobro' : 'Registrar pago': _elegirYAbonar,
           'Nueva deuda': _nuevaDeuda,
+          'Ver resumen': _verResumen,
         },
       ),
     ],

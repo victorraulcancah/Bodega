@@ -38,6 +38,8 @@ class BotonAcciones extends StatelessWidget {
       right: 16,
       bottom: 16,
       child: AppSpeedDial(
+        // Ventas tiene cinco: se ven todas sin deslizar.
+        visibleCount: 5,
         actions: [
           for (final accion in modulo.acciones)
             AppSpeedDialAction(

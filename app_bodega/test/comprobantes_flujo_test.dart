@@ -28,12 +28,16 @@ void main() {
 
     expect(find.text('Boleta B001-7'), findsOneWidget);
     expect(find.text('Factura F001-3'), findsOneWidget);
-    await tocar(tester, find.widgetWithText(FilterChip, 'Por enviar'));
+    const porEnviar = 'Solo los que faltan enviar a SUNAT';
+    await filtrar(tester, () => tocar(tester, find.text(porEnviar)));
     expect(find.text('Boleta B001-7'), findsNothing);
     expect(find.text('Factura F001-3'), findsOneWidget);
-    await tocar(tester, find.widgetWithText(FilterChip, 'Por enviar'));
+    await filtrar(tester, () => tocar(tester, find.text(porEnviar)));
 
-    await tocar(tester, find.widgetWithText(ChoiceChip, 'Boleta'));
+    await filtrar(
+      tester,
+      () => tocar(tester, find.widgetWithText(ChoiceChip, 'Boleta')),
+    );
     expect(
       servidor.hechos('GET', 'comprobantes').last.consulta['tipo'],
       'boleta',

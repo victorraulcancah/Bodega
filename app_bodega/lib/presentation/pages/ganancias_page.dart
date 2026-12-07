@@ -8,6 +8,7 @@ import '../../domain/repositories/reportes_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../widgets/datos_remotos.dart';
+import '../widgets/filtros.dart';
 import '../widgets/periodo.dart';
 
 /// Cuánto se vendió, cuánto costó y cuánto quedó.
@@ -27,6 +28,23 @@ class GananciasPage extends StatefulWidget {
 
 class _GananciasPageState extends State<GananciasPage> {
   Periodo _periodo = Periodo.mes;
+
+  Future<void> _filtrar() async {
+    final nuevo = await pedirFiltros<Periodo>(
+      context,
+      actual: _periodo,
+      vacio: Periodo.mes,
+      campos: (valor, cambiar) => [
+        FiltroOpciones<Periodo>(
+          etiqueta: 'Periodo',
+          valor: valor,
+          opciones: [for (final p in Periodo.values) (p, p.nombre)],
+          onCambio: cambiar,
+        ),
+      ],
+    );
+    if (nuevo != null && mounted) setState(() => _periodo = nuevo);
+  }
 
   Widget _contenido(BuildContext context, Ganancias g) {
     final theme = Theme.of(context);
@@ -126,12 +144,14 @@ class _GananciasPageState extends State<GananciasPage> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ElegirPeriodo(
-            valor: _periodo,
-            onCambio: (p) => setState(() => _periodo = p),
-          ),
+        child: BarraFiltros(
+          descripcion: switch (_periodo) {
+            Periodo.hoy => 'Ganancias de hoy',
+            Periodo.semana => 'Ganancias de los últimos 7 días',
+            Periodo.mes => 'Ganancias de este mes',
+          },
+          filtros: _periodo == Periodo.mes ? 0 : 1,
+          onFiltros: _filtrar,
         ),
       ),
       Expanded(
