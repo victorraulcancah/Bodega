@@ -15,8 +15,12 @@ class ContactosPage extends StatefulWidget {
   final TipoContacto tipo;
   final bool puedeEditar;
 
+  /// Solo en clientes: abre su estado de cuenta. null: el rol no lo deja ver.
+  final void Function(Contacto cliente)? onEstado;
+
   const ContactosPage({
     super.key,
+    this.onEstado,
     required this.modulo,
     required this.contactos,
     required this.tipo,
@@ -96,7 +100,9 @@ class _ContactosPageState extends State<ContactosPage> {
                             child: AppCard(
                               onTap: widget.puedeEditar
                                   ? () => _editar(c)
-                                  : null,
+                                  : widget.onEstado == null
+                                  ? null
+                                  : () => widget.onEstado!(c),
                               padding: EdgeInsets.zero,
                               child: ListTile(
                                 title: Text(c.nombre),
@@ -107,9 +113,17 @@ class _ContactosPageState extends State<ContactosPage> {
                                     ?c.direccion,
                                   ].join(' · '),
                                 ),
-                                trailing: widget.puedeEditar
-                                    ? const Icon(Icons.edit_outlined)
-                                    : null,
+                                trailing: widget.onEstado == null
+                                    ? widget.puedeEditar
+                                          ? const Icon(Icons.edit_outlined)
+                                          : null
+                                    : IconButton(
+                                        tooltip: 'Estado de cuenta',
+                                        icon: const Icon(
+                                          Icons.account_balance_wallet_outlined,
+                                        ),
+                                        onPressed: () => widget.onEstado!(c),
+                                      ),
                               ),
                             ),
                           ),

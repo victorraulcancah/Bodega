@@ -185,7 +185,9 @@ class ComprobanteService implements ComprobanteServiceInterface
         $pedido['nombre'] ??= $venta->cliente;
 
         // SUNAT pide las cuotas en las facturas; a las boletas no se las exige.
-        $credito = $tipo === TipoComprobante::Factura && $venta->medio_pago_tipo === TipoPago::Credito;
+        $porPagar = round($total - $venta->abonos()->sum('monto'), 2);
+        $credito = $tipo === TipoComprobante::Factura && $venta->medio_pago_tipo === TipoPago::Credito
+            && $porPagar > 0;
 
         if ($credito && blank($data['vence'] ?? null)) {
             throw ValidationException::withMessages(['comprobante.vence' => 'Indica cuándo pagará lo fiado.']);
@@ -197,7 +199,7 @@ class ComprobanteService implements ComprobanteServiceInterface
             'venta_id' => $venta->id,
             'moneda' => 'PEN',
             'forma_pago' => $credito ? 'credito' : 'contado',
-            'cuotas' => $credito ? [['fecha' => $data['vence'], 'monto' => $total]] : null,
+            'cuotas' => $credito ? [['fecha' => $data['vence'], 'monto' => $porPagar]] : null,
         ], $calculo['lineas']);
     }
 

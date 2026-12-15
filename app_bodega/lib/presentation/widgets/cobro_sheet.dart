@@ -321,6 +321,7 @@ class _CobroSheetState extends State<_CobroSheet> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: soloDecimal,
                   // Al tocarlo queda todo marcado: se escribe encima.
                   onTap: () => _recibido.selection = TextSelection(
                     baseOffset: 0,

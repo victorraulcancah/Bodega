@@ -279,6 +279,7 @@ class _OperacionSheetState extends State<_OperacionSheet> {
     controller: control,
     readOnly: fijo,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: soloDecimal,
     decoration: InputDecoration(
       labelText: etiqueta,
       prefixText: soles ? 'S/ ' : null,

@@ -407,6 +407,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
+                            inputFormatters: soloDecimal,
                             decoration: InputDecoration(
                               labelText: 'Precio de venta por $unidad',
                               prefixText: 'S/ ',
@@ -431,6 +432,7 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                                           const TextInputType.numberWithOptions(
                                             decimal: true,
                                           ),
+                                      inputFormatters: soloDecimal,
                                       decoration: InputDecoration(
                                         labelText:
                                             'Precio $texto ${_unidad.simbolo}',

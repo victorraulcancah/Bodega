@@ -60,6 +60,7 @@ class _ContadorState extends State<Contador> {
             controller: _texto,
             textAlign: TextAlign.center,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: soloDecimal,
             decoration: const InputDecoration(
               contentPadding: EdgeInsets.symmetric(vertical: 12),
             ),

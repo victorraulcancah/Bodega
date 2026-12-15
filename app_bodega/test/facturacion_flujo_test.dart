@@ -232,7 +232,14 @@ void main() {
     await escribir(tester, 'sunat-ruc', '20000000001');
     await escribir(tester, 'sunat-razon', 'Bodega de prueba');
     await escribir(tester, 'sunat-direccion', 'Av. Prueba 123');
-    await escribir(tester, 'sunat-ubigeo', '150101');
+    for (final (lista, opcion) in [
+      ('sunat-departamento', 'Lima'),
+      ('sunat-provincia', 'Lima'),
+      ('sunat-distrito', 'Miraflores'),
+    ]) {
+      await tocar(tester, find.byKey(Key(lista)));
+      await tocar(tester, find.text(opcion).last);
+    }
     await tocar(tester, find.text('Guardar datos de SUNAT'));
 
     final formulario =
@@ -245,6 +252,7 @@ void main() {
     expect(formulario, contains('CONTENIDO-PEM'));
     expect(formulario, contains('name="clave_sol"'));
     expect(formulario, contains('beta'));
+    expect(formulario, contains('150122'));
     // Lo vacío no se envía.
     expect(formulario, isNot(contains('name="nombre_comercial"')));
 

@@ -4,6 +4,7 @@ namespace App\Repositories\Interfaces;
 
 use App\Enums\TipoAbono;
 use App\Models\Abono;
+use App\Models\Anticipo;
 use App\Models\Deuda;
 use App\Models\Venta;
 use Illuminate\Database\Eloquent\Collection;
@@ -38,6 +39,27 @@ interface CuentaRepositoryInterface
     public function bloquearAbono(int $id): Abono;
 
     public function anularAbono(Abono $abono, int $usuarioId): void;
+
+    public function crearAnticipo(array $data): Anticipo;
+
+    /** Si ese anticipo o devolución ya se registró. */
+    public function yaAnticipado(int $empresaId, string $referencia): bool;
+
+    /** Lo que el cliente dejó adelantado y todavía no gastó. */
+    public function aFavor(int $clienteId, bool $bloquear = false): float;
+
+    /**
+     * Los clientes con saldo a favor.
+     *
+     * @return array<int, float> saldo por cliente
+     */
+    public function saldosAFavor(): array;
+
+    /** Todo lo fiado vigente de un cliente, pagado o no, con sus abonos. */
+    public function fiadoDe(int $clienteId): Collection;
+
+    /** @return Collection<int, Anticipo> */
+    public function anticiposDe(int $clienteId): Collection;
 
     /** Si ese cobro o pago ya se registró. */
     public function yaAbonado(int $empresaId, string $referencia): bool;

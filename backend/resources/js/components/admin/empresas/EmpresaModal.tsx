@@ -116,7 +116,17 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
             onBuscar={buscarRuc}
             buscando={buscando}
           />
-          <Input label="Teléfono" optional maxLength={20} {...campo('telefono')} />
+          <Input
+            label="Teléfono"
+            optional
+            inputMode="numeric"
+            maxLength={12}
+            {...campo('telefono')}
+            onChange={(e) => {
+              const telefono = e.target.value.replace(/\D/g, '')
+              setDatos((antes) => ({ ...antes, telefono }))
+            }}
+          />
           {consulta.texto && (
             <p role="status" className={`text-xs sm:col-span-2 ${consulta.fallo ? 'text-red-600' : 'text-ink-soft'}`}>
               {consulta.texto}

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/entities/sesion.dart';
+import '../widgets/salida.dart';
+import '../widgets/selector_tema.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
@@ -22,27 +24,6 @@ class PerfilPage extends StatelessWidget {
     required this.usuario,
     required this.sesion,
   });
-
-  Future<void> _salir(BuildContext context) async {
-    final seguro = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('¿Cerrar sesión?'),
-        content: const Text('Para volver a entrar necesitarás tu contraseña.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Salir'),
-          ),
-        ],
-      ),
-    );
-    if (seguro == true) await sesion.salir();
-  }
 
   Future<void> _cambiarNombre(BuildContext context) async {
     final listo = await abrirFormulario<bool>(
@@ -111,6 +92,8 @@ class PerfilPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              const SelectorTema(),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => _cambiarNombre(context),
                 icon: const Icon(Icons.edit_outlined),
@@ -124,7 +107,7 @@ class PerfilPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               FilledButton.icon(
-                onPressed: () => _salir(context),
+                onPressed: () => confirmarSalida(context, sesion),
                 icon: const Icon(Icons.logout),
                 label: const Text('Cerrar sesión'),
               ),

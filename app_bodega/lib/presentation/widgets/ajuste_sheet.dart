@@ -74,6 +74,7 @@ class _AjusteState extends State<_Ajuste> {
           key: const Key('ajuste-stock'),
           controller: _stock,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: soloDecimal,
           decoration: InputDecoration(labelText: '¿Cuánto hay? ($simbolo)'),
         ),
         const SizedBox(height: 12),

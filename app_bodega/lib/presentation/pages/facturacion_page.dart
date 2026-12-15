@@ -14,6 +14,7 @@ import '../widgets/campo_documento.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
+import '../widgets/selector_ubigeo.dart';
 
 typedef _Datos = ({ConfiguracionSunat? actual, List<Serie> series});
 
@@ -224,21 +225,16 @@ class _FormularioState extends State<_Formulario> {
     );
   }
 
-  Widget _campo(
-    String clave,
-    TextEditingController control,
-    String etiqueta, {
-    bool numero = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(
-      key: Key('sunat-$clave'),
-      controller: control,
-      keyboardType: numero ? TextInputType.number : null,
-      autocorrect: false,
-      decoration: InputDecoration(labelText: etiqueta),
-    ),
-  );
+  Widget _campo(String clave, TextEditingController control, String etiqueta) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          key: Key('sunat-$clave'),
+          controller: control,
+          autocorrect: false,
+          decoration: InputDecoration(labelText: etiqueta),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -311,10 +307,7 @@ class _FormularioState extends State<_Formulario> {
         _campo('razon', _razon, 'Razón social'),
         _campo('comercial', _comercial, 'Nombre comercial (opcional)'),
         _campo('direccion', _direccion, 'Dirección fiscal'),
-        _campo('ubigeo', _ubigeo, 'Ubigeo (6 dígitos)', numero: true),
-        _campo('departamento', _departamento, 'Departamento'),
-        _campo('provincia', _provincia, 'Provincia'),
-        _campo('distrito', _distrito, 'Distrito'),
+        SelectorUbigeo(cargar: widget.facturacion.distritos, ubigeo: _ubigeo),
         seccion('Entorno'),
         SegmentedButton<bool>(
           showSelectedIcon: false,
@@ -443,6 +436,7 @@ class _FormularioSerieState extends State<_FormularioSerie> {
         key: const Key('serie-numero'),
         controller: _numero,
         keyboardType: TextInputType.number,
+        inputFormatters: soloDigitos(8),
         decoration: const InputDecoration(labelText: 'Último número emitido'),
       ),
       const SizedBox(height: 16),

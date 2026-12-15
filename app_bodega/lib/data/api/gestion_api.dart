@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../core/network/api_client.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/gestion.dart';
@@ -130,6 +132,57 @@ class CuentasApi implements CuentasRepository {
       _cuentas(await _api.eliminar('cuentas-por-pagar/deudas/$deudaId'));
 
   Cuentas _cuentas(Json respuesta) => cuentasDe(respuesta['data'] as Json);
+
+  EstadoCuenta _estado(Json respuesta) =>
+      estadoCuentaDe(respuesta['data'] as Json);
+
+  @override
+  Future<EstadoCuenta> estado(int clienteId) async =>
+      _estado(await _api.obtener('clientes/$clienteId/estado-de-cuenta'));
+
+  @override
+  Future<Uint8List> estadoPdf(int clienteId) =>
+      _api.descargar('clientes/$clienteId/estado-de-cuenta/pdf', const {});
+
+  @override
+  Future<EstadoCuenta> anticipar(
+    int clienteId, {
+    required double monto,
+    required int medioId,
+    required String referencia,
+  }) => _mover('clientes/$clienteId/anticipos', {
+    'monto': monto,
+    'medio_pago_id': medioId,
+    'referencia_externa': referencia,
+  });
+
+  @override
+  Future<EstadoCuenta> devolver(
+    int clienteId, {
+    required double monto,
+    required int medioId,
+    required String referencia,
+    bool deCaja = true,
+  }) => _mover('clientes/$clienteId/devoluciones', {
+    'monto': monto,
+    'medio_pago_id': medioId,
+    'referencia_externa': referencia,
+    'de_caja': deCaja,
+  });
+
+  Future<EstadoCuenta> _mover(String ruta, Json cuerpo) async {
+    final respuesta = await _api.enviar(ruta, cuerpo);
+    await alMover?.call();
+    return _estado(respuesta);
+  }
+
+  @override
+  Future<EstadoCuenta> fijarLinea(int clienteId, double? limite) async =>
+      _estado(
+        await _api.reemplazar('clientes/$clienteId/linea-de-credito', {
+          'limite_credito': limite,
+        }),
+      );
 }
 
 class ReportesApi implements ReportesRepository {

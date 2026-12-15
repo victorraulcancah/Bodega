@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entities/gestion.dart';
 
 /// Cuentas por cobrar y por pagar. Cada cambio devuelve cómo quedaron.
@@ -40,4 +42,28 @@ abstract class CuentasRepository {
   });
 
   Future<Cuentas> anularDeuda(int deudaId);
+
+  /// La cuenta de un cliente con todos sus movimientos.
+  Future<EstadoCuenta> estado(int clienteId);
+
+  Future<Uint8List> estadoPdf(int clienteId);
+
+  /// El cliente deja plata: paga lo que debe y el resto queda a su favor.
+  Future<EstadoCuenta> anticipar(
+    int clienteId, {
+    required double monto,
+    required int medioId,
+    required String referencia,
+  });
+
+  Future<EstadoCuenta> devolver(
+    int clienteId, {
+    required double monto,
+    required int medioId,
+    required String referencia,
+    bool deCaja = true,
+  });
+
+  /// null: sin tope.
+  Future<EstadoCuenta> fijarLinea(int clienteId, double? limite);
 }

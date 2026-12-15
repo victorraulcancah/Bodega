@@ -491,8 +491,38 @@ Contacto contactoDe(Json json) => Contacto(
   direccion: json['direccion'] as String?,
 );
 
+EstadoCuenta estadoCuentaDe(Json json) {
+  final limite = (json['cliente'] as Json)['limite_credito'];
+  final disponible = json['disponible'];
+
+  return EstadoCuenta(
+    deuda: _numero(json['deuda']),
+    aFavor: _numero(json['a_favor']),
+    limiteCredito: limite == null ? null : _numero(limite),
+    disponible: disponible == null ? null : _numero(disponible),
+    movimientos: [
+      for (final m in lista(json['movimientos']))
+        (
+          fecha: DateTime.parse(m['fecha'] as String),
+          concepto: m['concepto'] as String,
+          cargo: _numero(m['cargo']),
+          abono: _numero(m['abono']),
+          saldo: _numero(m['saldo']),
+        ),
+    ],
+  );
+}
+
 Cuentas cuentasDe(Json json) => Cuentas(
   total: _numero(json['total']),
+  aFavor: [
+    for (final f in json['a_favor'] == null ? <Json>[] : lista(json['a_favor']))
+      (
+        contactoId: (f['contacto'] as Json)['id'] as int,
+        nombre: (f['contacto'] as Json)['nombre'] as String,
+        saldo: _numero(f['saldo']),
+      ),
+  ],
   personas: [
     for (final c in lista(json['cuentas']))
       CuentaPersona(
@@ -525,6 +555,7 @@ DocumentoCuenta _documentoDe(Json json) {
           fecha: DateTime.parse(a['fecha'] as String),
           medioId: a['medio_pago_id'] as int?,
           enEfectivo: a['en_efectivo'] as bool? ?? false,
+          deAnticipo: a['de_anticipo'] as bool? ?? false,
           delTurno: a['del_turno'] as bool? ?? true,
         ),
     ],

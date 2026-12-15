@@ -37,7 +37,7 @@ class UpdateEmpresaRequest extends FormRequest
         return [
             'nombre' => ['required', 'string', 'max:150'],
             'ruc' => ['nullable', 'digits:11', Rule::unique('empresas', 'ruc')->ignore($empresa)],
-            'telefono' => ['nullable', 'string', 'max:20'],
+            'telefono' => ['nullable', 'string', 'max:20', 'regex:/^[0-9 +()-]+$/'],
             'direccion' => ['nullable', 'string', 'max:255'],
 
             // El usuario con el que el dueño ingresa a la app.

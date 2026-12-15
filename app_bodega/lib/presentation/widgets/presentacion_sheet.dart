@@ -181,6 +181,7 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: soloDecimal,
               decoration: InputDecoration(
                 labelText:
                     '¿Cuántos ${unidad.fraccionable ? unidad.simbolo : 'unidades'} contiene?',
@@ -212,6 +213,7 @@ class _PresentacionSheetState extends State<_PresentacionSheet> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: soloDecimal,
                 decoration: const InputDecoration(
                   labelText: 'Precio de venta',
                   prefixText: 'S/ ',

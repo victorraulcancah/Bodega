@@ -9,15 +9,19 @@ import 'data/repositorios.dart';
 import 'domain/repositories/consulta_repository.dart';
 import 'domain/repositories/sesion_repository.dart';
 import 'presentation/pages/acceso_page.dart';
+import 'presentation/state/control_tema.dart';
 import 'presentation/widgets/campo_documento.dart';
+import 'presentation/widgets/selector_tema.dart';
 import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final api = ApiClient(almacen: AlmacenSeguro());
+  final almacen = AlmacenSeguro();
+  final api = ApiClient(almacen: almacen);
   runApp(
     MyApp(
+      tema: ControlTema(almacen)..restaurar(),
       sesion: SesionApi(api),
       crearRepositorios: () => Repositorios.api(api),
       consulta: ConsultaApi(api),
@@ -32,8 +36,12 @@ class MyApp extends StatefulWidget {
   /// Autocompletar por DNI o RUC; null: se escribe a mano.
   final ConsultaRepository? consulta;
 
+  /// Claro, oscuro o el del teléfono; null: empieza con el del teléfono.
+  final ControlTema? tema;
+
   const MyApp({
     super.key,
+    this.tema,
     required this.sesion,
     required this.crearRepositorios,
     this.consulta,
@@ -45,6 +53,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   final _navegador = GlobalKey<NavigatorState>();
+  late final _tema = widget.tema ?? ControlTema();
 
   @override
   void initState() {
@@ -68,17 +77,25 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: _tema,
+      builder: (context, modo, _) => _app(modo),
+    );
+  }
+
+  Widget _app(ThemeMode modo) {
     return MaterialApp(
       navigatorKey: _navegador,
       debugShowCheckedModeBanner: false,
       title: AppConstants.appName,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      // Sigue el modo claro u oscuro del teléfono.
-      themeMode: ThemeMode.system,
+      themeMode: modo,
       // Por encima del navegador: también la ven las hojas y los diálogos.
-      builder: (context, child) =>
-          ConsultaScope(consulta: widget.consulta, child: child!),
+      builder: (context, child) => TemaScope(
+        notifier: _tema,
+        child: ConsultaScope(consulta: widget.consulta, child: child!),
+      ),
       home: AccesoPage(
         sesion: widget.sesion,
         crearRepositorios: widget.crearRepositorios,

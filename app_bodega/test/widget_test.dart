@@ -1,5 +1,6 @@
 import 'package:app_bodega/presentation/components/components.dart';
 import 'package:app_bodega/presentation/modules/modulos.dart';
+import 'package:app_bodega/presentation/widgets/menu_lateral.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,16 +13,13 @@ void main() {
   testWidgets('el dueño ve todo, incluidos usuarios y roles', (tester) async {
     await abrirApp(tester, ServidorFalso());
 
-    for (final nombre in ['Inicio', 'Ventas', 'Compras', 'Almacén', 'Más']) {
-      expect(enLaBarra(nombre), findsOneWidget);
-    }
     expect(encabezado('Dashboard'), findsOneWidget);
     expect(find.text('Ganancia de hoy'), findsOneWidget);
 
-    await tocar(tester, enLaBarra('Más'));
-    for (final titulo in ['Usuarios', 'Roles y accesos', 'Perfil']) {
-      await tester.scrollUntilVisible(find.text(titulo), 100);
-      expect(find.text(titulo), findsOneWidget);
+    await abrirMenu(tester);
+    for (final titulo in ['Ventas', 'Usuarios', 'Roles y accesos', 'Perfil']) {
+      await buscarEnElMenu(tester, titulo);
+      expect(enElMenu(titulo), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
   });
@@ -31,15 +29,14 @@ void main() {
   ) async {
     final servidor = ServidorFalso(rol: 'vendedor');
     await abrirApp(tester, servidor);
-
-    // Cinco módulos caben en la barra, sin "Más".
-    for (final nombre in ['Inicio', 'Ventas', 'Productos', 'Perfil']) {
-      expect(enLaBarra(nombre), findsOneWidget);
-    }
-    expect(enLaBarra('Compras'), findsNothing);
-    expect(enLaBarra('Más'), findsNothing);
     expect(find.text('Ventas de hoy'), findsOneWidget);
     expect(find.text('Ganancia de hoy'), findsNothing);
+
+    await abrirMenu(tester);
+    for (final nombre in ['Dashboard', 'Ventas', 'Productos', 'Perfil']) {
+      expect(enElMenu(nombre), findsOneWidget);
+    }
+    expect(enElMenu('Compras'), findsNothing);
 
     await irA(tester, 'Productos');
     // Con una sola acción permitida, el botón la nombra.
@@ -56,13 +53,14 @@ void main() {
     await abrirApp(tester, servidor);
 
     expect(encabezado('Compras'), findsOneWidget);
-    expect(enLaBarra('Perfil'), findsOneWidget);
     // Sin acciones permitidas no hay botón "Acciones".
     expect(find.text('Acciones'), findsNothing);
+    await abrirMenu(tester);
+    expect(enElMenu('Perfil'), findsOneWidget);
+    expect(enElMenu('Ventas'), findsNothing);
     expect(servidor.hechos('GET', 'ventas'), isEmpty);
     expect(servidor.hechos('GET', 'productos'), isEmpty);
   });
-
   testWidgets('las tarjetas del Dashboard llevan a su módulo', (tester) async {
     await abrirApp(tester, ServidorFalso());
 
@@ -94,12 +92,7 @@ void main() {
     await abrirApp(tester, ServidorFalso());
 
     for (final modulo in modulosApp) {
-      await irA(
-        tester,
-        modulo.corto != null && enLaBarra(modulo.corto!).evaluate().isNotEmpty
-            ? modulo.corto!
-            : modulo.titulo,
-      );
+      await irA(tester, modulo.titulo);
       if (modulo.acciones.isEmpty) continue;
       // La caja está cerrada: solo se puede abrir, y el botón lo dice.
       if (modulo.slug == 'caja') {
@@ -132,13 +125,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('en tablet el riel lateral muestra todos los módulos', (
-    tester,
-  ) async {
+  testWidgets('en tablet el menú lateral queda a la vista', (tester) async {
     await abrirApp(tester, ServidorFalso(), tamano: const Size(1000, 1200));
 
-    final riel = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(riel.destinations.length, modulosApp.length);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(MenuLateral), findsOneWidget);
+    expect(find.byTooltip('Abrir menú'), findsNothing);
+    await irA(tester, 'Compras');
+    expect(encabezado('Compras'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el tema se elige en el menú', (tester) async {
+    await abrirApp(
+      tester,
+      ServidorFalso(),
+      tamano: const Size(320, 640),
+      letra: 1.4,
+    );
+    ThemeMode? modo() =>
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode;
+    expect(modo(), ThemeMode.system);
+
+    await abrirMenu(tester);
+    await tocar(tester, find.text('Oscuro'));
+    expect(modo(), ThemeMode.dark);
+    await tocar(tester, find.text('Claro'));
+    expect(modo(), ThemeMode.light);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desde el perfil del encabezado se cierra la sesión', (
+    tester,
+  ) async {
+    await abrirApp(tester, ServidorFalso());
+
+    await tocar(tester, find.byType(CircleAvatar));
+    await tocar(tester, find.text('Cerrar sesión'));
+    await tocar(tester, find.text('Salir'));
+
+    expect(find.byType(CircleAvatar), findsNothing);
+    expect(find.text('Ganancia de hoy'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

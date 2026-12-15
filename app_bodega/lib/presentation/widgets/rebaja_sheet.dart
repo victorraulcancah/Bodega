@@ -166,6 +166,7 @@ class _HojaRebajaState extends State<_HojaRebaja> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: soloDecimal,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: _modo == _Modo.monto

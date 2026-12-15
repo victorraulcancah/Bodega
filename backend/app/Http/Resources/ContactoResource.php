@@ -18,6 +18,7 @@ class ContactoResource extends JsonResource
             'documento' => $this->documento,
             'telefono' => $this->telefono,
             'direccion' => $this->direccion,
+            'limite_credito' => $this->limite_credito,
         ];
     }
 }

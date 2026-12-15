@@ -8,6 +8,7 @@ import 'campo_documento.dart';
 import 'datos_remotos.dart';
 import 'dialogos.dart';
 import 'hoja_formulario.dart';
+import 'numeros.dart';
 
 /// Hoja para elegir un cliente o proveedor; con [puedeCrear] permite anotar uno
 /// nuevo ahí mismo. null si se cierra.
@@ -204,6 +205,7 @@ class _FormularioState extends State<_Formulario> {
       key: Key('contacto-$clave'),
       controller: control,
       keyboardType: teclado,
+      inputFormatters: teclado == TextInputType.phone ? soloDigitos(12) : null,
       textCapitalization: teclado == null
           ? TextCapitalization.words
           : TextCapitalization.none,

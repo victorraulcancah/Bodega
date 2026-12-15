@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Caja\CajaController;
 use App\Http\Controllers\Api\ConsultaController;
 use App\Http\Controllers\Api\ContactoController;
+use App\Http\Controllers\Api\CreditoController;
 use App\Http\Controllers\Api\CuentaController;
 use App\Http\Controllers\Api\Facturacion\ComprobanteController;
 use App\Http\Controllers\Api\Facturacion\ConfiguracionController;
@@ -50,6 +51,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
 
     // Datos SUNAT, certificado y series: solo el dueño.
     Route::middleware('rol:dueno')->prefix('facturacion')->group(function () {
+        Route::get('ubigeos', [ConfiguracionController::class, 'ubigeos']);
         Route::get('configuracion', [ConfiguracionController::class, 'show']);
         Route::post('configuracion', [ConfiguracionController::class, 'store']);
         Route::get('series', [ConfiguracionController::class, 'series']);
@@ -124,6 +126,19 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
                 Route::delete("{$ruta}/{contacto}", 'destroy')->defaults('tipo', $tipo);
             });
         }
+    });
+
+    // Estado de cuenta, anticipos y línea de crédito de un cliente.
+    Route::controller(CreditoController::class)->prefix('clientes/{contacto}')->group(function () {
+        Route::middleware('permiso:cuentas-por-cobrar.ver')->group(function () {
+            Route::get('estado-de-cuenta', 'estado');
+            Route::get('estado-de-cuenta/pdf', 'pdf');
+        });
+        Route::put('linea-de-credito', 'linea')->middleware('permiso:cuentas-por-cobrar.credito');
+        Route::middleware('permiso:cuentas-por-cobrar.cobrar')->group(function () {
+            Route::post('anticipos', 'anticipar');
+            Route::post('devoluciones', 'devolver');
+        });
     });
 
     Route::controller(CuentaController::class)->group(function () {

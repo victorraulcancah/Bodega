@@ -5,11 +5,12 @@
     <meta charset="UTF-8">
     <style>
         @page { margin: {{ $ancha ? '36pt' : '8pt 8pt' }}; }
-        body { margin: 0; font-family: 'DejaVu Sans'; font-size: {{ $ancha ? '10pt' : '7.5pt' }}; color: #000; line-height: 1.3; }
+        body { margin: 0; font-family: Helvetica; font-size: {{ $ancha ? '10pt' : '7.5pt' }}; color: #000; line-height: 1.3; }
         .centro { text-align: center; }
         .derecha { text-align: right; }
         .fuerte { font-weight: bold; }
-        .linea { border-top: 1px dashed #000; margin: 5pt 0; }
+        .linea { border-top: 1px dashed #000; margin: 6pt 0; }
+        .total td { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4pt 0; }
         table { width: 100%; border-collapse: collapse; }
         td { vertical-align: top; padding: 1pt 0; }
         .aviso { border: 1px solid #000; padding: 3pt; margin-top: 4pt; font-weight: bold; }
@@ -65,7 +66,7 @@
             <tr><td>Subtotal</td><td class="derecha">S/ {{ number_format($v->total + $rebaja, 2) }}</td></tr>
             <tr><td>Descuento</td><td class="derecha">- S/ {{ number_format($rebaja, 2) }}</td></tr>
         @endif
-        <tr class="fuerte" style="font-size: {{ $ancha ? '13pt' : '9.5pt' }};"><td>TOTAL</td><td class="derecha">S/ {{ number_format($v->total, 2) }}</td></tr>
+        <tr class="fuerte total" style="font-size: {{ $ancha ? '13pt' : '9.5pt' }};"><td>TOTAL</td><td class="derecha">S/ {{ number_format($v->total, 2) }}</td></tr>
         <tr><td>Pago</td><td class="derecha">{{ $v->medio_pago_nombre }}</td></tr>
         @if ($v->recibido !== null)
             <tr><td>Recibido</td><td class="derecha">S/ {{ number_format($v->recibido, 2) }}</td></tr>

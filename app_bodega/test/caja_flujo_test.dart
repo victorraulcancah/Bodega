@@ -87,7 +87,7 @@ void main() {
     await tocar(tester, find.text('Confirmar venta'));
     await tocar(tester, find.byTooltip('Cerrar'));
 
-    await irA(tester, 'Inicio');
+    await irA(tester, 'Dashboard');
     expect(find.text('En caja'), findsOneWidget);
     // 10 de apertura más 24.90 cobrados.
     expect(find.text('S/ 34.90'), findsOneWidget);
@@ -118,7 +118,8 @@ void main() {
     await abrirApp(tester, servidor);
 
     expect(find.text('En caja'), findsNothing);
-    expect(enLaBarra('Más'), findsNothing);
+    await abrirMenu(tester);
+    expect(enElMenu('Caja'), findsNothing);
     expect(servidor.hechos('GET', 'caja'), isEmpty);
   });
 }

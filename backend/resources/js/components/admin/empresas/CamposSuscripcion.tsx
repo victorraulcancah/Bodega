@@ -37,13 +37,15 @@ export function CamposSuscripcion({ valor, onChange, errorDe, prefijo = '' }: Ca
       </Select>
       <Input
         label="Monto cobrado (S/)"
-        type="number"
-        min="0"
-        step="0.01"
+        inputMode="decimal"
         required
         value={valor.monto}
         error={errorDe(`${prefijo}monto`)}
-        onChange={(e) => onChange({ ...valor, monto: e.target.value })}
+        onChange={(e) => {
+          // La coma se toma como punto y lo que no es número no entra.
+          const monto = e.target.value.replace(/,/g, '.')
+          if (/^\d{0,7}(\.\d{0,2})?$/.test(monto)) onChange({ ...valor, monto })
+        }}
       />
       <Input
         className="sm:col-span-2"

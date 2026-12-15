@@ -99,6 +99,20 @@ class FacturacionApi implements FacturacionRepository {
   }
 
   @override
+  Future<List<Distrito>> distritos() async {
+    final respuesta = await _api.obtener('facturacion/ubigeos');
+    return [
+      for (final d in lista(respuesta['data']))
+        Distrito(
+          codigo: d['codigo'] as String,
+          nombre: d['distrito'] as String,
+          provincia: d['provincia'] as String,
+          departamento: d['departamento'] as String,
+        ),
+    ];
+  }
+
+  @override
   Future<List<Serie>> series() async {
     final respuesta = await _api.obtener('facturacion/series');
     return lista(respuesta['data']).map(serieDe).toList();

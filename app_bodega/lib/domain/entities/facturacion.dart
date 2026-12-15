@@ -159,6 +159,7 @@ class ArchivoElegido {
 /// Lo que el dueño envía al configurar. La clave y el certificado vacíos
 /// significan "deja los que están".
 class DatosSunat {
+  // departamento, provincia y distrito los saca el servidor del ubigeo.
   final String ruc;
   final String razonSocial;
   final String nombreComercial;
@@ -255,5 +256,20 @@ class ComprobanteCompleto {
     required this.igv,
     this.afecta,
     this.motivo,
+  });
+}
+
+/// Un distrito del Perú con su código de ubigeo.
+class Distrito {
+  final String codigo;
+  final String nombre;
+  final String provincia;
+  final String departamento;
+
+  const Distrito({
+    required this.codigo,
+    required this.nombre,
+    required this.provincia,
+    required this.departamento,
   });
 }

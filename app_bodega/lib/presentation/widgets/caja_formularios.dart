@@ -60,6 +60,7 @@ Widget _campoMonto(
   controller: control,
   autofocus: true,
   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+  inputFormatters: soloDecimal,
   onChanged: onChanged,
   decoration: InputDecoration(labelText: etiqueta, prefixText: 'S/ '),
 );

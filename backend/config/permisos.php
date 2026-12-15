@@ -35,7 +35,8 @@ return [
         ]],
         'cuentas-por-cobrar' => ['Cuentas por cobrar', [
             'ver' => 'Ver lo que deben',
-            'cobrar' => 'Registrar y anular cobros',
+            'cobrar' => 'Registrar cobros y anticipos',
+            'credito' => 'Dar líneas de crédito',
         ]],
         'cuentas-por-pagar' => ['Cuentas por pagar', [
             'ver' => 'Ver lo que se debe',

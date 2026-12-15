@@ -4,6 +4,7 @@ namespace App\Repositories\Implementations;
 
 use App\Enums\TipoPago;
 use App\Models\Abono;
+use App\Models\Anticipo;
 use App\Models\MedioPago;
 use App\Models\Venta;
 use App\Repositories\Interfaces\MedioPagoRepositoryInterface;
@@ -68,7 +69,8 @@ class MedioPagoRepository implements MedioPagoRepositoryInterface
     public function enUso(MedioPago $medio): bool
     {
         return Venta::where('medio_pago_id', $medio->id)->exists()
-            || Abono::where('medio_pago_id', $medio->id)->exists();
+            || Abono::where('medio_pago_id', $medio->id)->exists()
+            || Anticipo::where('medio_pago_id', $medio->id)->exists();
     }
 
     public function eliminar(MedioPago $medio): void

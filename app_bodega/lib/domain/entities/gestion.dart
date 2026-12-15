@@ -106,7 +106,11 @@ class Abono {
   /// Si se anotó en el turno de caja que está abierto.
   final bool delTurno;
 
+  /// No trajo dinero: salió de un anticipo. No se edita, solo se anula.
+  final bool deAnticipo;
+
   const Abono({
+    this.deAnticipo = false,
     required this.id,
     required this.monto,
     required this.medio,
@@ -164,7 +168,14 @@ class Cuentas {
   final double total;
   final List<CuentaPersona> personas;
 
-  const Cuentas({required this.total, required this.personas});
+  /// Clientes que dejaron plata por adelantado.
+  final List<SaldoAFavor> aFavor;
+
+  const Cuentas({
+    required this.total,
+    required this.personas,
+    this.aFavor = const [],
+  });
 
   CuentaPersona? de(int? contactoId) {
     for (final persona in personas) {
@@ -213,5 +224,36 @@ class ResumenAlmacen {
     required this.productos,
     required this.sinStock,
     this.valor,
+  });
+}
+
+typedef SaldoAFavor = ({int contactoId, String nombre, double saldo});
+
+/// Una línea del estado de cuenta. Saldo negativo: a favor del cliente.
+typedef MovimientoCuenta = ({
+  DateTime fecha,
+  String concepto,
+  double cargo,
+  double abono,
+  double saldo,
+});
+
+class EstadoCuenta {
+  final double deuda;
+  final double aFavor;
+
+  /// null: sin tope.
+  final double? limiteCredito;
+  final double? disponible;
+
+  /// Del más viejo al último.
+  final List<MovimientoCuenta> movimientos;
+
+  const EstadoCuenta({
+    required this.deuda,
+    required this.aFavor,
+    required this.movimientos,
+    this.limiteCredito,
+    this.disponible,
   });
 }

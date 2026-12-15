@@ -371,12 +371,7 @@ void main() {
     );
 
     for (final modulo in modulosApp) {
-      await irA(
-        tester,
-        modulo.corto != null && enLaBarra(modulo.corto!).evaluate().isNotEmpty
-            ? modulo.corto!
-            : modulo.titulo,
-      );
+      await irA(tester, modulo.titulo);
       expect(tester.takeException(), isNull, reason: modulo.slug);
     }
   });

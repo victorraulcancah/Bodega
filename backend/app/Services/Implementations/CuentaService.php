@@ -42,7 +42,21 @@ class CuentaService implements CuentaServiceInterface
             'total' => round($documentos->sum('saldo'), 2),
             // Primero quien más debe.
             'cuentas' => $this->porPersona($documentos)->sortByDesc('saldo')->values()->all(),
+            // Clientes que dejaron plata por adelantado.
+            ...($tipo === TipoAbono::Cobro ? ['a_favor' => $this->aFavor()] : []),
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function aFavor(): array
+    {
+        $saldos = $this->cuentas->saldosAFavor();
+
+        return Contacto::whereKey(array_keys($saldos))->orderBy('nombre')->get()
+            ->map(fn (Contacto $c) => [
+                'contacto' => $c->only(['id', 'nombre', 'documento', 'telefono']),
+                'saldo' => $saldos[$c->id],
+            ])->values()->all();
     }
 
     public function saldadas(TipoAbono $tipo): array
@@ -178,6 +192,10 @@ class CuentaService implements CuentaServiceInterface
 
             if ($abono->anulado_el !== null) {
                 $this->fallar('abono', 'Ese '.($cobro ? 'cobro' : 'pago').' ya se anuló o se cambió.');
+            }
+
+            if ($abono->de_anticipo) {
+                $this->fallar('abono', 'Ese cobro salió de un anticipo: anúlalo y el dinero vuelve a su favor.');
             }
 
             $documento = $this->cuentas->documentoDe($abono);
@@ -380,6 +398,7 @@ class CuentaService implements CuentaServiceInterface
                     'fecha' => $a->fecha->format('Y-m-d H:i:s'),
                     // Para corregirlo: si ese dinero pasó por la caja y si fue
                     // en el turno abierto.
+                    'de_anticipo' => (bool) $a->de_anticipo,
                     'en_efectivo' => $cobro
                         ? $a->medio_pago_tipo === TipoPago::Efectivo
                         : $a->caja_movimiento_id !== null,

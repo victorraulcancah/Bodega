@@ -494,6 +494,7 @@ class _TarjetaState extends State<_Tarjeta> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      inputFormatters: soloDecimal,
                       // Al tocarlo queda marcado: se escribe encima.
                       onTap: () => _cantidad.selection = TextSelection(
                         baseOffset: 0,

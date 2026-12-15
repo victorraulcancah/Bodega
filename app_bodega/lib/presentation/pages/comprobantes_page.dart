@@ -489,6 +489,7 @@ class _NotaDebitoState extends State<_NotaDebito> {
           key: const Key('debito-monto'),
           controller: _monto,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: soloDecimal,
           decoration: const InputDecoration(
             labelText: 'Monto (incluye IGV)',
             prefixText: 'S/ ',

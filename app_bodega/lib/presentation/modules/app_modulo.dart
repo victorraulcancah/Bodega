@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/sesion.dart';
-import '../components/components.dart';
 
 /// Una opción del botón "Acciones" de un módulo.
 class AccionModulo {
@@ -27,13 +26,11 @@ enum AccesoModulo {
   todos,
 }
 
-/// Un módulo de la app: lo que se ve en la barra, en "Más" y en su pantalla.
+/// Un módulo de la app: lo que se ve en el menú y en su pantalla.
 class AppModulo {
   final String slug;
   final String titulo;
 
-  /// Nombre para la barra inferior, donde solo cabe una palabra.
-  final String? corto;
   final IconData icono;
   final IconData iconoActivo;
   final List<AccionModulo> acciones;
@@ -45,7 +42,6 @@ class AppModulo {
     required this.icono,
     required this.iconoActivo,
     required this.acciones,
-    this.corto,
     this.acceso = AccesoModulo.porPermiso,
   });
 
@@ -59,7 +55,6 @@ class AppModulo {
   AppModulo para(Usuario usuario) => AppModulo(
     slug: slug,
     titulo: titulo,
-    corto: corto,
     icono: icono,
     iconoActivo: iconoActivo,
     acceso: acceso,
@@ -67,12 +62,6 @@ class AppModulo {
       for (final a in acciones)
         if (a.permiso == null || usuario.puede(a.permiso!)) a,
     ],
-  );
-
-  AppDestination get destino => AppDestination(
-    label: corto ?? titulo,
-    icon: icono,
-    selectedIcon: iconoActivo,
   );
 }
 

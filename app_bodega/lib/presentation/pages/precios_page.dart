@@ -193,6 +193,7 @@ class _PrecioState extends State<_Precio> {
         key: const Key('precio-nuevo'),
         controller: _precio,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: soloDecimal,
         decoration: const InputDecoration(
           labelText: 'Precio de venta',
           prefixText: 'S/ ',

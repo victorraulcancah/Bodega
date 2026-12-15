@@ -32,6 +32,9 @@ abstract class FacturacionRepository {
   /// Vuelve a enviar a SUNAT un comprobante o una nota pendientes.
   Future<void> enviar(int comprobanteId);
 
+  /// Para elegir la dirección fiscal de una lista.
+  Future<List<Distrito>> distritos();
+
   /// Solo el dueño. null: todavía no se configuró.
   Future<ConfiguracionSunat?> configuracion();
 

@@ -412,6 +412,7 @@ class _TarjetaLineaState extends State<_TarjetaLinea> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
+                  inputFormatters: soloDecimal,
                   decoration: const InputDecoration(
                     labelText: 'Costo c/u',
                     prefixText: 'S/ ',

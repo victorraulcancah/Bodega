@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../domain/repositories/consulta_repository.dart';
+import 'numeros.dart';
 
 /// Deja la consulta de DNI y RUC al alcance de cualquier formulario.
 class ConsultaScope extends InheritedWidget {
@@ -98,6 +99,7 @@ class _CampoDocumentoState extends State<CampoDocumento> {
           controller: widget.control,
           readOnly: widget.fijo,
           keyboardType: TextInputType.number,
+          inputFormatters: soloDigitos(11),
           textInputAction: consulta == null ? null : TextInputAction.search,
           onChanged: (_) => widget.onCambio?.call(),
           onSubmitted: consulta == null ? null : (_) => _buscar(consulta),

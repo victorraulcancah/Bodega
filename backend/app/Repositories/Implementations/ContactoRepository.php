@@ -3,6 +3,7 @@
 namespace App\Repositories\Implementations;
 
 use App\Enums\TipoContacto;
+use App\Models\Anticipo;
 use App\Models\Compra;
 use App\Models\Contacto;
 use App\Models\Deuda;
@@ -61,6 +62,7 @@ class ContactoRepository implements ContactoRepositoryInterface
     public function tieneHistorial(Contacto $contacto): bool
     {
         return Venta::where('cliente_id', $contacto->id)->exists()
+            || Anticipo::where('cliente_id', $contacto->id)->exists()
             || Compra::where('proveedor_id', $contacto->id)->exists()
             || Deuda::where('proveedor_id', $contacto->id)->exists();
     }

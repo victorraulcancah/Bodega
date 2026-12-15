@@ -31,7 +31,7 @@ class StoreEmpresaRequest extends FormRequest
         return [
             'nombre' => ['required', 'string', 'max:150'],
             'ruc' => ['nullable', 'digits:11', 'unique:empresas,ruc'],
-            'telefono' => ['nullable', 'string', 'max:20'],
+            'telefono' => ['nullable', 'string', 'max:20', 'regex:/^[0-9 +()-]+$/'],
             'direccion' => ['nullable', 'string', 'max:255'],
 
             'dueno' => ['required', 'array'],

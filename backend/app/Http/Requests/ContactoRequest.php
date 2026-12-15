@@ -12,8 +12,8 @@ class ContactoRequest extends FormRequest
     {
         return [
             'nombre' => ['required', 'string', 'max:150'],
-            'documento' => ['nullable', 'string', 'max:15', 'alpha_num'],
-            'telefono' => ['nullable', 'string', 'max:20'],
+            'documento' => ['nullable', 'digits_between:8,11'],
+            'telefono' => ['nullable', 'string', 'max:20', 'regex:/^[0-9 +()-]+$/'],
             'direccion' => ['nullable', 'string', 'max:255'],
         ];
     }

@@ -47,6 +47,7 @@ use App\Services\Implementations\ComprobanteService;
 use App\Services\Implementations\ConfiguracionSunatService;
 use App\Services\Implementations\ConsultaDocumentoService;
 use App\Services\Implementations\ContactoService;
+use App\Services\Implementations\CreditoService;
 use App\Services\Implementations\CuentaService;
 use App\Services\Implementations\EmpleadoService;
 use App\Services\Implementations\EmpresaService;
@@ -66,6 +67,7 @@ use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
 use App\Services\Interfaces\ConsultaDocumentoServiceInterface;
 use App\Services\Interfaces\ContactoServiceInterface;
+use App\Services\Interfaces\CreditoServiceInterface;
 use App\Services\Interfaces\CuentaServiceInterface;
 use App\Services\Interfaces\EmpleadoServiceInterface;
 use App\Services\Interfaces\EmpresaServiceInterface;
@@ -132,6 +134,7 @@ class RepositoryServiceProvider extends ServiceProvider
         ContactoServiceInterface::class => ContactoService::class,
         CuentaRepositoryInterface::class => CuentaRepository::class,
         CuentaServiceInterface::class => CuentaService::class,
+        CreditoServiceInterface::class => CreditoService::class,
         ReporteRepositoryInterface::class => ReporteRepository::class,
         ReporteServiceInterface::class => ReporteService::class,
 

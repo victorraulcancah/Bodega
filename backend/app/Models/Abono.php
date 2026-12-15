@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Un pago a cuenta de una venta fiada o de una deuda. */
 #[Fillable([
     'empresa_id', 'tipo', 'venta_id', 'deuda_id', 'monto', 'medio_pago_id', 'medio_pago_nombre',
-    'medio_pago_tipo', 'caja_movimiento_id', 'usuario_id', 'fecha', 'referencia_externa', 'anulado_el', 'anulado_por',
+    'medio_pago_tipo', 'de_anticipo', 'caja_movimiento_id', 'usuario_id', 'fecha', 'referencia_externa', 'anulado_el', 'anulado_por',
 ])]
 class Abono extends Model
 {
@@ -25,6 +25,7 @@ class Abono extends Model
         return [
             'tipo' => TipoAbono::class,
             'monto' => 'float',
+            'de_anticipo' => 'boolean',
             'medio_pago_tipo' => TipoPago::class,
             'fecha' => 'datetime',
             'anulado_el' => 'datetime',

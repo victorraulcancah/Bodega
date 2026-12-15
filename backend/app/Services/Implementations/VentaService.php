@@ -19,6 +19,7 @@ use App\Repositories\Interfaces\VentaRepositoryInterface;
 use App\Services\Interfaces\CajaServiceInterface;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ContactoServiceInterface;
+use App\Services\Interfaces\CreditoServiceInterface;
 use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Interfaces\VentaServiceInterface;
@@ -45,6 +46,7 @@ class VentaService implements VentaServiceInterface
         private readonly CajaServiceInterface $caja,
         private readonly ContactoServiceInterface $contactos,
         private readonly ProductoRepositoryInterface $productos,
+        private readonly CreditoServiceInterface $credito,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -120,6 +122,11 @@ class VentaService implements VentaServiceInterface
                     'fecha' => $fecha,
                 ]));
 
+                if ($venta->medio_pago_tipo === TipoPago::Credito) {
+                    $this->credito->exigirLinea($venta->cliente_id);
+                    $this->credito->aplicar($usuario, $venta->cliente_id);
+                }
+
                 // Si no se puede emitir, la venta tampoco se guarda.
                 $comprobante = $pedido === null ? null
                     : $this->comprobantes->registrarDeVenta($usuario, $venta, $pedido);
@@ -150,12 +157,14 @@ class VentaService implements VentaServiceInterface
                 return [$this->comprobantes->registrarAnulacion($usuario, $venta, $motivo), []];
             }
 
-            // Ya se cobró algo de lo fiado.
-            if ($venta->abonos()->exists()) {
+            // Ya se cobró algo de lo fiado. Lo tomado de un anticipo vuelve solo.
+            if ($venta->abonos()->where('de_anticipo', false)->exists()) {
                 throw ValidationException::withMessages([
                     'venta' => 'Tiene cobros registrados: anúlalos primero en Cuentas por cobrar.',
                 ]);
             }
+
+            $this->credito->liberar($usuario, $venta);
 
             // Mismo orden de reservas que al vender: productos y luego caja.
             $productos = $this->devolverStock($usuario, $venta, $motivo);
@@ -168,6 +177,10 @@ class VentaService implements VentaServiceInterface
                 'anulada_por' => $usuario->id,
                 'motivo_anulacion' => $motivo,
             ]);
+
+            if ($venta->medio_pago_tipo === TipoPago::Credito && $venta->cliente_id !== null) {
+                $this->credito->aplicar($usuario, $venta->cliente_id);
+            }
 
             return [$nota, $productos];
         }, 3);
@@ -229,6 +242,11 @@ class VentaService implements VentaServiceInterface
             );
             $antes = $this->foto($venta);
             $ahora = now();
+            // Si debe más que antes, hay que volver a mirar su línea.
+            $debeMas = $venta->medio_pago_tipo !== TipoPago::Credito
+                || $venta->cliente_id !== $pago['cliente_id'] || $total > $venta->total + 0.001;
+            $this->credito->liberar($usuario, $venta);
+            $anterior = $venta->medio_pago_tipo === TipoPago::Credito ? $venta->cliente_id : null;
 
             foreach ($plan['productos'] as $producto) {
                 $this->productos->guardar($producto);
@@ -254,6 +272,18 @@ class VentaService implements VentaServiceInterface
                 'referencia_externa' => $referencia,
                 'fecha' => $ahora,
             ]);
+
+            if ($pago['medio_pago_tipo'] === TipoPago::Credito) {
+                if ($debeMas) {
+                    $this->credito->exigirLinea($pago['cliente_id']);
+                }
+                $this->credito->aplicar($usuario, $pago['cliente_id']);
+            }
+
+            // Si la venta cambió de dueño, lo suyo paga lo demás que deba.
+            if ($anterior !== null && $anterior !== $pago['cliente_id']) {
+                $this->credito->aplicar($usuario, $anterior);
+            }
 
             return $plan['productos'];
         }, 3);
@@ -390,7 +420,7 @@ class VentaService implements VentaServiceInterface
     /** @param  array<string, mixed>  $pago */
     private function exigirCobrosCompatibles(Venta $venta, array $pago, float $total): void
     {
-        $cobrado = round($venta->abonos()->sum('monto'), 2);
+        $cobrado = round($venta->abonos()->where('de_anticipo', false)->sum('monto'), 2);
 
         if ($cobrado <= 0) {
             return;

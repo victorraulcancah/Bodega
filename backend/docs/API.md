@@ -419,3 +419,29 @@ Un DNI solo trae `nombre`. Si no se encuentra o el servicio no responde, contest
 Usa [apisperu.com](https://apisperu.com). La clave va en `APISPERU_TOKEN` del `.env`
 del servidor (nunca en la app ni en el repositorio). Lo encontrado se guarda en caché
 (RUC 7 días, DNI 90) para no gastar dos consultas por el mismo número.
+## 20. Estado de cuenta, anticipos y línea de crédito
+
+Todo es por cliente y cada ruta responde el estado de cuenta como quedó:
+`deuda`, `a_favor`, `disponible` (null sin tope) y `movimientos` con `fecha`,
+`concepto`, `cargo`, `abono` y `saldo` (negativo: a favor del cliente).
+
+| Ruta | Permiso | Cuerpo |
+|---|---|---|
+| `GET clientes/{id}/estado-de-cuenta` | `cuentas-por-cobrar.ver` | |
+| `GET clientes/{id}/estado-de-cuenta/pdf` | `cuentas-por-cobrar.ver` | |
+| `POST clientes/{id}/anticipos` | `cuentas-por-cobrar.cobrar` | `monto`, `medio_pago_id`, `referencia_externa` |
+| `POST clientes/{id}/devoluciones` | `cuentas-por-cobrar.cobrar` | lo mismo y `de_caja` |
+| `PUT clientes/{id}/linea-de-credito` | `cuentas-por-cobrar.credito` | `limite_credito` (null: sin tope; 0: no se le fía) |
+
+- Un anticipo paga primero lo que el cliente debe; lo que sobra queda a su favor
+  y se descuenta solo cuando lleva fiado. En efectivo entra a la caja abierta.
+- Lo cubierto con anticipo aparece como un cobro con `de_anticipo`: no se edita,
+  se puede anular. Al anular o corregir la venta, vuelve a su favor.
+- Una venta fiada que pase la línea responde 422 en `cliente` y no se guarda.
+- Una factura fiada pone en la cuota solo lo que falta pagar.
+- `GET cuentas-por-cobrar` trae además `a_favor`: los clientes con saldo.
+- El anticipo no emite comprobante propio ante SUNAT.
+
+`GET facturacion/ubigeos` (dueño) lista los distritos con su código; al guardar
+la configuración basta enviar `ubigeo`: el servidor pone departamento, provincia
+y distrito.

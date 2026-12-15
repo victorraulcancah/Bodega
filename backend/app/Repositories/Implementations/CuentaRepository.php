@@ -5,6 +5,7 @@ namespace App\Repositories\Implementations;
 use App\Enums\TipoAbono;
 use App\Enums\TipoPago;
 use App\Models\Abono;
+use App\Models\Anticipo;
 use App\Models\Deuda;
 use App\Models\Venta;
 use App\Repositories\Interfaces\CuentaRepositoryInterface;
@@ -90,6 +91,54 @@ class CuentaRepository implements CuentaRepositoryInterface
     public function anularAbono(Abono $abono, int $usuarioId): void
     {
         $abono->update(['anulado_el' => now(), 'anulado_por' => $usuarioId]);
+    }
+
+    public function crearAnticipo(array $data): Anticipo
+    {
+        return Anticipo::create($data);
+    }
+
+    public function yaAnticipado(int $empresaId, string $referencia): bool
+    {
+        return Anticipo::where('empresa_id', $empresaId)->where('referencia_externa', $referencia)->exists();
+    }
+
+    public function aFavor(int $clienteId, bool $bloquear = false): float
+    {
+        $entregado = Anticipo::where('cliente_id', $clienteId)
+            ->when($bloquear, fn (Builder $q) => $q->lockForUpdate())
+            ->sum('monto');
+        $gastado = Abono::where('de_anticipo', true)
+            ->whereNull('anulado_el')
+            ->whereIn('venta_id', Venta::where('cliente_id', $clienteId)->select('id'))
+            ->when($bloquear, fn (Builder $q) => $q->lockForUpdate())
+            ->sum('monto');
+
+        return round($entregado - $gastado, 2);
+    }
+
+    public function saldosAFavor(): array
+    {
+        return Anticipo::query()->distinct()->pluck('cliente_id')
+            ->mapWithKeys(fn (int $id) => [$id => $this->aFavor($id)])
+            ->filter(fn (float $saldo) => $saldo > 0.001)
+            ->all();
+    }
+
+    public function fiadoDe(int $clienteId): Collection
+    {
+        return Venta::query()
+            ->where('medio_pago_tipo', TipoPago::Credito->value)
+            ->whereNull('anulada_el')
+            ->where('cliente_id', $clienteId)
+            ->with('abonos')
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function anticiposDe(int $clienteId): Collection
+    {
+        return Anticipo::where('cliente_id', $clienteId)->orderBy('id')->get();
     }
 
     public function yaAbonado(int $empresaId, string $referencia): bool

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Facturacion;
 
 use App\Enums\TipoComprobante;
 use App\Http\Controllers\Controller;
+use App\Support\Ubigeos;
 use App\Http\Requests\Facturacion\GuardarConfiguracionRequest;
 use App\Http\Requests\Facturacion\GuardarSerieRequest;
 use App\Http\Resources\ConfiguracionSunatResource;
@@ -69,5 +70,11 @@ class ConfiguracionController extends Controller
             'ultimo_numero' => $serie->ultimo_numero,
             'entorno' => $serie->entorno->value,
         ];
+    }
+
+    /** Los distritos, para elegir la dirección fiscal de una lista. */
+    public function ubigeos(): \Illuminate\Http\JsonResponse
+    {
+        return response()->json(['data' => Ubigeos::todos()]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Facturacion;
 
 use App\Models\Comprobante;
+use App\Models\Empresa;
 use App\Models\Venta;
 use App\Repositories\Interfaces\ConfiguracionSunatRepositoryInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
@@ -39,11 +40,20 @@ class GeneradorPdfDompdf implements GeneradorPdfInterface
         return $this->imprimir($html, $formato);
     }
 
+    public function estadoDeCuenta(int $empresaId, array $estado): string
+    {
+        return $this->imprimir(view('pdf.estado_cuenta', [
+            'e' => $estado,
+            'empresa' => Empresa::findOrFail($empresaId),
+            'config' => $this->configuraciones->deEmpresa($empresaId),
+        ])->render(), 'a4');
+    }
+
     public function notaDeVenta(Venta $venta, string $formato): string
     {
         $venta->loadMissing('lineas.producto:id,unidad_base', 'empresa');
 
-        return $this->imprimir(view('pdf.nota', [
+        return $this->imprimir(view($formato === 'a4' ? 'pdf.nota_a4' : 'pdf.nota', [
             'v' => $venta,
             'empresa' => $venta->empresa,
             // Con datos de SUNAT sale el nombre comercial y la dirección.

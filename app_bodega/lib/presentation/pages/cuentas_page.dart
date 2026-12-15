@@ -20,6 +20,7 @@ import '../widgets/estado_carga.dart';
 import '../widgets/filtros.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
+import 'estado_cuenta_page.dart';
 
 final _dia = DateFormat('dd/MM/yyyy');
 
@@ -40,8 +41,12 @@ class CuentasPage extends StatefulWidget {
   /// Registrar y anular abonos (y deudas).
   final bool puedeAbonar;
 
+  /// Ponerle tope de crédito a un cliente.
+  final bool puedeDarCredito;
+
   const CuentasPage({
     super.key,
+    this.puedeDarCredito = false,
     required this.modulo,
     required this.tipo,
     required this.cuentas,
@@ -155,6 +160,25 @@ class _CuentasPageState extends State<CuentasPage> {
     ),
   );
 
+  /// El estado de cuenta de un cliente; al volver se mira cómo quedó.
+  Future<void> _estado(int id, String nombre, {bool anticipo = false}) async {
+    await abrirEstado(context, widget, id, nombre, anticipo: anticipo);
+    if (mounted) await _cargar();
+  }
+
+  /// Desde "Acciones": quién deja plata por adelantado.
+  Future<void> _anticipo() async {
+    final cliente = await elegirContacto(
+      context,
+      contactos: widget.contactos,
+      tipo: TipoContacto.cliente,
+      puedeCrear: true,
+    );
+    if (cliente != null && mounted) {
+      await _estado(cliente.id, cliente.nombre, anticipo: true);
+    }
+  }
+
   /// Desde "Acciones": elegir a quién y abonarle.
   Future<void> _elegirYAbonar() async {
     if (_pagadas) await _mostrar(false);
@@ -222,7 +246,7 @@ class _CuentasPageState extends State<CuentasPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
         children: [
-          if (personas.isEmpty)
+          if (personas.isEmpty && (datos.aFavor.isEmpty || _pagadas))
             AppEmptyState(
               icon: widget.modulo.icono,
               title: datos.personas.isNotEmpty
@@ -263,6 +287,37 @@ class _CuentasPageState extends State<CuentasPage> {
                 ),
               ),
             ),
+          if (!_pagadas && datos.aFavor.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+              child: Text(
+                'Con dinero a favor',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            for (final f in datos.aFavor)
+              if (f.nombre.toLowerCase().contains(buscado))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: AppCard(
+                    onTap: () => _estado(f.contactoId, f.nombre),
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const Icon(Icons.savings_outlined),
+                      title: Text(f.nombre),
+                      trailing: Text(
+                        formatMoney(f.saldo),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+          ],
         ],
       ),
     );
@@ -294,6 +349,7 @@ class _CuentasPageState extends State<CuentasPage> {
         construidas: {
           _cobrar ? 'Registrar cobro' : 'Registrar pago': _elegirYAbonar,
           'Nueva deuda': _nuevaDeuda,
+          'Recibir anticipo': _anticipo,
           'Ver resumen': _verResumen,
         },
       ),
@@ -424,6 +480,20 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (cobrar && persona.contactoId != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: OutlinedButton.icon(
+                      onPressed: () => abrirEstado(
+                        context,
+                        _pagina,
+                        persona.contactoId!,
+                        persona.nombre,
+                      ),
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      label: const Text('Ver estado de cuenta'),
+                    ),
+                  ),
                 for (final d in persona.documentos)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -478,11 +548,14 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
                                   : Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        IconButton(
-                                          tooltip: 'Cambiar $abono',
-                                          icon: const Icon(Icons.edit_outlined),
-                                          onPressed: () => _cambiar(a),
-                                        ),
+                                        if (!a.deAnticipo)
+                                          IconButton(
+                                            tooltip: 'Cambiar $abono',
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                            ),
+                                            onPressed: () => _cambiar(a),
+                                          ),
                                         IconButton(
                                           tooltip: 'Anular $abono',
                                           icon: const Icon(Icons.undo),
@@ -538,6 +611,26 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
     );
   }
 }
+
+Future<void> abrirEstado(
+  BuildContext context,
+  CuentasPage pagina,
+  int clienteId,
+  String nombre, {
+  bool anticipo = false,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => EstadoCuentaPage(
+      cuentas: pagina.cuentas,
+      medios: pagina.medios,
+      clienteId: clienteId,
+      nombre: nombre,
+      puedeCobrar: pagina.puedeAbonar,
+      puedeDarCredito: pagina.puedeDarCredito,
+      pedirAnticipo: anticipo,
+    ),
+  ),
+);
 
 /// Hoja para cobrar o pagar a una persona. Devuelve cómo quedaron las cuentas.
 Future<Cuentas?> pedirAbono(
@@ -671,6 +764,7 @@ class _FormularioAbonoState extends State<_FormularioAbono> {
           key: const Key('abono-monto'),
           controller: _monto,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: soloDecimal,
           onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Monto',
@@ -799,6 +893,7 @@ class _FormularioDeudaState extends State<_FormularioDeuda> {
         key: const Key('deuda-monto'),
         controller: _monto,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: soloDecimal,
         decoration: const InputDecoration(
           labelText: 'Monto',
           prefixText: 'S/ ',

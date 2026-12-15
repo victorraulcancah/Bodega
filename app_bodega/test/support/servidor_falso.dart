@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:app_bodega/presentation/widgets/menu_lateral.dart';
 
 const direccion = 'http://prueba/api';
 
@@ -24,7 +25,9 @@ const todos = {
   'proveedores.ver', 'productos.ver', 'productos.crear', 'comprobantes.ver',
   'comprobantes.emitir', 'ventas.anular', 'compras.anular', 'productos.editar',
   'almacen.ajustar', 'lista-de-precios.editar', 'clientes.crear',
-  'proveedores.crear', 'cuentas-por-cobrar.cobrar',
+  'proveedores.crear',
+  'cuentas-por-cobrar.cobrar',
+  'cuentas-por-cobrar.credito',
   'cuentas-por-pagar.pagar', 'ventas.editar', 'ventas.descontar', //
 };
 
@@ -529,9 +532,41 @@ class ServidorFalso {
     );
   }
 
+  /// Lo que la cuenta del cliente 1 tiene a favor y su tope.
+  double aFavor = 0;
+  double? limite;
+
+  http.Response _estadoDeCuenta() => json({
+    'data': {
+      'cliente': {'id': 1, 'nombre': 'Rosa Quispe', 'limite_credito': limite},
+      'deuda': 0,
+      'a_favor': aFavor,
+      'disponible': limite == null ? null : limite! + aFavor,
+      'movimientos': [
+        if (aFavor > 0)
+          {
+            'fecha': '2026-11-28 10:00:00',
+            'concepto': 'Anticipo (Efectivo)',
+            'cargo': 0,
+            'abono': aFavor,
+            'saldo': -aFavor,
+          },
+      ],
+    },
+  });
+
   /// Compras, cuentas, contactos, almacén y reportes. null: no es de aquí.
   http.Response? _gestion(Pedido p) {
     final ruta = p.ruta;
+    if (ruta.startsWith('clientes/1/')) {
+      if (ruta.endsWith('anticipos')) {
+        aFavor += (p.cuerpo!['monto'] as num).toDouble();
+      }
+      if (ruta.endsWith('linea-de-credito')) {
+        limite = (p.cuerpo!['limite_credito'] as num?)?.toDouble();
+      }
+      return _estadoDeCuenta();
+    }
     int numero(int parte) => int.parse(ruta.split('/')[parte]);
     final anulada = {
       'fecha': '2026-11-28 11:00:00',
@@ -916,6 +951,22 @@ class ServidorFalso {
             'motivos_debito': {'01': 'Intereses por mora'},
           },
         });
+      case 'GET facturacion/ubigeos':
+        return json({
+          'data': [
+            for (final (codigo, distrito, provincia, departamento) in const [
+              ('040101', 'Arequipa', 'Arequipa', 'Arequipa'),
+              ('150101', 'Lima', 'Lima', 'Lima'),
+              ('150122', 'Miraflores', 'Lima', 'Lima'),
+            ])
+              {
+                'codigo': codigo,
+                'distrito': distrito,
+                'provincia': provincia,
+                'departamento': departamento,
+              },
+          ],
+        });
       case 'GET facturacion/configuracion':
         return json({'data': configuracion});
       case 'POST facturacion/configuracion':
@@ -1191,17 +1242,34 @@ Future<void> cerrarHoja(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Finder enLaBarra(String texto) =>
-    find.descendant(of: find.byType(NavigationBar), matching: find.text(texto));
+Finder enElMenu(String texto) =>
+    find.descendant(of: find.byType(MenuLateral), matching: find.text(texto));
 
-/// Abre un módulo desde la barra o desde "Más".
-Future<void> irA(WidgetTester tester, String titulo) async {
-  if (enLaBarra(titulo).evaluate().isNotEmpty) {
-    return tocar(tester, enLaBarra(titulo));
+/// En el celular el menú está escondido.
+Future<void> abrirMenu(WidgetTester tester) async {
+  if (find.byType(MenuLateral).evaluate().isEmpty) {
+    await tocar(tester, find.byTooltip('Abrir menú'));
   }
-  await tocar(tester, enLaBarra('Más'));
-  await tester.scrollUntilVisible(find.text(titulo), 100);
-  await tocar(tester, find.text(titulo));
+}
+
+/// Baja por el menú hasta ver [titulo].
+Future<void> buscarEnElMenu(WidgetTester tester, String titulo) =>
+    tester.scrollUntilVisible(
+      enElMenu(titulo),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(MenuLateral),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+/// Abre un módulo desde el menú lateral.
+Future<void> irA(WidgetTester tester, String titulo) async {
+  await abrirMenu(tester);
+  await buscarEnElMenu(tester, titulo);
+  await tocar(tester, enElMenu(titulo));
 }
 
 /// Lo que hace una pistola lectora: escribe el código y manda Enter.
@@ -1211,5 +1279,11 @@ Future<void> pistola(WidgetTester tester, String codigo) async {
     codigo,
   );
   await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pumpAndSettle();
+}
+
+/// Escribe en el campo con esa llave.
+Future<void> escribirEn(WidgetTester tester, String clave, String texto) async {
+  await tester.enterText(find.byKey(Key(clave)), texto);
   await tester.pumpAndSettle();
 }
