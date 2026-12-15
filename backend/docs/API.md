@@ -401,3 +401,21 @@ Piden el permiso `ventas.descontar`. Valen en `POST /ventas/cotizar`, `POST /ven
 - Lo regalado sale del stock y cuesta (baja la ganancia). En la boleta o factura se declara como operación gratuita
   (bonificación); lo rebajado se declara al precio ya descontado.
 - Al corregir una venta, lo que cambia de cantidad conserva su descuento en proporción.
+## 19. Consultar DNI y RUC
+
+`GET /api/documentos/{numero}` (8 dígitos: DNI; 11: RUC). Para quien puede vender,
+comprar o registrar clientes y proveedores. El panel del superadministrador usa
+`GET /api/admin/documentos/{numero}`. Máximo 30 consultas por minuto.
+
+```json
+{ "data": { "tipo": "RUC", "numero": "20131312955", "nombre": "...", "nombre_comercial": null,
+            "direccion": "...", "estado": "ACTIVO", "condicion": "HABIDO",
+            "ubigeo": "150101", "departamento": "LIMA", "provincia": "LIMA", "distrito": "LIMA" } }
+```
+
+Un DNI solo trae `nombre`. Si no se encuentra o el servicio no responde, contesta
+422 con el motivo en `errors.numero`: se escribe a mano.
+
+Usa [apisperu.com](https://apisperu.com). La clave va en `APISPERU_TOKEN` del `.env`
+del servidor (nunca en la app ni en el repositorio). Lo encontrado se guarda en caché
+(RUC 7 días, DNI 90) para no gastar dos consultas por el mismo número.

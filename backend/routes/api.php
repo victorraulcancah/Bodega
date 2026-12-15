@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\EmpresaController;
 use App\Http\Controllers\Api\Admin\SuscripcionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Caja\CajaController;
+use App\Http\Controllers\Api\ConsultaController;
 use App\Http\Controllers\Api\ContactoController;
 use App\Http\Controllers\Api\CuentaController;
 use App\Http\Controllers\Api\Facturacion\ComprobanteController;
@@ -33,12 +34,19 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     Route::get('tiempo-real', TiempoRealController::class);
 
     Route::middleware('rol:superadmin')->prefix('admin')->group(function () {
+        Route::get('documentos/{numero}', ConsultaController::class)->middleware('throttle:30,1');
         Route::get('empresas/resumen', [EmpresaController::class, 'resumen']);
         Route::apiResource('empresas', EmpresaController::class)->except('destroy');
         Route::patch('empresas/{empresa}/estado', [EmpresaController::class, 'cambiarEstado']);
         Route::get('empresas/{empresa}/suscripciones', [SuscripcionController::class, 'index']);
         Route::post('empresas/{empresa}/suscripciones', [SuscripcionController::class, 'store']);
     });
+
+    // Autocompletar por DNI o RUC: para quien registra clientes, proveedores o vende.
+    Route::get('documentos/{numero}', ConsultaController::class)->middleware([
+        'permiso:ventas.crear,comprobantes.emitir,clientes.crear,proveedores.crear,compras.crear',
+        'throttle:30,1',
+    ]);
 
     // Datos SUNAT, certificado y series: solo el dueño.
     Route::middleware('rol:dueno')->prefix('facturacion')->group(function () {

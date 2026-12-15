@@ -10,6 +10,7 @@ import '../utils/selector_archivo.dart';
 import '../widgets/aviso.dart';
 import '../widgets/boton_enviar.dart';
 import '../widgets/campo_clave.dart';
+import '../widgets/campo_documento.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
@@ -228,13 +229,11 @@ class _FormularioState extends State<_Formulario> {
     TextEditingController control,
     String etiqueta, {
     bool numero = false,
-    bool fijo = false,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
       key: Key('sunat-$clave'),
       controller: control,
-      readOnly: fijo,
       keyboardType: numero ? TextInputType.number : null,
       autocorrect: false,
       decoration: InputDecoration(labelText: etiqueta),
@@ -287,7 +286,28 @@ class _FormularioState extends State<_Formulario> {
         ),
         const SizedBox(height: 8),
         seccion('Tu empresa'),
-        _campo('ruc', _ruc, 'RUC', numero: true, fijo: !nueva),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: CampoDocumento(
+            campo: const Key('sunat-ruc'),
+            control: _ruc,
+            etiqueta: 'RUC',
+            fijo: !nueva,
+            onEncontrado: (datos) {
+              _razon.text = datos.nombre;
+              for (final (control, valor) in [
+                (_comercial, datos.nombreComercial),
+                (_direccion, datos.direccion),
+                (_ubigeo, datos.ubigeo),
+                (_departamento, datos.departamento),
+                (_provincia, datos.provincia),
+                (_distrito, datos.distrito),
+              ]) {
+                if (valor != null) control.text = valor;
+              }
+            },
+          ),
+        ),
         _campo('razon', _razon, 'Razón social'),
         _campo('comercial', _comercial, 'Nombre comercial (opcional)'),
         _campo('direccion', _direccion, 'Dirección fiscal'),

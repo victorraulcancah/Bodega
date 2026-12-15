@@ -19,7 +19,19 @@ export interface FiltrosEmpresas {
   situacion?: Situacion
 }
 
+/** Lo que SUNAT publica de un RUC; lo pide el servidor, que es quien tiene la clave. */
+export interface DatosRuc {
+  nombre: string
+  nombre_comercial: string | null
+  direccion: string | null
+  estado: string | null
+  condicion: string | null
+}
+
 export const empresasApi = {
+  consultarRuc: (ruc: string) =>
+    api.get<{ data: DatosRuc }>(`/admin/documentos/${ruc}`).then((r) => r.data),
+
   listar: ({ pagina, porPagina, buscar, situacion }: FiltrosEmpresas, signal?: AbortSignal) => {
     const query = new URLSearchParams({
       page: String(pagina),

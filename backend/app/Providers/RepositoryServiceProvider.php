@@ -45,6 +45,7 @@ use App\Services\Implementations\CatalogoService;
 use App\Services\Implementations\CompraService;
 use App\Services\Implementations\ComprobanteService;
 use App\Services\Implementations\ConfiguracionSunatService;
+use App\Services\Implementations\ConsultaDocumentoService;
 use App\Services\Implementations\ContactoService;
 use App\Services\Implementations\CuentaService;
 use App\Services\Implementations\EmpleadoService;
@@ -63,6 +64,7 @@ use App\Services\Interfaces\CatalogoServiceInterface;
 use App\Services\Interfaces\CompraServiceInterface;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\ConfiguracionSunatServiceInterface;
+use App\Services\Interfaces\ConsultaDocumentoServiceInterface;
 use App\Services\Interfaces\ContactoServiceInterface;
 use App\Services\Interfaces\CuentaServiceInterface;
 use App\Services\Interfaces\EmpleadoServiceInterface;
@@ -89,6 +91,7 @@ class RepositoryServiceProvider extends ServiceProvider
      */
     public array $bindings = [
         // Repositorios
+        ConsultaDocumentoServiceInterface::class => ConsultaDocumentoService::class,
         UserRepositoryInterface::class => UserRepository::class,
         EmpresaRepositoryInterface::class => EmpresaRepository::class,
         SuscripcionRepositoryInterface::class => SuscripcionRepository::class,

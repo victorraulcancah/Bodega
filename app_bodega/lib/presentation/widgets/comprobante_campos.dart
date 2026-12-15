@@ -6,6 +6,7 @@ import '../../domain/entities/facturacion.dart';
 import '../../domain/entities/venta.dart';
 import '../../domain/repositories/ventas_repository.dart';
 import 'boton_enviar.dart';
+import 'campo_documento.dart';
 import 'hoja_formulario.dart';
 
 /// En cuántos días suele pagarse lo fiado.
@@ -81,24 +82,17 @@ class CamposComprobante extends StatelessWidget {
     this.conNombre = true,
   });
 
-  Widget _campo(
-    String clave,
-    TextEditingController control,
-    String etiqueta, {
-    bool numero = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: TextField(
-      key: Key(clave),
-      controller: control,
-      keyboardType: numero ? TextInputType.number : null,
-      textCapitalization: numero
-          ? TextCapitalization.none
-          : TextCapitalization.words,
-      onChanged: (_) => onCambio(),
-      decoration: InputDecoration(labelText: etiqueta),
-    ),
-  );
+  Widget _campo(String clave, TextEditingController control, String etiqueta) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          key: Key(clave),
+          controller: control,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => onCambio(),
+          decoration: InputDecoration(labelText: etiqueta),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -150,11 +144,20 @@ class CamposComprobante extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
-        _campo(
-          'comprobante-documento',
-          cliente.documento,
-          factura ? 'RUC' : 'DNI$opcional',
-          numero: true,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: CampoDocumento(
+            campo: const Key('comprobante-documento'),
+            control: cliente.documento,
+            etiqueta: factura ? 'RUC' : 'DNI$opcional',
+            onCambio: onCambio,
+            onEncontrado: (datos) {
+              cliente.nombre.text = datos.nombre;
+              final direccion = datos.direccion;
+              if (direccion != null) cliente.direccion.text = direccion;
+              onCambio();
+            },
+          ),
         ),
         if (conNombre)
           _campo(

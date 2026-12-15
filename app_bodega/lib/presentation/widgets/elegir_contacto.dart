@@ -4,6 +4,7 @@ import '../../core/network/api_exception.dart';
 import '../../domain/entities/gestion.dart';
 import '../../domain/repositories/contactos_repository.dart';
 import 'boton_enviar.dart';
+import 'campo_documento.dart';
 import 'datos_remotos.dart';
 import 'dialogos.dart';
 import 'hoja_formulario.dart';
@@ -217,16 +218,24 @@ class _FormularioState extends State<_Formulario> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Primero el documento: la lupa llena lo demás.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: CampoDocumento(
+            campo: const Key('contacto-documento'),
+            control: _documento,
+            etiqueta: proveedor ? 'RUC (opcional)' : 'DNI o RUC (opcional)',
+            onEncontrado: (datos) {
+              _nombre.text = datos.nombre;
+              final direccion = datos.direccion;
+              if (direccion != null) _direccion.text = direccion;
+            },
+          ),
+        ),
         _campo(
           'nombre',
           _nombre,
           proveedor ? 'Nombre o razón social' : 'Nombre',
-        ),
-        _campo(
-          'documento',
-          _documento,
-          proveedor ? 'RUC (opcional)' : 'DNI o RUC (opcional)',
-          teclado: TextInputType.number,
         ),
         _campo(
           'telefono',

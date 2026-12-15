@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:app_bodega/core/network/api_client.dart';
 import 'package:app_bodega/core/storage/almacen.dart';
+import 'package:app_bodega/data/api/consulta_api.dart';
 import 'package:app_bodega/data/api/sesion_api.dart';
 import 'package:app_bodega/data/repositorios.dart';
 import 'package:app_bodega/main.dart';
@@ -773,10 +774,30 @@ class ServidorFalso {
     return null;
   }
 
+  /// Un DNI y un RUC conocidos; los demás no existen.
+  http.Response _documento(String numero) => switch (numero) {
+    '00000001' => json({
+      'data': {'nombre': 'ANA PRUEBA DEMO'},
+    }),
+    '20100000001' => json({
+      'data': {
+        'nombre': 'DISTRIBUIDORA PRUEBA SAC',
+        'direccion': 'AV. PRUEBA 123',
+        'estado': 'ACTIVO',
+        'condicion': 'HABIDO',
+      },
+    }),
+    _ => invalido('numero', 'No se encontraron datos de ese número.'),
+  };
+
   http.Response _responder(Pedido p) {
     final propia = _gestion(p);
     if (propia != null) return propia;
     final ruta = p.ruta;
+
+    if (p.metodo == 'GET' && ruta.startsWith('documentos/')) {
+      return _documento(ruta.substring('documentos/'.length));
+    }
 
     switch ('${p.metodo} $ruta') {
       case 'POST auth/login':
@@ -1134,6 +1155,7 @@ Future<AlmacenEnMemoria> abrirApp(
     MyApp(
       sesion: SesionApi(api),
       crearRepositorios: () => Repositorios.api(api),
+      consulta: ConsultaApi(api),
     ),
   );
   await tester.pumpAndSettle();

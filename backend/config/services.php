@@ -14,6 +14,12 @@ return [
     |
     */
 
+    // Consulta de RUC y DNI (apisperu.com).
+    'apisperu' => [
+        'url' => env('APISPERU_URL', 'https://dniruc.apisperu.com/api/v1'),
+        'token' => env('APISPERU_TOKEN'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/almacen.dart';
+import 'data/api/consulta_api.dart';
 import 'data/api/sesion_api.dart';
 import 'data/repositorios.dart';
+import 'domain/repositories/consulta_repository.dart';
 import 'domain/repositories/sesion_repository.dart';
 import 'presentation/pages/acceso_page.dart';
+import 'presentation/widgets/campo_documento.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -17,6 +20,7 @@ void main() {
     MyApp(
       sesion: SesionApi(api),
       crearRepositorios: () => Repositorios.api(api),
+      consulta: ConsultaApi(api),
     ),
   );
 }
@@ -25,10 +29,14 @@ class MyApp extends StatefulWidget {
   final SesionRepository sesion;
   final Repositorios Function() crearRepositorios;
 
+  /// Autocompletar por DNI o RUC; null: se escribe a mano.
+  final ConsultaRepository? consulta;
+
   const MyApp({
     super.key,
     required this.sesion,
     required this.crearRepositorios,
+    this.consulta,
   });
 
   @override
@@ -68,6 +76,9 @@ class _MyAppState extends State<MyApp> {
       darkTheme: AppTheme.dark,
       // Sigue el modo claro u oscuro del teléfono.
       themeMode: ThemeMode.system,
+      // Por encima del navegador: también la ven las hojas y los diálogos.
+      builder: (context, child) =>
+          ConsultaScope(consulta: widget.consulta, child: child!),
       home: AccesoPage(
         sesion: widget.sesion,
         crearRepositorios: widget.crearRepositorios,

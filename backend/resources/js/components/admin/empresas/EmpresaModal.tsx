@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Alert, Button, Input, Modal } from '@/components/ui'
+import { Alert, Button, DocumentoInput, Input, Modal } from '@/components/ui'
 import { useToast } from '@/components/ui'
 import { useEnvio } from '@/hooks/useEnvio'
 import { CamposSuscripcion, SUSCRIPCION_VACIA } from './CamposSuscripcion'
+import { ApiError } from '@/lib/apiClient'
 import { empresasApi } from '@/lib/empresasApi'
 import type { Empresa } from '@/types/empresa'
 
@@ -32,6 +33,29 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
   const [suscripcion, setSuscripcion] = useState(SUSCRIPCION_VACIA)
   const { enviar, enviando, error, errorDe } = useEnvio()
   const toast = useToast()
+  const [buscando, setBuscando] = useState(false)
+  const [consulta, setConsulta] = useState({ texto: '', fallo: false })
+
+  /** Llena la dirección y, si está vacío, el nombre con lo que publica SUNAT. */
+  const buscarRuc = async (ruc: string) => {
+    setBuscando(true)
+    setConsulta({ texto: '', fallo: false })
+    try {
+      const hallado = await empresasApi.consultarRuc(ruc)
+      setDatos((antes) => ({
+        ...antes,
+        nombre: antes.nombre.trim() || (hallado.nombre_comercial ?? hallado.nombre),
+        direccion: hallado.direccion ?? antes.direccion,
+      }))
+      const situacion = [hallado.estado, hallado.condicion].filter(Boolean).join(' · ')
+      setConsulta({ texto: [hallado.nombre, situacion].filter(Boolean).join(' — '), fallo: false })
+    } catch (e) {
+      const texto = e instanceof ApiError ? e.message : 'No pudimos consultar el RUC.'
+      setConsulta({ texto, fallo: true })
+    } finally {
+      setBuscando(false)
+    }
+  }
 
   const guardar = (e: FormEvent) => {
     e.preventDefault()
@@ -81,8 +105,23 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Input className="sm:col-span-2" label="Nombre de la bodega" required autoFocus maxLength={150} {...campo('nombre')} />
-          <Input label="RUC" optional inputMode="numeric" maxLength={11} {...campo('ruc')} />
+          <DocumentoInput
+            tipo="RUC"
+            tipoFijo
+            label="RUC"
+            optional
+            value={datos.ruc}
+            error={errorDe('ruc')}
+            onChange={(ruc) => setDatos((antes) => ({ ...antes, ruc }))}
+            onBuscar={buscarRuc}
+            buscando={buscando}
+          />
           <Input label="Teléfono" optional maxLength={20} {...campo('telefono')} />
+          {consulta.texto && (
+            <p role="status" className={`text-xs sm:col-span-2 ${consulta.fallo ? 'text-red-600' : 'text-ink-soft'}`}>
+              {consulta.texto}
+            </p>
+          )}
           <Input className="sm:col-span-2" label="Dirección" optional maxLength={255} {...campo('direccion')} />
         </div>
 
