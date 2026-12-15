@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
+import 'core/security/huella.dart';
 import 'core/storage/almacen.dart';
 import 'data/api/consulta_api.dart';
 import 'data/api/sesion_api.dart';
@@ -22,7 +23,7 @@ void main() {
   runApp(
     MyApp(
       apariencia: ControlApariencia(almacen)..restaurar(),
-      sesion: SesionApi(api),
+      sesion: SesionApi(api, huella: HuellaDelSistema()),
       crearRepositorios: () => Repositorios.api(api),
       consulta: ConsultaApi(api),
     ),

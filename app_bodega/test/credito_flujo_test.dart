@@ -46,4 +46,40 @@ void main() {
     expect(find.text('Nombre'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('en Estado de cuenta se elige al cliente y se filtra', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso();
+    await abrirApp(tester, servidor);
+    await irA(tester, 'Estado de cuenta');
+
+    expect(find.text('Debe S/ 30.00'), findsOneWidget);
+    await tocar(tester, find.widgetWithText(ChoiceChip, 'A favor'));
+    expect(find.text('Nadie coincide'), findsOneWidget);
+    await tocar(tester, find.widgetWithText(ChoiceChip, 'Deben'));
+    await tocar(tester, find.text('Rosa Quispe'));
+
+    expect(find.text('Recibir anticipo'), findsOneWidget);
+    expect(find.text('Línea de crédito'), findsOneWidget);
+    expect(servidor.hechos('GET', 'clientes/1/estado-de-cuenta'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('en Clientes, Acciones deja anticipos y pone línea de crédito', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso();
+    await abrirApp(tester, servidor);
+    await irA(tester, 'Clientes');
+
+    await tocar(tester, find.text('Acciones'));
+    expect(find.byTooltip('Recibir anticipo'), findsOneWidget);
+    await tocar(tester, find.byTooltip('Línea de crédito'));
+    await tocar(tester, find.text('Rosa Quispe').last);
+    await escribirEn(tester, 'linea-limite', '80');
+    await tocar(tester, find.text('Guardar línea'));
+    expect(servidor.hechos('PUT', 'clientes/1/linea-de-credito'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
 }

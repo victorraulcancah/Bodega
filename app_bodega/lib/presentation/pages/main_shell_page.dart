@@ -23,6 +23,7 @@ import 'contactos_page.dart';
 import 'cuentas_page.dart';
 import 'dashboard_page.dart';
 import 'estado_cuenta_page.dart';
+import 'estados_cuenta_page.dart';
 import 'facturacion_page.dart';
 import 'ganancias_page.dart';
 import 'kardex_page.dart';
@@ -169,7 +170,11 @@ class _MainShellPageState extends State<MainShellPage> {
     ),
   );
 
-  void _estadoDeCuenta(Contacto cliente) => _empujar(
+  void _estadoDeCuenta(
+    Contacto cliente, {
+    bool anticipo = false,
+    bool linea = false,
+  }) => _empujar(
     EstadoCuentaPage(
       cuentas: _datos.cuentas,
       medios: _datos.medios,
@@ -177,8 +182,23 @@ class _MainShellPageState extends State<MainShellPage> {
       nombre: cliente.nombre,
       puedeCobrar: _usuario.puede('cuentas-por-cobrar.cobrar'),
       puedeDarCredito: _usuario.puede('cuentas-por-cobrar.credito'),
+      pedirAnticipo: anticipo,
+      pedirLinea: linea,
     ),
   );
+
+  /// Desde "Acciones" de Clientes: elegir a quién y abrir lo que se quería hacer.
+  Future<void> _elegirCliente({bool linea = false}) async {
+    final cliente = await elegirContacto(
+      context,
+      contactos: _datos.contactos,
+      tipo: TipoContacto.cliente,
+      puedeCrear: true,
+    );
+    if (cliente != null && mounted) {
+      _estadoDeCuenta(cliente, anticipo: !linea, linea: linea);
+    }
+  }
 
   /// La pantalla de cada módulo. Los que aún no tienen la suya muestran la
   /// genérica.
@@ -261,6 +281,24 @@ class _MainShellPageState extends State<MainShellPage> {
                 _usuario.puede('cuentas-por-cobrar.ver')
             ? _estadoDeCuenta
             : null,
+        onAnticipo:
+            modulo.slug == 'clientes' &&
+                _usuario.puede('cuentas-por-cobrar.cobrar')
+            ? _elegirCliente
+            : null,
+        onLinea:
+            modulo.slug == 'clientes' &&
+                _usuario.puede('cuentas-por-cobrar.credito')
+            ? () => _elegirCliente(linea: true)
+            : null,
+      ),
+      'estado-de-cuenta' => EstadosCuentaPage(
+        modulo: modulo,
+        cuentas: _datos.cuentas,
+        contactos: _datos.contactos,
+        medios: _datos.medios,
+        puedeCobrar: _usuario.puede('cuentas-por-cobrar.cobrar'),
+        puedeDarCredito: _usuario.puede('cuentas-por-cobrar.credito'),
       ),
       'cuentas-por-cobrar' || 'cuentas-por-pagar' => CuentasPage(
         modulo: modulo,

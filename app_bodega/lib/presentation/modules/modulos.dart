@@ -243,6 +243,29 @@ const modulosApp = <AppModulo>[
     ],
   ),
   AppModulo(
+    slug: 'estado-de-cuenta',
+    titulo: 'Estado de cuenta',
+    corto: 'Estados',
+    icono: Icons.account_balance_wallet_outlined,
+    iconoActivo: Icons.account_balance_wallet,
+    // Lo ve quien ve las cuentas por cobrar.
+    permiso: 'cuentas-por-cobrar.ver',
+    acciones: [
+      AccionModulo(
+        'Recibir anticipo',
+        Icons.savings,
+        _crear,
+        permiso: 'cuentas-por-cobrar.cobrar',
+      ),
+      AccionModulo(
+        'Línea de crédito',
+        Icons.speed,
+        _crear,
+        permiso: 'cuentas-por-cobrar.credito',
+      ),
+    ],
+  ),
+  AppModulo(
     slug: 'ganancias',
     titulo: 'Ganancias',
     icono: Icons.trending_up_outlined,
@@ -260,6 +283,18 @@ const modulosApp = <AppModulo>[
         Icons.person_add,
         _crear,
         permiso: 'clientes.crear',
+      ),
+      AccionModulo(
+        'Recibir anticipo',
+        Icons.savings,
+        _crear,
+        permiso: 'cuentas-por-cobrar.cobrar',
+      ),
+      AccionModulo(
+        'Línea de crédito',
+        Icons.speed,
+        _crear,
+        permiso: 'cuentas-por-cobrar.credito',
       ),
     ],
   ),

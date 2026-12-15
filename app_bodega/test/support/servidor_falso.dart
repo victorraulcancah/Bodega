@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:app_bodega/core/network/api_client.dart';
+import 'package:app_bodega/core/security/huella.dart';
 import 'package:app_bodega/core/storage/almacen.dart';
 import 'package:app_bodega/data/api/consulta_api.dart';
 import 'package:app_bodega/data/api/sesion_api.dart';
@@ -1185,6 +1186,8 @@ Future<AlmacenEnMemoria> abrirApp(
   WidgetTester tester,
   ServidorFalso servidor, {
   bool conSesion = true,
+  AlmacenEnMemoria? almacenGuardado,
+  HuellaFalsa? huella,
   Size tamano = const Size(360, 740),
   double letra = 1,
 }) async {
@@ -1194,7 +1197,7 @@ Future<AlmacenEnMemoria> abrirApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-  final almacen = AlmacenEnMemoria();
+  final almacen = almacenGuardado ?? AlmacenEnMemoria();
   if (conSesion) almacen.valores['token'] = 't1';
   final api = ApiClient(
     almacen: almacen,
@@ -1204,7 +1207,7 @@ Future<AlmacenEnMemoria> abrirApp(
 
   await tester.pumpWidget(
     MyApp(
-      sesion: SesionApi(api),
+      sesion: SesionApi(api, huella: huella),
       crearRepositorios: () => Repositorios.api(api),
       consulta: ConsultaApi(api),
     ),
@@ -1312,4 +1315,25 @@ Future<void> pistola(WidgetTester tester, String codigo) async {
 Future<void> escribirEn(WidgetTester tester, String clave, String texto) async {
   await tester.enterText(find.byKey(Key(clave)), texto);
   await tester.pumpAndSettle();
+}
+
+/// La huella del teléfono, que responde lo que se le diga.
+class HuellaFalsa implements Huella {
+  HuellaFalsa({this.hay = true, this.acepta = true});
+
+  /// El teléfono tiene huella registrada.
+  bool hay;
+
+  @override
+  Future<bool> get disponible async => hay;
+
+  /// Lo que responde cuando se la pide.
+  bool acepta;
+  int pedidas = 0;
+
+  @override
+  Future<bool> verificar(String motivo) async {
+    pedidas++;
+    return acepta;
+  }
 }

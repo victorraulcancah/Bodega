@@ -107,4 +107,110 @@ void main() {
     expect(almacen.valores, isNot(contains('token')));
     expect(tester.takeException(), isNull);
   });
+
+  Future<void> marcarRecordarme(WidgetTester tester) =>
+      tocar(tester, find.byKey(const Key('login-recordar')));
+
+  testWidgets('con "Recordarme" se entra después con la huella', (
+    tester,
+  ) async {
+    final servidor = ServidorFalso();
+    final huella = HuellaFalsa();
+    final almacen = await abrirApp(
+      tester,
+      servidor,
+      conSesion: false,
+      huella: huella,
+    );
+    expect(find.byKey(const Key('login-huella')), findsNothing);
+
+    await marcarRecordarme(tester);
+    await ingresar(tester, 'secreta123');
+    expect(find.text('Ventas de hoy'), findsOneWidget);
+    expect(almacen.valores['recordar_correo'], 'ana@bodega.test');
+    expect(almacen.valores['recordar_clave'], 'secreta123');
+
+    // Al salir, el correo ya está y la huella basta para volver.
+    await tocar(tester, find.byType(CircleAvatar));
+    await tocar(tester, find.text('Cerrar sesión'));
+    await tocar(tester, find.text('Salir'));
+    expect(find.text('ana@bodega.test'), findsOneWidget);
+
+    await tocar(tester, find.byKey(const Key('login-huella')));
+    expect(huella.pedidas, 1);
+    expect(find.text('Ventas de hoy'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sin "Recordarme" no se guarda nada', (tester) async {
+    final almacen = await abrirApp(
+      tester,
+      ServidorFalso(),
+      conSesion: false,
+      huella: HuellaFalsa(),
+    );
+
+    await ingresar(tester, 'secreta123');
+
+    expect(almacen.valores, isNot(contains('recordar_correo')));
+    expect(almacen.valores, isNot(contains('recordar_clave')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('si se cancela la huella se queda en la entrada', (tester) async {
+    final almacen = AlmacenEnMemoria()
+      ..valores['recordar_correo'] = 'ana@bodega.test'
+      ..valores['recordar_clave'] = 'secreta123';
+    await abrirApp(
+      tester,
+      ServidorFalso(),
+      conSesion: false,
+      almacenGuardado: almacen,
+      huella: HuellaFalsa(acepta: false),
+    );
+
+    await tocar(tester, find.byKey(const Key('login-huella')));
+
+    expect(find.text('Ventas de hoy'), findsNothing);
+    expect(find.byKey(const Key('login-huella')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('si la clave cambió se avisa y se borra lo guardado', (
+    tester,
+  ) async {
+    final almacen = AlmacenEnMemoria()
+      ..valores['recordar_correo'] = 'ana@bodega.test'
+      ..valores['recordar_clave'] = 'la-vieja';
+    await abrirApp(
+      tester,
+      ServidorFalso(),
+      conSesion: false,
+      almacenGuardado: almacen,
+      huella: HuellaFalsa(),
+    );
+
+    await tocar(tester, find.byKey(const Key('login-huella')));
+
+    expect(find.textContaining('Tu clave cambió'), findsOneWidget);
+    expect(almacen.valores, isNot(contains('recordar_clave')));
+    expect(find.byKey(const Key('login-huella')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sin huella en el teléfono no sale el botón', (tester) async {
+    final almacen = AlmacenEnMemoria()
+      ..valores['recordar_correo'] = 'ana@bodega.test'
+      ..valores['recordar_clave'] = 'secreta123';
+    await abrirApp(
+      tester,
+      ServidorFalso(),
+      conSesion: false,
+      almacenGuardado: almacen,
+      huella: HuellaFalsa(hay: false),
+    );
+
+    expect(find.byKey(const Key('login-huella')), findsNothing);
+    expect(find.text('ana@bodega.test'), findsOneWidget);
+  });
 }

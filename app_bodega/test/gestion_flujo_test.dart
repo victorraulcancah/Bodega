@@ -128,7 +128,7 @@ void main() {
     await abrirApp(tester, servidor);
     await irA(tester, 'Clientes');
 
-    await tocar(tester, find.text('Nuevo cliente'));
+    await accion(tester, 'Nuevo cliente');
     await escribir(tester, 'contacto-nombre', 'Pedro');
     await tocar(tester, find.text('Guardar'));
     expect(

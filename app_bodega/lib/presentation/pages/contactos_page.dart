@@ -18,9 +18,16 @@ class ContactosPage extends StatefulWidget {
   /// Solo en clientes: abre su estado de cuenta. null: el rol no lo deja ver.
   final void Function(Contacto cliente)? onEstado;
 
+  /// Solo en clientes: elegir a quién recibirle un anticipo o ponerle línea de
+  /// crédito. null: el rol no puede.
+  final VoidCallback? onAnticipo;
+  final VoidCallback? onLinea;
+
   const ContactosPage({
     super.key,
     this.onEstado,
+    this.onAnticipo,
+    this.onLinea,
     required this.modulo,
     required this.contactos,
     required this.tipo,
@@ -137,7 +144,11 @@ class _ContactosPageState extends State<ContactosPage> {
         ),
         BotonAcciones(
           modulo: widget.modulo,
-          construidas: {'Nuevo $nombre': _editar},
+          construidas: {
+            'Nuevo $nombre': _editar,
+            'Recibir anticipo': ?widget.onAnticipo,
+            'Línea de crédito': ?widget.onLinea,
+          },
         ),
       ],
     );

@@ -39,6 +39,9 @@ class AppModulo {
   final List<AccionModulo> acciones;
   final AccesoModulo acceso;
 
+  /// El permiso para verlo; null: `<slug>.ver`.
+  final String? permiso;
+
   const AppModulo({
     required this.slug,
     required this.titulo,
@@ -47,10 +50,11 @@ class AppModulo {
     required this.acciones,
     this.corto,
     this.acceso = AccesoModulo.porPermiso,
+    this.permiso,
   });
 
   bool visiblePara(Usuario usuario) => switch (acceso) {
-    AccesoModulo.porPermiso => usuario.puede('$slug.ver'),
+    AccesoModulo.porPermiso => usuario.puede(permiso ?? '$slug.ver'),
     AccesoModulo.soloDueno => usuario.esDueno,
     AccesoModulo.todos => true,
   };
@@ -63,6 +67,7 @@ class AppModulo {
     icono: icono,
     iconoActivo: iconoActivo,
     acceso: acceso,
+    permiso: permiso,
     acciones: [
       for (final a in acciones)
         if (a.permiso == null || usuario.puede(a.permiso!)) a,

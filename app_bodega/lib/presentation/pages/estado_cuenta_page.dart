@@ -35,6 +35,9 @@ class EstadoCuentaPage extends StatefulWidget {
   /// Entra directo a anotar el anticipo.
   final bool pedirAnticipo;
 
+  /// Entra directo a poner la línea de crédito.
+  final bool pedirLinea;
+
   const EstadoCuentaPage({
     super.key,
     required this.cuentas,
@@ -44,6 +47,7 @@ class EstadoCuentaPage extends StatefulWidget {
     required this.puedeCobrar,
     required this.puedeDarCredito,
     this.pedirAnticipo = false,
+    this.pedirLinea = false,
   });
 
   @override
@@ -59,7 +63,12 @@ class _EstadoCuentaPageState extends State<EstadoCuentaPage> {
   void initState() {
     super.initState();
     _cargar().then((_) {
-      if (widget.pedirAnticipo && mounted && _estado != null) _dinero();
+      if (!mounted || _estado == null) return;
+      if (widget.pedirAnticipo) {
+        _dinero();
+      } else if (widget.pedirLinea) {
+        _linea();
+      }
     });
   }
 

@@ -16,7 +16,7 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Clientes');
-    await tocar(tester, find.text('Nuevo cliente'));
+    await accion(tester, 'Nuevo cliente');
 
     // Con el número a medias la lupa no hace nada.
     await escribir(tester, 'contacto-documento', '2010');
