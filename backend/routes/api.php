@@ -21,6 +21,10 @@ use App\Http\Controllers\Api\TiempoRealController;
 use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
 
+// Aviso simple y público para comprobar que el despliegue automático llegó al VPS.
+Route::get('aviso', fn () => response()->json(['aviso' => 'Despliegue automático funcionando.']))
+    ->middleware('throttle:30,1');
+
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 
 // Sin auth:api: sirven también con el token recién expirado.
