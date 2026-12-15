@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../domain/entities/sesion.dart';
 import '../../theme/app_theme.dart';
 import '../modules/app_modulo.dart';
-import 'selector_tema.dart';
+import 'selector_apariencia.dart';
 
-/// El menú de la izquierda: la bodega, los módulos que permite el rol y el tema.
+/// El menú de la izquierda: la bodega, los módulos que permite el rol y cómo se
+/// quiere ver la app.
 class MenuLateral extends StatelessWidget {
   final Usuario usuario;
   final List<AppModulo> modulos;
@@ -103,7 +104,9 @@ class MenuLateral extends StatelessWidget {
             right: false,
             child: Padding(
               padding: EdgeInsets.all(12),
-              child: SizedBox(width: double.infinity, child: SelectorTema()),
+              child: Column(
+                children: [SelectorMenu(), SizedBox(height: 8), SelectorTema()],
+              ),
             ),
           ),
         ],

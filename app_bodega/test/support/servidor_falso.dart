@@ -1265,11 +1265,37 @@ Future<void> buscarEnElMenu(WidgetTester tester, String titulo) =>
           .first,
     );
 
-/// Abre un módulo desde el menú lateral.
+Finder enLaBarra(String texto) =>
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(texto));
+
+/// Abre un módulo con la navegación que esté puesta.
 Future<void> irA(WidgetTester tester, String titulo) async {
-  await abrirMenu(tester);
-  await buscarEnElMenu(tester, titulo);
-  await tocar(tester, enElMenu(titulo));
+  final lateral =
+      find.byType(MenuLateral).evaluate().isNotEmpty ||
+      find.byTooltip('Abrir menú').evaluate().isNotEmpty;
+  if (lateral) {
+    await abrirMenu(tester);
+    await buscarEnElMenu(tester, titulo);
+    return tocar(tester, enElMenu(titulo));
+  }
+  if (enLaBarra(titulo).evaluate().isNotEmpty) {
+    return tocar(tester, enLaBarra(titulo));
+  }
+  await tocar(tester, enLaBarra('Más'));
+  await tester.scrollUntilVisible(find.text(titulo), 100);
+  await tocar(tester, find.text(titulo));
+}
+
+/// Desde el perfil, cambia la barra de abajo por el menú lateral.
+Future<void> usarMenuLateral(WidgetTester tester) async {
+  await tocar(tester, find.byType(CircleAvatar));
+  await tocar(tester, find.text('Ver perfil'));
+  await tester.scrollUntilVisible(
+    find.text('Menú lateral'),
+    100,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tocar(tester, find.text('Menú lateral'));
 }
 
 /// Lo que hace una pistola lectora: escribe el código y manda Enter.

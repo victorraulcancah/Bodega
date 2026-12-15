@@ -15,6 +15,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'dashboard',
     titulo: 'Dashboard',
+    corto: 'Inicio',
     icono: Icons.dashboard_outlined,
     iconoActivo: Icons.dashboard,
     // Atajos a lo que más se usa.
@@ -137,6 +138,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'lista-de-precios',
     titulo: 'Lista de precios',
+    corto: 'Precios',
     icono: Icons.sell_outlined,
     iconoActivo: Icons.sell,
     acciones: [],
@@ -176,6 +178,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'metodos-de-pago',
     titulo: 'Métodos de pago',
+    corto: 'Pagos',
     icono: Icons.credit_card_outlined,
     iconoActivo: Icons.credit_card,
     acciones: [
@@ -190,6 +193,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'comprobantes',
     titulo: 'Comprobantes',
+    corto: 'Boletas',
     icono: Icons.receipt_long_outlined,
     iconoActivo: Icons.receipt_long,
     acciones: [],
@@ -197,6 +201,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'cuentas-por-cobrar',
     titulo: 'Cuentas por cobrar',
+    corto: 'Cobrar',
     icono: Icons.request_quote_outlined,
     iconoActivo: Icons.request_quote,
     acciones: [
@@ -218,6 +223,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'cuentas-por-pagar',
     titulo: 'Cuentas por pagar',
+    corto: 'Pagar',
     icono: Icons.money_off_outlined,
     iconoActivo: Icons.money_off,
     acciones: [
@@ -295,6 +301,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'facturacion',
     titulo: 'Facturación SUNAT',
+    corto: 'SUNAT',
     icono: Icons.verified_outlined,
     iconoActivo: Icons.verified,
     acceso: AccesoModulo.soloDueno,
@@ -311,6 +318,7 @@ const modulosApp = <AppModulo>[
   AppModulo(
     slug: 'roles',
     titulo: 'Roles y accesos',
+    corto: 'Roles',
     icono: Icons.admin_panel_settings_outlined,
     iconoActivo: Icons.admin_panel_settings,
     acceso: AccesoModulo.soloDueno,

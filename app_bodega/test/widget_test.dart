@@ -1,5 +1,7 @@
+import 'package:app_bodega/core/storage/almacen.dart';
 import 'package:app_bodega/presentation/components/components.dart';
 import 'package:app_bodega/presentation/modules/modulos.dart';
+import 'package:app_bodega/presentation/state/control_apariencia.dart';
 import 'package:app_bodega/presentation/widgets/menu_lateral.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,13 +15,16 @@ void main() {
   testWidgets('el dueño ve todo, incluidos usuarios y roles', (tester) async {
     await abrirApp(tester, ServidorFalso());
 
+    for (final nombre in ['Inicio', 'Ventas', 'Compras', 'Almacén', 'Más']) {
+      expect(enLaBarra(nombre), findsOneWidget);
+    }
     expect(encabezado('Dashboard'), findsOneWidget);
     expect(find.text('Ganancia de hoy'), findsOneWidget);
 
-    await abrirMenu(tester);
-    for (final titulo in ['Ventas', 'Usuarios', 'Roles y accesos', 'Perfil']) {
-      await buscarEnElMenu(tester, titulo);
-      expect(enElMenu(titulo), findsOneWidget);
+    await tocar(tester, enLaBarra('Más'));
+    for (final titulo in ['Usuarios', 'Roles y accesos', 'Perfil']) {
+      await tester.scrollUntilVisible(find.text(titulo), 100);
+      expect(find.text(titulo), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
   });
@@ -29,14 +34,15 @@ void main() {
   ) async {
     final servidor = ServidorFalso(rol: 'vendedor');
     await abrirApp(tester, servidor);
+
+    // Cinco módulos caben en la barra, sin "Más".
+    for (final nombre in ['Inicio', 'Ventas', 'Productos', 'Perfil']) {
+      expect(enLaBarra(nombre), findsOneWidget);
+    }
+    expect(enLaBarra('Compras'), findsNothing);
+    expect(enLaBarra('Más'), findsNothing);
     expect(find.text('Ventas de hoy'), findsOneWidget);
     expect(find.text('Ganancia de hoy'), findsNothing);
-
-    await abrirMenu(tester);
-    for (final nombre in ['Dashboard', 'Ventas', 'Productos', 'Perfil']) {
-      expect(enElMenu(nombre), findsOneWidget);
-    }
-    expect(enElMenu('Compras'), findsNothing);
 
     await irA(tester, 'Productos');
     // Con una sola acción permitida, el botón la nombra.
@@ -53,14 +59,13 @@ void main() {
     await abrirApp(tester, servidor);
 
     expect(encabezado('Compras'), findsOneWidget);
+    expect(enLaBarra('Perfil'), findsOneWidget);
     // Sin acciones permitidas no hay botón "Acciones".
     expect(find.text('Acciones'), findsNothing);
-    await abrirMenu(tester);
-    expect(enElMenu('Perfil'), findsOneWidget);
-    expect(enElMenu('Ventas'), findsNothing);
     expect(servidor.hechos('GET', 'ventas'), isEmpty);
     expect(servidor.hechos('GET', 'productos'), isEmpty);
   });
+
   testWidgets('las tarjetas del Dashboard llevan a su módulo', (tester) async {
     await abrirApp(tester, ServidorFalso());
 
@@ -92,7 +97,12 @@ void main() {
     await abrirApp(tester, ServidorFalso());
 
     for (final modulo in modulosApp) {
-      await irA(tester, modulo.titulo);
+      await irA(
+        tester,
+        modulo.corto != null && enLaBarra(modulo.corto!).evaluate().isNotEmpty
+            ? modulo.corto!
+            : modulo.titulo,
+      );
       if (modulo.acciones.isEmpty) continue;
       // La caja está cerrada: solo se puede abrir, y el botón lo dice.
       if (modulo.slug == 'caja') {
@@ -125,17 +135,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('en tablet el menú lateral queda a la vista', (tester) async {
+  testWidgets('en tablet el riel lateral muestra todos los módulos', (
+    tester,
+  ) async {
     await abrirApp(tester, ServidorFalso(), tamano: const Size(1000, 1200));
 
+    final riel = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(riel.destinations.length, modulosApp.length);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets('cada quien elige: barra abajo o menú lateral', (tester) async {
+    await abrirApp(tester, ServidorFalso());
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byTooltip('Abrir menú'), findsNothing);
+
+    await usarMenuLateral(tester);
+    expect(find.byType(NavigationBar), findsNothing);
+    await irA(tester, 'Compras');
+    expect(encabezado('Compras'), findsOneWidget);
+
+    // Desde el propio menú se vuelve a la barra.
+    await abrirMenu(tester);
+    await tocar(tester, find.text('Menú abajo'));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(MenuLateral), findsNothing);
+    expect(encabezado('Compras'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('en tablet el menú lateral queda a la vista', (tester) async {
+    await abrirApp(tester, ServidorFalso(), tamano: const Size(1000, 1200));
+    await usarMenuLateral(tester);
+
     expect(find.byType(MenuLateral), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
     expect(find.byTooltip('Abrir menú'), findsNothing);
     await irA(tester, 'Compras');
     expect(encabezado('Compras'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('el tema se elige en el menú', (tester) async {
+  testWidgets('el tema se elige, también en un teléfono chico', (tester) async {
     await abrirApp(
       tester,
       ServidorFalso(),
@@ -146,10 +187,11 @@ void main() {
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode;
     expect(modo(), ThemeMode.system);
 
+    await usarMenuLateral(tester);
     await abrirMenu(tester);
-    await tocar(tester, find.text('Oscuro'));
+    await tocar(tester, find.text('Oscuro').last);
     expect(modo(), ThemeMode.dark);
-    await tocar(tester, find.text('Claro'));
+    await tocar(tester, find.text('Claro').last);
     expect(modo(), ThemeMode.light);
     expect(tester.takeException(), isNull);
   });
@@ -167,4 +209,28 @@ void main() {
     expect(find.text('Ganancia de hoy'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  test('lo elegido se recuerda al volver a abrir la app', () async {
+    final almacen = _Memoria();
+    ControlApariencia(almacen)
+      ..elegirMenu(lateral: true)
+      ..elegirTema(ThemeMode.dark);
+
+    final otra = ControlApariencia(almacen);
+    await otra.restaurar();
+
+    expect(otra.menuLateral, isTrue);
+    expect(otra.tema, ThemeMode.dark);
+  });
+}
+
+class _Memoria implements Almacen {
+  final _datos = <String, String?>{};
+
+  @override
+  Future<String?> leer(String clave) async => _datos[clave];
+
+  @override
+  Future<void> guardar(String clave, String? valor) async =>
+      _datos[clave] = valor;
 }

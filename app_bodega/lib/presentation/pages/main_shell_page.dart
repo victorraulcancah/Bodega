@@ -14,6 +14,7 @@ import '../modules/modulos.dart';
 import '../widgets/elegir_contacto.dart';
 import '../widgets/menu_lateral.dart';
 import '../widgets/salida.dart';
+import '../widgets/selector_apariencia.dart';
 import 'almacen_page.dart';
 import 'caja_page.dart';
 import 'compras_page.dart';
@@ -25,6 +26,7 @@ import 'estado_cuenta_page.dart';
 import 'facturacion_page.dart';
 import 'ganancias_page.dart';
 import 'kardex_page.dart';
+import 'mas_modulos_page.dart';
 import 'medios_pago_page.dart';
 import 'modulo_page.dart';
 import 'nueva_venta_page.dart';
@@ -36,6 +38,10 @@ import 'recepcion_page.dart';
 import 'roles_page.dart';
 import 'usuarios_page.dart';
 import 'ventas_page.dart';
+
+/// Cuántos lugares tiene la barra inferior del celular; si hay más módulos, el
+/// último es "Más".
+const _maxEnBarra = 5;
 
 /// Contenedor principal: la navegación y el módulo abierto. Muestra solo los
 /// módulos y acciones que permite el rol. No tiene barra superior: cada módulo
@@ -60,6 +66,9 @@ class MainShellPage extends StatefulWidget {
 
 class _MainShellPageState extends State<MainShellPage> {
   int _index = 0;
+
+  /// Muestra la lista "Más" en vez de un módulo.
+  bool _mostrandoMas = false;
   final _llave = GlobalKey<ScaffoldState>();
 
   Usuario get _usuario => widget.usuario;
@@ -94,7 +103,10 @@ class _MainShellPageState extends State<MainShellPage> {
 
   void _abrir(int index) {
     _llave.currentState?.closeDrawer();
-    setState(() => _index = index);
+    setState(() {
+      _index = index;
+      _mostrandoMas = false;
+    });
   }
 
   void _empujar(Widget pagina) =>
@@ -306,35 +318,73 @@ class _MainShellPageState extends State<MainShellPage> {
   @override
   Widget build(BuildContext context) {
     final modulos = modulosPara(_usuario, widget.modulos);
-    final actual = modulos[_index.clamp(0, modulos.length - 1)];
+    final index = _index.clamp(0, modulos.length - 1);
+    final actual = modulos[index];
     void abrir(String slug) {
       final i = modulos.indexWhere((m) => m.slug == slug);
       if (i >= 0) _abrir(i);
     }
 
+    // Cada quien elige: la barra de abajo o el menú lateral.
+    final lateral = AparienciaScope.de(context)?.menuLateral ?? false;
+    final fijo = AdaptiveScaffold.menuFijo(context);
+    // En celular la barra muestra los primeros y un "Más" con el resto. En
+    // tablet el riel los muestra todos.
+    final conMas = !lateral && !fijo && modulos.length > _maxEnBarra;
+    final enBarra = conMas ? _maxEnBarra - 1 : modulos.length;
+    final mostrandoMas = conMas && _mostrandoMas;
+
     return AdaptiveScaffold(
       llave: _llave,
-      menu: MenuLateral(
-        usuario: _usuario,
-        modulos: modulos,
-        actual: actual,
-        onSelect: (m) {
-          HapticFeedback.selectionClick();
-          abrir(m.slug);
-        },
-      ),
+      menu: lateral
+          ? MenuLateral(
+              usuario: _usuario,
+              modulos: modulos,
+              actual: actual,
+              onSelect: (m) {
+                HapticFeedback.selectionClick();
+                abrir(m.slug);
+              },
+            )
+          : null,
+      destinations: [
+        for (final m in modulos.take(enBarra)) m.destino,
+        if (conMas)
+          const AppDestination(
+            label: 'Más',
+            icon: Icons.more_horiz,
+            selectedIcon: Icons.more_horiz,
+          ),
+      ],
+      selectedIndex: mostrandoMas || (conMas && index >= enBarra)
+          ? enBarra
+          : index,
+      onDestinationSelected: (i) {
+        HapticFeedback.selectionClick();
+        if (conMas && i == enBarra) {
+          setState(() => _mostrandoMas = true);
+        } else {
+          _abrir(i);
+        }
+      },
       body: PerfilScope(
         nombre: _usuario.nombre,
         rol: _usuario.rolNombre,
-        onMenu: AdaptiveScaffold.menuFijo(context)
-            ? null
-            : () => _llave.currentState?.openDrawer(),
+        onMenu: lateral && !fijo
+            ? () => _llave.currentState?.openDrawer()
+            : null,
         onPerfil: () => abrir('perfil'),
         onSalir: () => confirmarSalida(context, widget.sesion),
         child: AppFadeSwitcher(
           child: KeyedSubtree(
-            key: ValueKey(actual.slug),
-            child: _contenido(actual, modulos),
+            key: ValueKey(mostrandoMas ? 'mas' : actual.slug),
+            child: mostrandoMas
+                ? MasModulosPage(
+                    modulos: modulos.skip(enBarra).toList(),
+                    actual: actual,
+                    onSelect: (m) => abrir(m.slug),
+                  )
+                : _contenido(actual, modulos),
           ),
         ),
       ),

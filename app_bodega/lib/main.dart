@@ -9,9 +9,9 @@ import 'data/repositorios.dart';
 import 'domain/repositories/consulta_repository.dart';
 import 'domain/repositories/sesion_repository.dart';
 import 'presentation/pages/acceso_page.dart';
-import 'presentation/state/control_tema.dart';
+import 'presentation/state/control_apariencia.dart';
 import 'presentation/widgets/campo_documento.dart';
-import 'presentation/widgets/selector_tema.dart';
+import 'presentation/widgets/selector_apariencia.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -21,7 +21,7 @@ void main() {
   final api = ApiClient(almacen: almacen);
   runApp(
     MyApp(
-      tema: ControlTema(almacen)..restaurar(),
+      apariencia: ControlApariencia(almacen)..restaurar(),
       sesion: SesionApi(api),
       crearRepositorios: () => Repositorios.api(api),
       consulta: ConsultaApi(api),
@@ -36,12 +36,12 @@ class MyApp extends StatefulWidget {
   /// Autocompletar por DNI o RUC; null: se escribe a mano.
   final ConsultaRepository? consulta;
 
-  /// Claro, oscuro o el del teléfono; null: empieza con el del teléfono.
-  final ControlTema? tema;
+  /// El tema y dónde va el menú; null: barra abajo y el tema del teléfono.
+  final ControlApariencia? apariencia;
 
   const MyApp({
     super.key,
-    this.tema,
+    this.apariencia,
     required this.sesion,
     required this.crearRepositorios,
     this.consulta,
@@ -53,7 +53,7 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   final _navegador = GlobalKey<NavigatorState>();
-  late final _tema = widget.tema ?? ControlTema();
+  late final _apariencia = widget.apariencia ?? ControlApariencia();
 
   @override
   void initState() {
@@ -77,9 +77,9 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: _tema,
-      builder: (context, modo, _) => _app(modo),
+    return ListenableBuilder(
+      listenable: _apariencia,
+      builder: (context, _) => _app(_apariencia.tema),
     );
   }
 
@@ -92,8 +92,8 @@ class _MyAppState extends State<MyApp> {
       darkTheme: AppTheme.dark,
       themeMode: modo,
       // Por encima del navegador: también la ven las hojas y los diálogos.
-      builder: (context, child) => TemaScope(
-        notifier: _tema,
+      builder: (context, child) => AparienciaScope(
+        notifier: _apariencia,
         child: ConsultaScope(consulta: widget.consulta, child: child!),
       ),
       home: AccesoPage(
