@@ -3,6 +3,7 @@
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ProtegerCookie;
 use App\Http\Middleware\VerificarAcceso;
+use App\Http\Middleware\VerificarFuncion;
 use App\Http\Middleware\VerificarPermiso;
 use App\Http\Middleware\VerificarRol;
 use App\Support\CookieToken;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'acceso.vigente' => VerificarAcceso::class,
             'rol' => VerificarRol::class,
             'permiso' => VerificarPermiso::class,
+            'funcion' => VerificarFuncion::class,
         ]);
 
         $middleware->web(append: [HandleInertiaRequests::class]);

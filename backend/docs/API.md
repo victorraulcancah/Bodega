@@ -445,3 +445,34 @@ Todo es por cliente y cada ruta responde el estado de cuenta como quedó:
 `GET facturacion/ubigeos` (dueño) lista los distritos con su código; al guardar
 la configuración basta enviar `ubigeo`: el servidor pone departamento, provincia
 y distrito.
+## 21. Planes de alquiler
+
+Cada bodega tiene un `plan` (`basico`, `bodega` o `minimarket`) que elige el
+superadmin al registrarla o editarla (`plan` en `POST/PUT admin/empresas`; las que
+ya existían quedaron en `minimarket`). Los planes y sus topes están en
+`config/planes.php`.
+
+| | Básico S/ 30 | Bodega S/ 50 | Minimarket S/ 80 |
+|---|---|---|---|
+| Usuarios activos (con el dueño) | 2 | 4 | 8 |
+| Productos activos | 500 | 2,000 | 10,000 |
+| Comprobantes SUNAT al mes | 100 | 400 | 1,500 |
+| Consultas de DNI/RUC al mes | 30 | 100 | 400 |
+| Compras, proveedores, cuentas por pagar | no | sí | sí |
+| Estado de cuenta, anticipos, línea de crédito | no | sí | sí |
+
+- Al llegar a un tope la API responde **403** con `codigo: "limite_plan"` y un
+  mensaje listo para mostrar. Las consultas de DNI/RUC responden 422 en `numero`,
+  como el resto de fallas de esa consulta.
+- Una función que el plan no trae responde 403 con `codigo: "plan_sin_funcion"`
+  (estado de cuenta y anticipos). Los permisos de compras, proveedores y cuentas
+  por pagar se quitan de `permisos`, así que la app ya no los muestra.
+- Cuentan los comprobantes nuevos (boletas y facturas) en producción: no las
+  pruebas (beta) ni las notas de crédito o débito, para no bloquear una corrección.
+  Las notas de venta no se limitan. Los topes de mes se renuevan el día 1.
+- Las consultas de DNI/RUC cuentan solo cuando se pide a apisperu: un número ya
+  guardado en caché no gasta.
+- `GET auth/me` y el ingreso traen `funciones` (`compras`, `credito`) del plan.
+- `GET plan` (cualquier usuario de una bodega) responde `codigo`, `nombre`,
+  `precio`, `funciones`, `limites` y `uso`. El detalle de una bodega en el panel
+  (`GET admin/empresas/{id}`) trae `uso_plan` con lo mismo.

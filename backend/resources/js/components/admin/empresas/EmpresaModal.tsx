@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Alert, Button, DocumentoInput, Input, Modal } from '@/components/ui'
+import { Select } from '@/components/ui/Select'
 import { useToast } from '@/components/ui'
 import { useEnvio } from '@/hooks/useEnvio'
 import { CamposSuscripcion, SUSCRIPCION_VACIA } from './CamposSuscripcion'
 import { ApiError } from '@/lib/apiClient'
 import { empresasApi } from '@/lib/empresasApi'
+import { PLANES } from '@/lib/planes'
+import type { CodigoPlan } from '@/lib/planes'
 import type { Empresa } from '@/types/empresa'
 
 export interface EmpresaModalProps {
@@ -24,6 +27,8 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
     ruc: empresa?.ruc ?? '',
     telefono: empresa?.telefono ?? '',
     direccion: empresa?.direccion ?? '',
+    // Una bodega nueva empieza en el plan más chico: se sube cuando lo pide.
+    plan: (empresa?.plan ?? 'basico') as CodigoPlan,
   })
   const [dueno, setDueno] = useState({
     name: empresa?.dueno?.name ?? '',
@@ -133,6 +138,19 @@ export function EmpresaModal({ empresa, onCerrar, onGuardado }: EmpresaModalProp
             </p>
           )}
           <Input className="sm:col-span-2" label="Dirección" optional maxLength={255} {...campo('direccion')} />
+          <Select
+            className="sm:col-span-2"
+            label="Plan"
+            value={datos.plan}
+            error={errorDe('plan')}
+            onChange={(e) => setDatos((antes) => ({ ...antes, plan: e.target.value as CodigoPlan }))}
+          >
+            {PLANES.map((plan) => (
+              <option key={plan.codigo} value={plan.codigo}>
+                {plan.nombre} · S/ {plan.precio} al mes
+              </option>
+            ))}
+          </Select>
         </div>
 
         {(!empresa || empresa.dueno) && (

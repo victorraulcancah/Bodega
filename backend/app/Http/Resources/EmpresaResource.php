@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\EstadoEmpresa;
 use App\Models\Empresa;
+use App\Support\Planes;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,6 +28,10 @@ class EmpresaResource extends JsonResource
             'ruc' => $this->ruc,
             'telefono' => $this->telefono,
             'direccion' => $this->direccion,
+            'plan' => $this->plan,
+            'plan_nombre' => Planes::de($this->resource)['nombre'],
+            // Solo en el detalle: lo que la bodega ha usado de su plan.
+            'uso_plan' => $this->when($this->resource->getAttribute('uso_plan') !== null, fn () => $this->resource->getAttribute('uso_plan')),
             'estado' => $this->estado->value,
             'situacion' => $this->situacion($dias),
             'vence_el' => $venceEl?->toDateString(),

@@ -10,6 +10,7 @@ use App\Http\Requests\Empresa\UpdateEmpresaRequest;
 use App\Http\Resources\EmpresaResource;
 use App\Models\Empresa;
 use App\Services\Interfaces\EmpresaServiceInterface;
+use App\Services\Interfaces\PlanServiceInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -45,9 +46,12 @@ class EmpresaController extends Controller
         return (new EmpresaResource($empresa))->response()->setStatusCode(201);
     }
 
-    public function show(Empresa $empresa): EmpresaResource
+    public function show(Empresa $empresa, PlanServiceInterface $planes): EmpresaResource
     {
-        return new EmpresaResource($this->empresas->detalle($empresa));
+        $detalle = $this->empresas->detalle($empresa);
+        $detalle->setAttribute('uso_plan', $planes->resumen($detalle));
+
+        return new EmpresaResource($detalle);
     }
 
     public function update(UpdateEmpresaRequest $request, Empresa $empresa): EmpresaResource

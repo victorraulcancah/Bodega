@@ -210,6 +210,7 @@ const modulosApp = <AppModulo>[
         Icons.savings,
         _crear,
         permiso: 'cuentas-por-cobrar.cobrar',
+        funcion: 'credito',
       ),
       AccionModulo(
         'Registrar cobro',
@@ -250,18 +251,21 @@ const modulosApp = <AppModulo>[
     iconoActivo: Icons.account_balance_wallet,
     // Lo ve quien ve las cuentas por cobrar.
     permiso: 'cuentas-por-cobrar.ver',
+    funcion: 'credito',
     acciones: [
       AccionModulo(
         'Recibir anticipo',
         Icons.savings,
         _crear,
         permiso: 'cuentas-por-cobrar.cobrar',
+        funcion: 'credito',
       ),
       AccionModulo(
         'Línea de crédito',
         Icons.speed,
         _crear,
         permiso: 'cuentas-por-cobrar.credito',
+        funcion: 'credito',
       ),
     ],
   ),
@@ -289,12 +293,14 @@ const modulosApp = <AppModulo>[
         Icons.savings,
         _crear,
         permiso: 'cuentas-por-cobrar.cobrar',
+        funcion: 'credito',
       ),
       AccionModulo(
         'Línea de crédito',
         Icons.speed,
         _crear,
         permiso: 'cuentas-por-cobrar.credito',
+        funcion: 'credito',
       ),
     ],
   ),

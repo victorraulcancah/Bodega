@@ -10,6 +10,8 @@ import { AdminLayout } from '@/components/layout/AdminLayout'
 import { empresasApi } from '@/lib/empresasApi'
 import { RenovarModal } from '@/components/admin/empresas/RenovarModal'
 import { SITUACIONES, textoVencimiento } from '@/lib/situacion'
+import { NOMBRES_LIMITE } from '@/lib/planes'
+import type { ClaveLimite } from '@/lib/planes'
 import type { Empresa, Suscripcion } from '@/types/empresa'
 import { useCambiarEstado } from '@/hooks/useCambiarEstado'
 
@@ -141,6 +143,25 @@ function DetalleEmpresa({ id }: { id: number }) {
         </dl>
       </Card>
 
+      <Card>
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="text-sm font-bold text-ink">Plan</h2>
+          <Badge tone="neutral">{empresa.plan_nombre}</Badge>
+        </div>
+        {empresa.uso_plan && (
+          <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {(Object.keys(NOMBRES_LIMITE) as ClaveLimite[]).map((clave) => (
+              <Uso
+                key={clave}
+                titulo={NOMBRES_LIMITE[clave]}
+                usado={empresa.uso_plan!.uso[clave]}
+                limite={empresa.uso_plan!.limites[clave]}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-bold text-ink">Historial de alquiler</h2>
         <SysDataTable<Suscripcion>
@@ -165,6 +186,24 @@ function Dato({ titulo, valor }: { titulo: string; valor?: string | null }) {
     <div className="min-w-0">
       <dt className="text-[11px] font-semibold tracking-wide text-ink-soft uppercase">{titulo}</dt>
       <dd className="break-words text-ink">{valor || '—'}</dd>
+    </div>
+  )
+}
+
+/** Lo usado frente al tope; en rojo cuando ya se llegó. */
+function Uso({ titulo, usado, limite }: { titulo: string; usado: number; limite: number }) {
+  const lleno = usado >= limite
+  const ancho = Math.min(100, Math.round((usado / limite) * 100))
+
+  return (
+    <div className="min-w-0">
+      <p className="text-[11px] font-semibold tracking-wide text-ink-soft uppercase">{titulo}</p>
+      <p className={lleno ? 'font-semibold text-red-600' : 'text-ink'}>
+        {usado} de {limite}
+      </p>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+        <div className={`h-full ${lleno ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${ancho}%` }} />
+      </div>
     </div>
   )
 }

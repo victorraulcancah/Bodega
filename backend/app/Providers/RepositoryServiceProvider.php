@@ -53,6 +53,7 @@ use App\Services\Implementations\EmpleadoService;
 use App\Services\Implementations\EmpresaService;
 use App\Services\Implementations\MedioPagoService;
 use App\Services\Implementations\NotificadorEnVivo;
+use App\Services\Implementations\PlanService;
 use App\Services\Implementations\ReporteService;
 use App\Services\Implementations\RolService;
 use App\Services\Implementations\SuscripcionService;
@@ -74,6 +75,7 @@ use App\Services\Interfaces\EmpresaServiceInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
 use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
+use App\Services\Interfaces\PlanServiceInterface;
 use App\Services\Interfaces\ReglaAccesoInterface;
 use App\Services\Interfaces\ReporteServiceInterface;
 use App\Services\Interfaces\RolServiceInterface;
@@ -111,6 +113,7 @@ class RepositoryServiceProvider extends ServiceProvider
         EmpresaServiceInterface::class => EmpresaService::class,
         SuscripcionServiceInterface::class => SuscripcionService::class,
         VerificadorAccesoInterface::class => VerificadorAcceso::class,
+        PlanServiceInterface::class => PlanService::class,
         NotificadorInterface::class => NotificadorEnVivo::class,
 
         // Roles y usuarios de cada bodega

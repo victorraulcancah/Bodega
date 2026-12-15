@@ -1,3 +1,5 @@
+import type { ClaveLimite, CodigoPlan } from '@/lib/planes'
+
 export type Situacion = 'vigente' | 'por_vencer' | 'vencida' | 'suspendida'
 
 export interface Empresa {
@@ -7,12 +9,21 @@ export interface Empresa {
   telefono: string | null
   direccion: string | null
   estado: 'activa' | 'suspendida'
+  plan: CodigoPlan
+  plan_nombre: string
+  /** Solo en el detalle: los topes del plan y lo que la bodega lleva usado. */
+  uso_plan?: UsoPlan
   situacion: Situacion
   vence_el: string | null
   /** Negativo si ya venció; 0 si vence hoy. */
   dias_restantes: number | null
   dueno?: { id: number; name: string; email: string } | null
   creada_el: string
+}
+
+export interface UsoPlan {
+  limites: Record<ClaveLimite, number>
+  uso: Record<ClaveLimite, number>
 }
 
 export interface Suscripcion {
@@ -36,6 +47,7 @@ export interface DatosEmpresa {
   ruc: string
   telefono: string
   direccion: string
+  plan: CodigoPlan
 }
 
 export interface DatosDueno {

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../domain/entities/sesion.dart';
 import '../widgets/salida.dart';
 import '../widgets/selector_apariencia.dart';
+import '../widgets/tarjeta_plan.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
@@ -92,7 +93,6 @@ class PerfilPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => _cambiarNombre(context),
                 icon: const Icon(Icons.edit_outlined),
@@ -123,6 +123,7 @@ class PerfilPage extends StatelessWidget {
                   ],
                 ),
               ),
+              TarjetaPlan(sesion: sesion),
             ],
           ),
         ),

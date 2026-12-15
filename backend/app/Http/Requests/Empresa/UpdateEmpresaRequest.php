@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Empresa;
 
 use App\Models\Empresa;
+use App\Support\Planes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -39,6 +40,7 @@ class UpdateEmpresaRequest extends FormRequest
             'ruc' => ['nullable', 'digits:11', Rule::unique('empresas', 'ruc')->ignore($empresa)],
             'telefono' => ['nullable', 'string', 'max:20', 'regex:/^[0-9 +()-]+$/'],
             'direccion' => ['nullable', 'string', 'max:255'],
+            'plan' => ['sometimes', 'required', Rule::in(Planes::codigos())],
 
             // El usuario con el que el dueño ingresa a la app.
             'dueno' => ['sometimes', 'array'],

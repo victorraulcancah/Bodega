@@ -2,6 +2,7 @@
 
 namespace App\Services\Implementations;
 
+use App\Enums\EntornoSunat;
 use App\Enums\TipoComprobante;
 use App\Enums\TipoPago;
 use App\Models\Comprobante;
@@ -17,6 +18,7 @@ use App\Services\Facturacion\CalculadoraComprobante;
 use App\Services\Facturacion\FabricaDocumentoGreenter;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
+use App\Services\Interfaces\PlanServiceInterface;
 use App\Services\Interfaces\SunatGatewayInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -36,6 +38,7 @@ class ComprobanteService implements ComprobanteServiceInterface
         private readonly FabricaDocumentoGreenter $fabrica,
         private readonly SunatGatewayInterface $sunat,
         private readonly NotificadorInterface $notificador,
+        private readonly PlanServiceInterface $planes,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -382,6 +385,11 @@ class ComprobanteService implements ComprobanteServiceInterface
 
         if ($motivo = $this->impedimento($empresa, $config)) {
             throw ValidationException::withMessages(['configuracion' => $motivo]);
+        }
+
+        // Las notas que corrigen un comprobante nunca se bloquean; las pruebas (beta) tampoco gastan el plan.
+        if ($afectado === null && $config->entorno === EntornoSunat::Produccion) {
+            $this->planes->exigir($empresa, 'comprobantes_mes');
         }
 
         if ($afectado !== null && $afectado->entorno !== $config->entorno) {

@@ -32,6 +32,7 @@ Usuario usuarioDe(Json json) {
     rol: json['rol'] as String,
     rolNombre: json['rol_nombre'] as String? ?? '',
     permisos: {...(json['permisos'] as List? ?? const []).cast<String>()},
+    funciones: (json['funciones'] as List?)?.cast<String>().toSet(),
     bodega: empresa?['nombre'] as String? ?? '',
     venceEl: vence == null ? null : DateTime.parse(vence),
     diasPorVencer: empresa?['situacion'] == 'por_vencer'
@@ -39,6 +40,14 @@ Usuario usuarioDe(Json json) {
         : null,
   );
 }
+
+PlanBodega planDe(Json json) => PlanBodega(
+  nombre: json['nombre'] as String,
+  limites: {
+    for (final e in (json['limites'] as Json).entries) e.key: e.value as int,
+  },
+  uso: {for (final e in (json['uso'] as Json).entries) e.key: e.value as int},
+);
 
 Presentacion presentacionDe(Json json) => Presentacion(
   id: json['id'] as int,

@@ -13,6 +13,7 @@ use App\Repositories\Interfaces\ClasificacionRepositoryInterface;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
 use App\Services\Interfaces\CatalogoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
+use App\Services\Interfaces\PlanServiceInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -25,6 +26,7 @@ class CatalogoService implements CatalogoServiceInterface
         private readonly ProductoRepositoryInterface $productos,
         private readonly ClasificacionRepositoryInterface $clasificaciones,
         private readonly NotificadorInterface $notificador,
+        private readonly PlanServiceInterface $planes,
     ) {}
 
     public function clasificaciones(TipoClasificacion $tipo): Collection
@@ -69,6 +71,7 @@ class CatalogoService implements CatalogoServiceInterface
             $this->fallar('nombre', 'Ya existe un producto con ese nombre.');
         }
 
+        $this->planes->exigir($usuario->empresa, 'productos');
         $this->validarClasificaciones($data);
         $unidad = UnidadBase::from($data['unidad_base']);
         $presentaciones = $this->prepararPresentaciones($unidad, $data['presentaciones']);

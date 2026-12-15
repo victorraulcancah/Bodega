@@ -278,7 +278,8 @@ class _MainShellPageState extends State<MainShellPage> {
         puedeEditar: _usuario.puede('${modulo.slug}.crear'),
         onEstado:
             modulo.slug == 'clientes' &&
-                _usuario.puede('cuentas-por-cobrar.ver')
+                _usuario.puede('cuentas-por-cobrar.ver') &&
+                _usuario.tieneFuncion('credito')
             ? _estadoDeCuenta
             : null,
         onAnticipo:
@@ -314,6 +315,7 @@ class _MainShellPageState extends State<MainShellPage> {
               : 'cuentas-por-pagar.pagar',
         ),
         puedeDarCredito: _usuario.puede('cuentas-por-cobrar.credito'),
+        conCredito: _usuario.tieneFuncion('credito'),
       ),
       'productos' => ProductosPage(
         modulo: modulo,

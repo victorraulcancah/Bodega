@@ -95,6 +95,7 @@ void main() {
     await tocar(tester, find.text('Cambiar nombre'));
     await tester.enterText(find.byKey(const Key('perfil-nombre')), 'Ana María');
     await tocar(tester, find.text('Guardar'));
+    await tester.scrollUntilVisible(find.text('Ana María'), -200);
     expect(find.text('Ana María'), findsOneWidget);
     // Se espera a que el aviso deje libre el botón.
     await tester.pump(const Duration(seconds: 5));

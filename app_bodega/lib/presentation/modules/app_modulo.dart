@@ -12,7 +12,16 @@ class AccionModulo {
   /// El permiso que hace falta para verla ("ventas.crear"); null: ninguno.
   final String? permiso;
 
-  const AccionModulo(this.label, this.icono, this.color, {this.permiso});
+  /// La función del plan que hace falta ("credito"); null: ninguna.
+  final String? funcion;
+
+  const AccionModulo(
+    this.label,
+    this.icono,
+    this.color, {
+    this.permiso,
+    this.funcion,
+  });
 }
 
 /// Quién puede abrir un módulo.
@@ -42,6 +51,9 @@ class AppModulo {
   /// El permiso para verlo; null: `<slug>.ver`.
   final String? permiso;
 
+  /// La función del plan que hace falta ("credito"); null: ninguna.
+  final String? funcion;
+
   const AppModulo({
     required this.slug,
     required this.titulo,
@@ -51,13 +63,16 @@ class AppModulo {
     this.corto,
     this.acceso = AccesoModulo.porPermiso,
     this.permiso,
+    this.funcion,
   });
 
-  bool visiblePara(Usuario usuario) => switch (acceso) {
-    AccesoModulo.porPermiso => usuario.puede(permiso ?? '$slug.ver'),
-    AccesoModulo.soloDueno => usuario.esDueno,
-    AccesoModulo.todos => true,
-  };
+  bool visiblePara(Usuario usuario) =>
+      (funcion == null || usuario.tieneFuncion(funcion!)) &&
+      switch (acceso) {
+        AccesoModulo.porPermiso => usuario.puede(permiso ?? '$slug.ver'),
+        AccesoModulo.soloDueno => usuario.esDueno,
+        AccesoModulo.todos => true,
+      };
 
   /// El mismo módulo con solo las acciones que ese usuario puede usar.
   AppModulo para(Usuario usuario) => AppModulo(
@@ -68,9 +83,12 @@ class AppModulo {
     iconoActivo: iconoActivo,
     acceso: acceso,
     permiso: permiso,
+    funcion: funcion,
     acciones: [
       for (final a in acciones)
-        if (a.permiso == null || usuario.puede(a.permiso!)) a,
+        if ((a.permiso == null || usuario.puede(a.permiso!)) &&
+            (a.funcion == null || usuario.tieneFuncion(a.funcion!)))
+          a,
     ],
   );
 

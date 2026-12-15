@@ -44,4 +44,7 @@ abstract class SesionRepository implements Listenable {
   Future<void> actualizarPerfil(String nombre);
 
   Future<void> cambiarClave(String actual, String nueva);
+
+  /// El plan de su bodega y lo que lleva usado.
+  Future<PlanBodega> plan();
 }

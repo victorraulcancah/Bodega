@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Repositories\Interfaces\RolRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use App\Services\Interfaces\EmpleadoServiceInterface;
+use App\Services\Interfaces\PlanServiceInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +17,7 @@ class EmpleadoService implements EmpleadoServiceInterface
     public function __construct(
         private readonly UserRepositoryInterface $usuarios,
         private readonly RolRepositoryInterface $roles,
+        private readonly PlanServiceInterface $planes,
     ) {}
 
     public function listar(User $dueno): Collection
@@ -26,6 +28,7 @@ class EmpleadoService implements EmpleadoServiceInterface
     public function crear(User $dueno, array $data): User
     {
         $this->exigirRol((int) $data['rol_id']);
+        $this->planes->exigir($dueno->empresa, 'usuarios');
 
         // El tipo y la bodega no los elige quien envía los datos.
         return $this->usuarios->create([
@@ -46,6 +49,11 @@ class EmpleadoService implements EmpleadoServiceInterface
 
         if (isset($data['rol_id'])) {
             $this->exigirRol((int) $data['rol_id']);
+        }
+
+        // Volver a activar a alguien también ocupa un lugar del plan.
+        if (($data['activo'] ?? false) && ! $usuario->activo) {
+            $this->planes->exigir($dueno->empresa, 'usuarios');
         }
 
         $cambios = Arr::only($data, ['name', 'rol_id', 'activo', 'password']);

@@ -1,3 +1,6 @@
+import 'package:app_bodega/domain/entities/sesion.dart';
+import 'package:app_bodega/presentation/modules/app_modulo.dart';
+import 'package:app_bodega/presentation/modules/modulos.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,6 +83,62 @@ void main() {
     await escribirEn(tester, 'linea-limite', '80');
     await tocar(tester, find.text('Guardar línea'));
     expect(servidor.hechos('PUT', 'clientes/1/linea-de-credito'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('un plan sin crédito esconde estados de cuenta y anticipos', (
+    tester,
+  ) async {
+    await abrirApp(tester, ServidorFalso(funciones: []));
+
+    await irA(tester, 'Clientes');
+
+    expect(find.byTooltip('Estado de cuenta'), findsNothing);
+    // Queda una sola acción: "Nuevo cliente" como botón, sin la lista.
+    expect(find.text('Nuevo cliente'), findsOneWidget);
+    expect(find.text('Acciones'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('sin la función del plan no hay módulo de Estado de cuenta', () {
+    const sin = Usuario(
+      id: 1,
+      nombre: 'Ana',
+      email: 'a@a.com',
+      rol: 'dueno',
+      bodega: 'B',
+      permisos: {'cuentas-por-cobrar.ver', 'clientes.ver'},
+      funciones: {},
+    );
+    final con = Usuario(
+      id: 1,
+      nombre: 'Ana',
+      email: 'a@a.com',
+      rol: 'dueno',
+      bodega: 'B',
+      permisos: sin.permisos,
+      funciones: const {'credito'},
+    );
+
+    expect(
+      modulosPara(sin, modulosApp).map((m) => m.slug),
+      isNot(contains('estado-de-cuenta')),
+    );
+    expect(
+      modulosPara(con, modulosApp).map((m) => m.slug),
+      contains('estado-de-cuenta'),
+    );
+  });
+  testWidgets('en Perfil se ve el plan y lo que se lleva usado', (
+    tester,
+  ) async {
+    await abrirApp(tester, ServidorFalso());
+    await irA(tester, 'Perfil');
+
+    await tester.scrollUntilVisible(find.text('Tu plan: Bodega'), 200);
+    expect(find.text('Tu plan: Bodega'), findsOneWidget);
+    expect(find.text('2 de 4'), findsOneWidget);
+    expect(find.text('400 de 400'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

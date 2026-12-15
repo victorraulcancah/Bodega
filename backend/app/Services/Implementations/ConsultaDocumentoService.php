@@ -3,6 +3,8 @@
 namespace App\Services\Implementations;
 
 use App\Services\Interfaces\ConsultaDocumentoServiceInterface;
+use App\Services\Interfaces\PlanServiceInterface;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +20,8 @@ class ConsultaDocumentoService implements ConsultaDocumentoServiceInterface
     /** Un RUC puede cambiar de estado; un nombre casi nunca cambia. */
     private const DIAS = ['ruc' => 7, 'dni' => 90];
 
+    public function __construct(private readonly PlanServiceInterface $planes) {}
+
     public function consultar(string $numero): array
     {
         $tipo = match (1) {
@@ -31,8 +35,17 @@ class ConsultaDocumentoService implements ConsultaDocumentoServiceInterface
             return $guardado;
         }
 
+        // Cada consulta nueva gasta de la cuenta del servidor: se descuenta del plan de la bodega.
+        $empresa = Auth::user()?->empresa;
+        if ($empresa !== null && ($tope = $this->planes->tope($empresa, 'consultas_mes'))) {
+            $this->fallar($tope);
+        }
+
         $datos = $this->pedir($tipo, $numero);
         Cache::put("documento:{$numero}", $datos, now()->addDays(self::DIAS[$tipo]));
+        if ($empresa !== null) {
+            $this->planes->registrarConsulta($empresa);
+        }
 
         return $datos;
     }

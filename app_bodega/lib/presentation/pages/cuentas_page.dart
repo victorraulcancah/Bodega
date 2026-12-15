@@ -44,9 +44,13 @@ class CuentasPage extends StatefulWidget {
   /// Ponerle tope de crédito a un cliente.
   final bool puedeDarCredito;
 
+  /// El plan trae estados de cuenta y anticipos.
+  final bool conCredito;
+
   const CuentasPage({
     super.key,
     this.puedeDarCredito = false,
+    this.conCredito = true,
     required this.modulo,
     required this.tipo,
     required this.cuentas,
@@ -480,7 +484,7 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (cobrar && persona.contactoId != null)
+                if (cobrar && persona.contactoId != null && _pagina.conCredito)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: OutlinedButton.icon(

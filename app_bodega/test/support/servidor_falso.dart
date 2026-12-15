@@ -224,8 +224,11 @@ Json _comprobante(
 /// Imita la API con lo justo: guarda lo que la app envía y responde como el
 /// backend. Las reglas de verdad se prueban allá.
 class ServidorFalso {
-  ServidorFalso({this.rol = 'dueno', Set<String>? permisos})
+  ServidorFalso({this.rol = 'dueno', Set<String>? permisos, this.funciones})
     : permisos = permisos ?? (rol == 'dueno' ? todos : deVendedor);
+
+  /// Lo que trae el plan de la bodega; null: todo.
+  List<String>? funciones;
 
   String rol;
   Set<String> permisos;
@@ -353,6 +356,7 @@ class ServidorFalso {
     'rol': rol,
     'rol_nombre': rol == 'dueno' ? 'Dueño' : 'Vendedor',
     'permisos': rol == 'superadmin' ? <String>[] : permisos.toList(),
+    if (funciones != null) 'funciones': funciones,
     'empresa': rol == 'superadmin'
         ? null
         : {
@@ -842,6 +846,25 @@ class ServidorFalso {
             : invalido('email', 'El correo o la contraseña no son correctos.');
       case 'GET auth/me':
         return json({'data': usuario});
+      case 'GET plan':
+        return json({
+          'data': {
+            'codigo': 'bodega',
+            'nombre': 'Bodega',
+            'limites': {
+              'usuarios': 4,
+              'productos': 2000,
+              'comprobantes_mes': 400,
+              'consultas_mes': 100,
+            },
+            'uso': {
+              'usuarios': 2,
+              'productos': 40,
+              'comprobantes_mes': 400,
+              'consultas_mes': 3,
+            },
+          },
+        });
       case 'POST auth/refresh':
         return json({'token': 't2'});
       case 'POST auth/logout':

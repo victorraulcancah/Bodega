@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\Rol;
 use App\Support\Permisos;
+use App\Support\Planes;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -54,12 +55,17 @@ class User extends Authenticatable implements JWTSubject
      */
     public function permisos(): array
     {
-        return match (true) {
+        $permisos = match (true) {
             $this->esSuperAdmin() => [],
             $this->esDueno() => Permisos::todos(),
             $this->rol_id === null => config('permisos.sin_rol'),
             default => Permisos::completar($this->rolBodega?->permisos ?? []),
         };
+
+        // Lo que el plan de la bodega no incluye no se ve ni se puede usar.
+        return $this->empresa_id === null || $this->empresa === null
+            ? $permisos
+            : Planes::filtrar($this->empresa, $permisos);
     }
 
     /** Si tiene al menos uno de esos permisos. */

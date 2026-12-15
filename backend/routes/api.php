@@ -16,14 +16,11 @@ use App\Http\Controllers\Api\Inventario\ClasificacionController;
 use App\Http\Controllers\Api\Inventario\CompraController;
 use App\Http\Controllers\Api\Inventario\ProductoController;
 use App\Http\Controllers\Api\Pagos\MedioPagoController;
+use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\TiempoRealController;
 use App\Http\Controllers\Api\Ventas\VentaController;
 use Illuminate\Support\Facades\Route;
-
-// Aviso simple y público para comprobar que el despliegue automático llegó al VPS.
-Route::get('aviso', fn () => response()->json(['aviso' => 'Despliegue automático funcionando.']))
-    ->middleware('throttle:30,1');
 
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
 
@@ -37,6 +34,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     Route::put('auth/perfil', [AuthController::class, 'actualizarPerfil']);
     Route::put('auth/password', [AuthController::class, 'cambiarClave'])->middleware('throttle:6,1');
     Route::get('tiempo-real', TiempoRealController::class);
+    Route::get('plan', PlanController::class);
 
     Route::middleware('rol:superadmin')->prefix('admin')->group(function () {
         Route::get('documentos/{numero}', ConsultaController::class)->middleware('throttle:30,1');
@@ -133,7 +131,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
     });
 
     // Estado de cuenta, anticipos y línea de crédito de un cliente.
-    Route::controller(CreditoController::class)->prefix('clientes/{contacto}')->group(function () {
+    Route::controller(CreditoController::class)->prefix('clientes/{contacto}')->middleware('funcion:credito')->group(function () {
         Route::middleware('permiso:cuentas-por-cobrar.ver')->group(function () {
             Route::get('estado-de-cuenta', 'estado');
             Route::get('estado-de-cuenta/pdf', 'pdf');

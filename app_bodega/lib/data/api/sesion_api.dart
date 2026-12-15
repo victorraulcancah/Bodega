@@ -152,6 +152,10 @@ class SesionApi extends ChangeNotifier implements SesionRepository {
       _api.reemplazar('auth/password', {'actual': actual, 'password': nueva});
 
   @override
+  Future<PlanBodega> plan() async =>
+      planDe((await _api.obtener('plan'))['data'] as Json);
+
+  @override
   Future<void> cambiarServidor(String direccion) async {
     await _api.cambiarServidor(direccion);
     notifyListeners();

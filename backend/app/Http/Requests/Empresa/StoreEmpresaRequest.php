@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Empresa;
 
 use App\Http\Requests\Suscripcion\StoreSuscripcionRequest;
+use App\Support\Planes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class StoreEmpresaRequest extends FormRequest
@@ -33,6 +35,7 @@ class StoreEmpresaRequest extends FormRequest
             'ruc' => ['nullable', 'digits:11', 'unique:empresas,ruc'],
             'telefono' => ['nullable', 'string', 'max:20', 'regex:/^[0-9 +()-]+$/'],
             'direccion' => ['nullable', 'string', 'max:255'],
+            'plan' => ['sometimes', 'required', Rule::in(Planes::codigos())],
 
             'dueno' => ['required', 'array'],
             'dueno.name' => ['required', 'string', 'max:255'],

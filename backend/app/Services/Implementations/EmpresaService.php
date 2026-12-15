@@ -42,7 +42,7 @@ class EmpresaService implements EmpresaServiceInterface
     {
         // Todo o nada: no debe quedar una empresa sin dueño o sin periodo.
         $empresa = DB::transaction(function () use ($data) {
-            $empresa = $this->empresas->create(Arr::only($data, ['nombre', 'ruc', 'telefono', 'direccion']));
+            $empresa = $this->empresas->create(Arr::only($data, ['nombre', 'ruc', 'telefono', 'direccion', 'plan']));
 
             $this->usuarios->create([
                 ...Arr::only($data['dueno'], ['name', 'email', 'password']),

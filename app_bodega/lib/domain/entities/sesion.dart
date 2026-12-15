@@ -20,6 +20,10 @@ class Usuario {
   /// Días que faltan para que venza, cuando ya conviene avisar.
   final int? diasPorVencer;
 
+  /// Lo que trae el plan de su bodega además de vender ("compras", "credito");
+  /// null: el servidor no lo dijo y se muestra todo.
+  final Set<String>? funciones;
+
   const Usuario({
     required this.id,
     required this.nombre,
@@ -30,9 +34,29 @@ class Usuario {
     this.permisos = const {},
     this.venceEl,
     this.diasPorVencer,
+    this.funciones,
   });
 
   bool get esDueno => rol == 'dueno';
 
   bool puede(String permiso) => permisos.contains(permiso);
+
+  /// Si el plan de su bodega incluye [funcion].
+  bool tieneFuncion(String funcion) =>
+      funciones == null || funciones!.contains(funcion);
+}
+
+/// El plan de alquiler de la bodega y lo que lleva usado.
+class PlanBodega {
+  final String nombre;
+
+  /// Los topes: "usuarios", "productos", "comprobantes_mes", "consultas_mes".
+  final Map<String, int> limites;
+  final Map<String, int> uso;
+
+  const PlanBodega({
+    required this.nombre,
+    required this.limites,
+    required this.uso,
+  });
 }
