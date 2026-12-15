@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El servidor de producción todavía no tiene HTTPS: se permite http solo a su
+     dirección. Cuando tenga dominio y certificado, borra este permiso. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">80.65.211.175</domain>
+    </domain-config>
+</network-security-config>
