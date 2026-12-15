@@ -1,0 +1,2 @@
+# El VPS es Linux: el script de despliegue debe llegar con saltos de línea LF.
+*.sh text eol=lf
