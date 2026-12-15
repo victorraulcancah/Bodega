@@ -6,7 +6,7 @@ import 'support/servidor_falso.dart';
 void main() {
   Future<void> abrirBuscador(WidgetTester tester) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await tocar(tester, find.text('Buscar productos'));
   }
 

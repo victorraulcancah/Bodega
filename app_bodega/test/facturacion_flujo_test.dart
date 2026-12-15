@@ -13,7 +13,7 @@ void main() {
   /// Abre el cobro de un fardo (S/ 235.00).
   Future<void> alCobro(WidgetTester tester) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Cobrar'));
   }

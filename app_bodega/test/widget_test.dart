@@ -101,6 +101,15 @@ void main() {
             : modulo.titulo,
       );
       if (modulo.acciones.isEmpty) continue;
+      // La caja está cerrada: solo se puede abrir, y el botón lo dice.
+      if (modulo.slug == 'caja') {
+        expect(
+          find.widgetWithText(FloatingActionButton, 'Abrir caja'),
+          findsOneWidget,
+        );
+        expect(find.text('Acciones'), findsNothing);
+        continue;
+      }
       if (modulo.acciones.length == 1) {
         // Con una sola acción, el botón la nombra directamente.
         expect(find.text(modulo.acciones.first.label), findsOneWidget);

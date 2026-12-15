@@ -15,7 +15,7 @@ import '../widgets/filtros.dart';
 import '../widgets/periodo.dart';
 import 'nota_venta_page.dart';
 
-/// Lo vendido, el botón para vender y las ventas hechas, de hoy o de días atrás.
+/// Las ventas hechas, de hoy o de días atrás. Se vende desde "Acciones".
 class VentasPage extends StatefulWidget {
   final AppModulo modulo;
   final VentasRepository ventas;
@@ -158,7 +158,6 @@ class _VentasPageState extends State<VentasPage> {
     required Future<void> Function() recargar,
     bool cargando = false,
   }) {
-    final vender = widget.onNuevaVenta;
     final lista = todas.where(_coincide).toList();
     _resumenVisto = resumen;
 
@@ -169,13 +168,6 @@ class _VentasPageState extends State<VentasPage> {
         // Abajo queda libre para que "Acciones" no tape el final.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
         children: [
-          if (vender != null)
-            FilledButton.icon(
-              onPressed: vender,
-              icon: const Icon(Icons.add_shopping_cart),
-              label: const Text('Nueva venta'),
-            ),
-          const SizedBox(height: 12),
           if (cargando && lista.isEmpty)
             const Center(child: CircularProgressIndicator())
           else if (lista.isEmpty)

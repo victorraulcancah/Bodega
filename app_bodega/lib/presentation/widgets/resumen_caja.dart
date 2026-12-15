@@ -18,18 +18,10 @@ String textoDiferencia(double diferencia) {
 class ResumenCaja extends StatelessWidget {
   final Caja caja;
 
-  /// Botones que van entre las cuentas y los movimientos.
-  final Widget? acciones;
-
   /// Anular uno anotado a mano; null: turno cerrado o sin permiso.
   final ValueChanged<MovimientoCaja>? onAnular;
 
-  const ResumenCaja({
-    super.key,
-    required this.caja,
-    this.acciones,
-    this.onAnular,
-  });
+  const ResumenCaja({super.key, required this.caja, this.onAnular});
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +100,6 @@ class ResumenCaja extends StatelessWidget {
             ],
           ),
         ),
-        if (acciones != null) ...[const SizedBox(height: 12), acciones!],
         if (caja.movimientos.isNotEmpty) ...[
           const SizedBox(height: 12),
           AppCard(

@@ -14,7 +14,7 @@ void main() {
   /// Abre el mostrador y escanea un fardo de arroz (S/ 235).
   Future<void> conUnFardo(WidgetTester tester) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
   }
 

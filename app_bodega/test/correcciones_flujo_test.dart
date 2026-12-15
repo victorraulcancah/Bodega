@@ -13,7 +13,7 @@ void main() {
   /// Vende un fardo (S/ 235) y se queda en su nota de venta.
   Future<void> venderUnFardo(WidgetTester tester, {String? comprobante}) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Cobrar'));
     if (comprobante != null) {
@@ -87,7 +87,7 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Cobrar'));
     await tocar(tester, find.widgetWithText(ChoiceChip, 'Fiado'));
@@ -132,7 +132,7 @@ void main() {
     await irA(tester, 'Ventas');
 
     // En una venta nueva no queda nada que elegir...
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await tocar(tester, find.text('Buscar productos'));
     expect(find.text('Sin stock'), findsOneWidget);
     await tocar(tester, find.byTooltip('Cerrar'));

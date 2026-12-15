@@ -133,24 +133,11 @@ class _ComprasPageState extends State<ComprasPage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (recibir != null) ...[
-                    FilledButton.icon(
-                      onPressed: recibir,
-                      icon: const Icon(Icons.add_shopping_cart),
-                      label: const Text('Registrar compra'),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  BarraBusqueda(
-                    hint: 'Buscar por proveedor',
-                    onChanged: (v) => setState(() => _busqueda = v),
-                    filtros: _periodo == Periodo.semana ? 0 : 1,
-                    onFiltros: _filtrar,
-                  ),
-                ],
+              child: BarraBusqueda(
+                hint: 'Buscar por proveedor',
+                onChanged: (v) => setState(() => _busqueda = v),
+                filtros: _periodo == Periodo.semana ? 0 : 1,
+                onFiltros: _filtrar,
               ),
             ),
             Expanded(

@@ -8,7 +8,7 @@ import 'support/servidor_falso.dart';
 void main() {
   Future<void> nuevaVenta(WidgetTester tester) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
   }
 
   testWidgets('vender escaneando y cobrar en efectivo', (tester) async {

@@ -117,7 +117,7 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Cobrar'));
     await tocar(tester, find.text('Confirmar venta'));

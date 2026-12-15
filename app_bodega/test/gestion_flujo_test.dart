@@ -20,7 +20,7 @@ void main() {
 
   Future<void> venderUnFardo(WidgetTester tester) async {
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Cobrar'));
   }
@@ -108,7 +108,7 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Compras');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Registrar compra'));
+    await accion(tester, 'Registrar compra');
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Proveedor (opcional)'));
     await tocar(tester, find.text('Distribuidora Sur').last);
@@ -334,11 +334,14 @@ void main() {
     final servidor = ServidorFalso();
     await abrirApp(tester, servidor);
     await irA(tester, 'Caja');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').first);
+    await tocar(
+      tester,
+      find.widgetWithText(FloatingActionButton, 'Abrir caja'),
+    );
     await escribir(tester, 'caja-monto', '50');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').last);
+    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja'));
     await sinAvisos(tester);
-    await tocar(tester, find.widgetWithText(OutlinedButton, 'Egreso'));
+    await accion(tester, 'Registrar egreso');
     await escribir(tester, 'caja-monto', '10');
     await tocar(tester, find.text('Servicios'));
     await tocar(tester, find.text('Guardar'));

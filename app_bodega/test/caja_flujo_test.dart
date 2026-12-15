@@ -18,13 +18,16 @@ void main() {
     await irA(tester, 'Caja');
     expect(find.text('La caja está cerrada'), findsOneWidget);
 
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').first);
+    await tocar(
+      tester,
+      find.widgetWithText(FloatingActionButton, 'Abrir caja'),
+    );
     await tester.enterText(find.byKey(const Key('caja-monto')), '50');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').last);
+    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja'));
     expect(find.text('Efectivo esperado'), findsOneWidget);
     await sinAvisos(tester);
 
-    await tocar(tester, find.widgetWithText(OutlinedButton, 'Egreso'));
+    await accion(tester, 'Registrar egreso');
     await tester.enterText(find.byKey(const Key('caja-monto')), '12.50');
     await tocar(tester, find.text('Servicios'));
     await tocar(tester, find.text('Guardar'));
@@ -36,11 +39,11 @@ void main() {
     expect(movimiento.cuerpo!['referencia_externa'], startsWith('app-'));
     expect(find.text('S/ 37.50'), findsOneWidget);
 
-    await tocar(tester, find.widgetWithText(FilledButton, 'Cerrar caja'));
+    await accion(tester, 'Cerrar caja');
     await tester.enterText(find.byKey(const Key('caja-contado')), '36');
     await tester.pumpAndSettle();
     expect(find.text('Faltan S/ 1.50'), findsOneWidget);
-    await tocar(tester, find.widgetWithText(FilledButton, 'Cerrar caja').last);
+    await tocar(tester, find.widgetWithText(FilledButton, 'Cerrar caja'));
 
     expect(servidor.hechos('POST', 'caja/cerrar').single.cuerpo, {
       'caja_id': 1,
@@ -60,18 +63,21 @@ void main() {
     expect(find.text('Caja cerrada'), findsOneWidget);
 
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     expect(find.textContaining('La caja está cerrada'), findsOneWidget);
     await tocar(tester, find.byTooltip('Cerrar'));
 
     await irA(tester, 'Caja');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').first);
+    await tocar(
+      tester,
+      find.widgetWithText(FloatingActionButton, 'Abrir caja'),
+    );
     await tester.enterText(find.byKey(const Key('caja-monto')), '10');
-    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja').last);
+    await tocar(tester, find.widgetWithText(FilledButton, 'Abrir caja'));
     await sinAvisos(tester);
 
     await irA(tester, 'Ventas');
-    await tocar(tester, find.text('Nueva venta'));
+    await accion(tester, 'Nueva nota de venta');
     expect(find.textContaining('La caja está cerrada'), findsNothing);
     await pistola(tester, '7750000000014');
     await tocar(tester, find.text('Cobrar'));

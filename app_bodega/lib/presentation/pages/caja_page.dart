@@ -90,41 +90,14 @@ class _CajaPageState extends State<CajaPage> {
     }
   }
 
-  Widget _botones() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (widget.puedeMover) ...[
-        Row(
-          children: [
-            for (final tipo in TipoCaja.values) ...[
-              if (tipo == TipoCaja.egreso) const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  onPressed: () => _mover(tipo),
-                  icon: Icon(
-                    tipo == TipoCaja.ingreso
-                        ? Icons.south_west
-                        : Icons.north_east,
-                  ),
-                  label: Text(tipo.nombre),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-      ],
-      if (widget.puedeAbrir)
-        FilledButton.icon(
-          onPressed: _cerrar,
-          icon: const Icon(Icons.lock),
-          label: const Text('Cerrar caja'),
-        ),
-    ],
-  );
+  /// Con la caja cerrada solo se puede abrir; abierta, todo lo demás.
+  Set<String> _ocultas() {
+    const abrir = {'Abrir caja'};
+    const abierta = {'Registrar ingreso', 'Registrar egreso', 'Cerrar caja'};
+
+    if (!_caja.conocida) return {...abrir, ...abierta};
+    return _caja.actual == null ? abierta : abrir;
+  }
 
   Widget _contenido() {
     if (!_caja.conocida) {
@@ -150,7 +123,6 @@ class _CajaPageState extends State<CajaPage> {
           if (abierta != null)
             ResumenCaja(
               caja: abierta,
-              acciones: _botones(),
               onAnular: widget.puedeMover ? _anular : null,
             )
           else
@@ -169,14 +141,6 @@ class _CajaPageState extends State<CajaPage> {
                     'Lo que se cobre ahora no entra en ningún turno.',
                     textAlign: TextAlign.center,
                   ),
-                  if (widget.puedeAbrir) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: _abrir,
-                      icon: const Icon(Icons.lock_open),
-                      label: const Text('Abrir caja'),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -209,14 +173,18 @@ class _CajaPageState extends State<CajaPage> {
             ),
           ],
         ),
-        BotonAcciones(
-          modulo: widget.modulo,
-          construidas: {
-            'Abrir caja': _abrir,
-            'Registrar ingreso': () => _mover(TipoCaja.ingreso),
-            'Registrar egreso': () => _mover(TipoCaja.egreso),
-            'Cerrar caja': _cerrar,
-          },
+        ListenableBuilder(
+          listenable: _caja,
+          builder: (context, _) => BotonAcciones(
+            modulo: widget.modulo,
+            ocultas: _ocultas(),
+            construidas: {
+              'Abrir caja': _abrir,
+              'Registrar ingreso': () => _mover(TipoCaja.ingreso),
+              'Registrar egreso': () => _mover(TipoCaja.egreso),
+              'Cerrar caja': _cerrar,
+            },
+          ),
         ),
       ],
     );
