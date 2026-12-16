@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/cambios_en_vivo.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/resumen_dashboard.dart';
@@ -41,7 +42,10 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late final Listenable _cambios = Listenable.merge(widget.cambios);
+  late final Listenable _cambios = Listenable.merge([
+    ...widget.cambios,
+    cambiosEnVivo,
+  ]);
   ResumenDashboard? _resumen;
   String? _error;
   bool _cargando = false;

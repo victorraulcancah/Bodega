@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AvisarCambios;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ProtegerCookie;
 use App\Http\Middleware\VerificarAcceso;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'acceso.vigente' => VerificarAcceso::class,
+            'avisa.cambios' => AvisarCambios::class,
             'rol' => VerificarRol::class,
             'permiso' => VerificarPermiso::class,
             'funcion' => VerificarFuncion::class,

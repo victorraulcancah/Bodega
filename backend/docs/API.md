@@ -358,6 +358,7 @@ Los tipos de movimiento son `compra`, `venta`, `anulacion_venta`, `anulacion_com
 - `GET /ventas/{id}/pdf?formato=ticket|a4`: la nota de venta (permiso `ventas.ver` o `ventas.crear`).
 - `GET /tiempo-real`: `{ "clave", "puerto", "seguro", "canal" }` para conectarse a Reverb en el mismo servidor, o
   `data: null` si no está configurado. El canal se autoriza en `POST /broadcasting/auth`.
+- Además, cualquier cosa que se guarde, cambie o borre en la bodega avisa `datos.actualizados` con `{ "modulo": "clientes" }` (el primer tramo de la ruta: `productos`, `caja`, `usuarios`…).
 - Para que lleguen los avisos Reverb debe estar encendido: `php artisan reverb:start`.
 
 ## 17. Corregir lo cobrado

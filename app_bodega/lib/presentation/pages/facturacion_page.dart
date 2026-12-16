@@ -53,6 +53,7 @@ class _FacturacionPageState extends State<FacturacionPage> {
       ),
       Expanded(
         child: DatosRemotos<_Datos>(
+          enVivo: false,
           cargar: _cargar,
           builder: (context, datos, recargar) => SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),

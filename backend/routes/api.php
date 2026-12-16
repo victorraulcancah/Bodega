@@ -29,7 +29,7 @@ Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('thr
 Route::post('auth/logout', [AuthController::class, 'logout'])->middleware('throttle:30,1');
 
 // Todo lo demás exige token y acceso vigente. Las rutas de las bodegas van aquí.
-Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
+Route::middleware(['auth:api', 'acceso.vigente', 'avisa.cambios'])->group(function () {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::put('auth/perfil', [AuthController::class, 'actualizarPerfil']);
     Route::put('auth/password', [AuthController::class, 'cambiarClave'])->middleware('throttle:6,1');

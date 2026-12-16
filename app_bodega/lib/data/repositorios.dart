@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/cambios_en_vivo.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../domain/entities/sesion.dart';
@@ -99,6 +100,24 @@ class Repositorios {
       }
       if (todo || evento == 'stock.actualizado') {
         if (usuario.puede('caja.ver')) caja.refrescar();
+      }
+      // Cualquier otro módulo: clientes, precios, caja, fiados, usuarios…
+      final modulo = evento == 'datos.actualizados' ? datos['modulo'] : null;
+      if (const ['productos', 'presentaciones', 'clasificaciones']
+          .contains(modulo)) {
+        if (productos) _ponerAlDia(const {});
+      }
+      if (const [
+        'caja',
+        'abonos',
+        'clientes',
+        'cuentas-por-cobrar',
+        'cuentas-por-pagar',
+      ].contains(modulo)) {
+        if (usuario.puede('caja.ver')) caja.refrescar();
+      }
+      if (todo || modulo != null || evento == 'comprobante.actualizado') {
+        cambiosEnVivo.avisar();
       }
       // Suspendida o renovada: si ya no puede, el servidor cierra la sesión.
       if (evento == 'empresa.actualizada') {

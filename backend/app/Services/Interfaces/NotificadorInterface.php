@@ -13,6 +13,9 @@ interface NotificadorInterface
 
     public function empresaActualizada(Empresa $empresa): void;
 
+    /** Algo se guardó, cambió o borró en ese módulo (`clientes`, `caja`, `productos`…). */
+    public function datosActualizados(int $empresaId, string $modulo): void;
+
     /** @param array<int, Producto> $productos */
     public function stockActualizado(int $empresaId, array $productos): void;
 }

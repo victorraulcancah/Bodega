@@ -94,6 +94,7 @@ class _RolFormPageState extends State<RolFormPage> {
           ),
           Expanded(
             child: DatosRemotos<List<ModuloPermisos>>(
+              enVivo: false,
               cargar: widget.acceso.permisos,
               builder: (context, modulos, _) => SingleChildScrollView(
                 padding: const EdgeInsets.all(16),

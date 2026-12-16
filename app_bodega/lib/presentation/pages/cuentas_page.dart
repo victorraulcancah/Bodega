@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/cambios_en_vivo.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/referencia.dart';
@@ -76,7 +77,14 @@ class _CuentasPageState extends State<CuentasPage> {
   @override
   void initState() {
     super.initState();
+    cambiosEnVivo.addListener(_cargar);
     _cargar();
+  }
+
+  @override
+  void dispose() {
+    cambiosEnVivo.removeListener(_cargar);
+    super.dispose();
   }
 
   Future<void> _cargar() async {
@@ -385,6 +393,32 @@ class _CuentaPersonaPageState extends State<_CuentaPersonaPage> {
   late Cuentas _datos = widget.inicial;
 
   CuentasPage get _pagina => widget.pagina;
+
+  @override
+  void initState() {
+    super.initState();
+    cambiosEnVivo.addListener(_ponerAlDia);
+  }
+
+  @override
+  void dispose() {
+    cambiosEnVivo.removeListener(_ponerAlDia);
+    super.dispose();
+  }
+
+  /// Otro teléfono pudo abonar o anular algo de esta persona.
+  Future<void> _ponerAlDia() async {
+    try {
+      final nuevas = widget.pagadas
+          ? await _pagina.cuentas.pagadas(_pagina.tipo)
+          : await _pagina.cuentas.pendientes(_pagina.tipo);
+      if (mounted && nuevas.de(widget.contactoId) != null) {
+        setState(() => _datos = nuevas);
+      }
+    } on ApiException {
+      // Se queda lo que había.
+    }
+  }
 
   /// Muestra cómo quedó (cada cambio responde lo pendiente); si ya no queda
   /// nada de esta persona en la vista, se vuelve a la lista.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/cambios_en_vivo.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/referencia.dart';
@@ -60,8 +61,15 @@ class _EstadoCuentaPageState extends State<EstadoCuentaPage> {
   bool _bajando = false;
 
   @override
+  void dispose() {
+    cambiosEnVivo.removeListener(_cargar);
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
+    cambiosEnVivo.addListener(_cargar);
     _cargar().then((_) {
       if (!mounted || _estado == null) return;
       if (widget.pedirAnticipo) {
