@@ -85,6 +85,9 @@ class _RecepcionPageState extends State<RecepcionPage> {
   void dispose() {
     _codigo.dispose();
     _foco.dispose();
+    for (final fila in _filas) {
+      fila.monto.dispose();
+    }
     super.dispose();
   }
 
@@ -94,13 +97,32 @@ class _RecepcionPageState extends State<RecepcionPage> {
   }
 
   Contacto? _proveedor;
-  bool _credito = false;
   int _plazo = 15;
 
+  /// Con qué se paga: una fila por método. La última se lleva lo que falte.
+  final List<_FilaPago> _filas = [_FilaPago()];
+
   List<MedioPago> _medios = const [];
-  MedioPago? _medio;
   bool _deCaja = true;
   bool _llego = true;
+
+  bool get _credito => _filas.any((f) => f.id == _idCredito);
+
+  MedioPago? _medioDe(int? id) => _medios.where((m) => m.id == id).firstOrNull;
+
+  bool get _conEfectivo =>
+      _filas.any((f) => _medioDe(f.id)?.tipo == TipoPago.efectivo);
+
+  /// Cuánto va en esa fila: lo escrito o, en la última, lo que falta.
+  double _montoDe(int fila) {
+    double escrito(_FilaPago f) => leerNumero(f.monto.text) ?? 0;
+    if (fila < _filas.length - 1) return escrito(_filas[fila]);
+
+    final otros = _filas
+        .take(fila)
+        .fold<double>(0, (suma, f) => suma + escrito(f));
+    return ((_total - otros) * 100).round() / 100;
+  }
 
   Future<void> _cargarMedios() async {
     final repositorio = widget.medios;
@@ -126,6 +148,12 @@ class _RecepcionPageState extends State<RecepcionPage> {
     _error = null;
     _referencia = nuevaReferencia();
   });
+
+  void _quitarFila(_FilaPago fila) {
+    _elegir(() => _filas.remove(fila));
+    // Su campo sigue en pantalla hasta que se vuelva a dibujar.
+    WidgetsBinding.instance.addPostFrameCallback((_) => fila.monto.dispose());
+  }
 
   void _cambiar(List<LineaCompra> lineas) => setState(() {
     _lineas = lineas;
@@ -180,16 +208,130 @@ class _RecepcionPageState extends State<RecepcionPage> {
     if (elegido != null && mounted) _ponerProveedor(elegido);
   }
 
-  /// Cambiar a quién o cómo se paga es otra compra para el servidor.
-  void _ponerProveedor(Contacto? proveedor) => setState(() {
+  void _ponerProveedor(Contacto? proveedor) => _elegir(() {
     _proveedor = proveedor;
-    if (proveedor == null) _credito = false;
-    _referencia = nuevaReferencia();
+    if (proveedor != null) return;
+    for (final fila in _filas) {
+      if (fila.id == _idCredito) fila.id = null;
+    }
   });
+
+  Widget _filaDePago(int i) {
+    final fila = _filas[i];
+    final varias = _filas.length > 1;
+    final ocupados = {
+      for (final f in _filas)
+        if (f != fila) f.id,
+    };
+
+    DropdownMenuItem<int> opcion(int id, IconData icono, String nombre) =>
+        DropdownMenuItem(
+          value: id,
+          child: Row(
+            children: [
+              // Con el monto al lado no hay sitio para el ícono.
+              if (!varias) ...[Icon(icono, size: 20), const SizedBox(width: 8)],
+              Flexible(child: Text(nombre, overflow: TextOverflow.ellipsis)),
+            ],
+          ),
+        );
+
+    final selector = InputDecorator(
+      decoration: const InputDecoration(
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          key: Key('pago-medio-$i'),
+          isExpanded: true,
+          value: fila.id,
+          hint: const Text('Elige'),
+          items: [
+            for (final m in _medios)
+              if (!ocupados.contains(m.id))
+                opcion(
+                  m.id,
+                  m.tipo == TipoPago.efectivo
+                      ? Icons.payments_outlined
+                      : Icons.phone_iphone,
+                  m.nombre,
+                ),
+            if (widget.contactos != null && !ocupados.contains(_idCredito))
+              opcion(_idCredito, Icons.schedule, 'Al crédito'),
+          ],
+          onChanged: (id) {
+            _elegir(() => fila.id = id);
+            if (id == _idCredito && _proveedor == null) _elegirProveedor();
+          },
+        ),
+      ),
+    );
+    if (!varias) return selector;
+
+    final resto = _montoDe(i);
+    return Padding(
+      key: ObjectKey(fila),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(flex: 6, child: selector),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 5,
+            child: i == _filas.length - 1
+                ? InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Lo que falta',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 14,
+                      ),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        formatMoney(resto < 0 ? 0 : resto),
+                        key: const Key('pago-resto'),
+                      ),
+                    ),
+                  )
+                : TextField(
+                    key: Key('pago-monto-$i'),
+                    controller: fila.monto,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: soloDecimal,
+                    decoration: const InputDecoration(
+                      labelText: 'Monto',
+                      prefixText: 'S/ ',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 14,
+                      ),
+                    ),
+                    onChanged: (_) => _elegir(() {}),
+                  ),
+          ),
+          IconButton(
+            tooltip: 'Quitar este pago',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 40),
+            onPressed: () => _quitarFila(fila),
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _proveedorYPago() {
     final theme = Theme.of(context);
     final proveedor = _proveedor;
+    final opciones = _medios.length + (widget.contactos != null ? 1 : 0);
+    final debe = _filas.indexWhere((f) => f.id == _idCredito);
 
     return AppCard(
       child: Column(
@@ -215,46 +357,41 @@ class _RecepcionPageState extends State<RecepcionPage> {
             ),
           const SizedBox(height: 12),
           Text('¿Cómo la pagas?', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final m in _medios)
-                ChoiceChip(
-                  label: Text(m.nombre),
-                  selected: !_credito && _medio?.id == m.id,
-                  onSelected: (_) => _elegir(() {
-                    _credito = false;
-                    _medio = m;
-                  }),
-                ),
-              if (widget.contactos != null)
-                ChoiceChip(
-                  label: const Text('Al crédito'),
-                  selected: _credito,
-                  onSelected: (_) {
-                    _elegir(() => _credito = true);
-                    if (_proveedor == null) _elegirProveedor();
-                  },
-                ),
-            ],
-          ),
-          if (!_credito && _medio?.tipo == TipoPago.efectivo)
+          const SizedBox(height: 8),
+          for (var i = 0; i < _filas.length; i++) _filaDePago(i),
+          if (_filas.length < opciones && _filas.every((f) => f.id != null))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _elegir(() => _filas.add(_FilaPago())),
+                icon: const Icon(Icons.add),
+                label: const Text('Otro método'),
+              ),
+            ),
+          if (_conEfectivo)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('El dinero sale de la caja'),
               subtitle: Text(
-                _deCaja ? 'Se descuenta de la caja' : 'La caja no se toca',
+                !_deCaja
+                    ? 'La caja no se toca'
+                    : _filas.length > 1
+                    ? 'Se descuenta de la caja solo lo que es en efectivo'
+                    : 'Se descuenta de la caja',
               ),
               value: _deCaja,
               onChanged: (v) => _elegir(() => _deCaja = v),
             ),
-          if (_credito) ...[
+          if (debe >= 0) ...[
             const SizedBox(height: 6),
             Text(
               proveedor == null
                   ? 'Elige a qué proveedor se la vas a deber.'
-                  : 'Queda en Cuentas por pagar.',
+                  : _filas.length == 1
+                  ? 'Queda en Cuentas por pagar.'
+                  : 'Le quedas debiendo '
+                        '${formatMoney(_montoDe(debe) < 0 ? 0 : _montoDe(debe))}. '
+                        'Queda en Cuentas por pagar.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: proveedor == null ? theme.colorScheme.error : null,
               ),
@@ -299,20 +436,38 @@ class _RecepcionPageState extends State<RecepcionPage> {
     );
   }
 
+  /// Lo que falta para poder guardar el pago; null: está completo.
+  String? _revisarPago() {
+    if (_credito && _proveedor == null) {
+      return 'Para comprar al crédito elige el proveedor.';
+    }
+    if (_filas.length == 1) {
+      return _filas.first.id == null && _medios.isNotEmpty
+          ? 'Elige cómo la pagas.'
+          : null;
+    }
+    if (_filas.any((f) => f.id == null)) return 'Elige el método en cada pago.';
+
+    for (var i = 0; i < _filas.length - 1; i++) {
+      if (_montoDe(i) <= 0) return 'Escribe cuánto pagas con cada método.';
+    }
+    if (_montoDe(_filas.length - 1) <= 0) {
+      return 'Los montos pasan el total de la compra.';
+    }
+    return null;
+  }
+
   Future<void> _confirmar() async {
     if (_lineas.any((l) => l.cantidad <= 0 || l.costoUnitario <= 0)) {
       setState(() => _error = 'Completa la cantidad y el costo de cada uno.');
       return;
     }
-    if (_credito && _proveedor == null) {
-      setState(() => _error = 'Para comprar al crédito elige el proveedor.');
+    final falta = _revisarPago();
+    if (falta != null) {
+      setState(() => _error = falta);
       return;
     }
-    if (!_credito && _medios.isNotEmpty && _medio == null) {
-      setState(() => _error = 'Elige cómo la pagas.');
-      return;
-    }
-    final medio = _credito ? null : _medio;
+    final varias = _filas.length > 1;
 
     final cuantos = _lineas.length;
     final total = _total;
@@ -330,8 +485,14 @@ class _RecepcionPageState extends State<RecepcionPage> {
         vence: _credito
             ? DateTime(hoy.year, hoy.month, hoy.day + _plazo)
             : null,
-        medioId: medio?.id,
-        deCaja: medio?.tipo == TipoPago.efectivo && _deCaja,
+        medioId: varias ? null : _medioDe(_filas.first.id)?.id,
+        pagos: [
+          if (varias)
+            for (var i = 0; i < _filas.length; i++)
+              if (_filas[i].id != _idCredito)
+                (medioId: _filas[i].id!, monto: _montoDe(i)),
+        ],
+        deCaja: _conEfectivo && _deCaja,
         porRecibir: !_llego,
       );
       if (!mounted) return;
@@ -433,6 +594,14 @@ class _RecepcionPageState extends State<RecepcionPage> {
       ),
     );
   }
+}
+
+/// La opción "Al crédito" del selector: no es un método de pago.
+const _idCredito = -1;
+
+class _FilaPago {
+  int? id;
+  final monto = TextEditingController();
 }
 
 /// Un renglón de lo que llega: cuántos y a cuánto cada uno.

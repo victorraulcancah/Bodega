@@ -476,21 +476,18 @@ Compra compraDe(Json json) {
   final vence = deuda?['vence'] as String?;
   final pago = json['pago'] as Json?;
   final porRecibir = json['por_recibir'];
+  final dinero = json['dinero'] as Json?;
+
+  LineaPorRecibir pendiente(Json l) => LineaPorRecibir(
+    indice: (l['indice'] as int?) ?? 0,
+    producto: l['producto'] as String,
+    presentacion: l['presentacion'] as String,
+    pedido: l['pedido'] == null ? null : _numero(l['pedido']),
+    cantidad: _numero(l['cantidad']),
+    importe: _numero(l['importe']),
+  );
 
   return Compra(
-    medio: pago?['medio'] as String?,
-    deCaja: pago?['de_caja'] == true,
-    porRecibir: porRecibir == null
-        ? null
-        : [
-            for (final l in lista(porRecibir))
-              LineaPorRecibir(
-                producto: l['producto'] as String,
-                presentacion: l['presentacion'] as String,
-                cantidad: _numero(l['cantidad']),
-                importe: _numero(l['importe']),
-              ),
-          ],
     id: json['id'] as int,
     fecha: DateTime.parse(json['fecha'] as String),
     total: _numero(json['total']),
@@ -504,6 +501,42 @@ Compra compraDe(Json json) {
             vence: vence == null ? null : DateTime.parse(vence),
           ),
     anulada: anulacionDe(json['anulada']),
+    medio: pago?['medio'] as String?,
+    pagos: [
+      for (final p in lista(pago?['detalle'] ?? const []))
+        (medio: p['medio'] as String, monto: _numero(p['monto'])),
+    ],
+    deCaja: pago?['de_caja'] == true,
+    porRecibir: porRecibir == null
+        ? null
+        : [for (final l in lista(porRecibir)) pendiente(l)],
+    estado:
+        EstadoCompra.values
+            .where((e) => e.clave == json['estado'])
+            .firstOrNull ??
+        (json['anulada'] != null
+            ? EstadoCompra.anulada
+            : porRecibir != null
+            ? EstadoCompra.porRecibir
+            : EstadoCompra.recibida),
+    noLlego: [for (final l in lista(json['no_llego'] ?? const [])) pendiente(l)],
+    devolvible: [
+      for (final l in lista(json['devolvible'] ?? const []))
+        LineaDevolvible(
+          id: l['linea_id'] as int,
+          producto: l['producto'] as String,
+          presentacion: l['presentacion'] as String,
+          cantidad: _numero(l['cantidad']),
+        ),
+    ],
+    dinero: dinero == null
+        ? null
+        : DineroCompra(
+            pagado: _numero(dinero['pagado']),
+            debe: _numero(dinero['debe']),
+            porDevolverte: _numero(dinero['por_devolverte']),
+            devuelto: _numero(dinero['devuelto']),
+          ),
   );
 }
 

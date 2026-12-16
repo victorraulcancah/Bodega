@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/gestion.dart';
 import '../../domain/repositories/compras_repository.dart';
@@ -10,7 +9,7 @@ import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
 import '../widgets/aviso.dart';
 import '../widgets/datos_remotos.dart';
-import '../widgets/dialogos.dart';
+import '../widgets/compra_hojas.dart';
 
 /// Lo comprado que todavía no llega. Al recibirlo sube el stock.
 class RecepcionComprasPage extends StatefulWidget {
@@ -38,23 +37,30 @@ class _RecepcionComprasPageState extends State<RecepcionComprasPage> {
   int _version = 0;
 
   Future<void> _recibir(Compra compra) async {
-    final si = await confirmar(
-      context,
-      titulo: '¿Llegó todo?',
-      mensaje: 'Lo de esta compra va a entrar a tu stock.',
-      accion: 'Sí, recibir',
-    );
-    if (!si || !mounted) return;
+    final nueva = await abrirRecepcion(context, widget.compras, compra);
+    if (nueva == null || !mounted) return;
 
-    try {
-      await widget.compras.recibir(compra.id);
-      if (!mounted) return;
-      avisar(context, 'Listo, la mercadería ya está en tu stock.');
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      avisar(context, e.mensaje);
-    }
-    if (mounted) setState(() => _version++);
+    avisar(
+      context,
+      nueva.porRecibir == null
+          ? 'Listo, llegó todo. Ya está en tu stock.'
+          : 'Listo. Lo que llegó ya está en tu stock; el resto sigue pendiente.',
+    );
+    setState(() => _version++);
+  }
+
+  Future<void> _cerrar(Compra compra) async {
+    final nueva = await abrirCierre(context, widget.compras, compra);
+    if (nueva == null || !mounted) return;
+
+    final porDevolverte = nueva.dinero?.porDevolverte ?? 0;
+    avisar(
+      context,
+      porDevolverte > 0
+          ? 'Compra cerrada. El proveedor te tiene que devolver ${formatMoney(porDevolverte)}.'
+          : 'Compra cerrada con lo que llegó.',
+    );
+    setState(() => _version++);
   }
 
   Future<void> _registrar() async {
@@ -99,11 +105,19 @@ class _RecepcionComprasPageState extends State<RecepcionComprasPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(
-                                  c.proveedor ?? 'Sin proveedor',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        c.proveedor ?? 'Sin proveedor',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                    ),
+                                    EtiquetaEstado(c.estado),
+                                  ],
                                 ),
                                 Text(
                                   [
@@ -114,12 +128,14 @@ class _RecepcionComprasPageState extends State<RecepcionComprasPage> {
                                   style: theme.textTheme.bodySmall,
                                 ),
                                 const SizedBox(height: 8),
-                                for (final l in c.porRecibir ?? const [])
+                                for (final l
+                                    in c.porRecibir ?? <LineaPorRecibir>[])
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 4),
                                     child: Text(
-                                      '${formatQuantity(l.cantidad)} × '
-                                      '${l.presentacion} · ${l.producto}',
+                                      'Faltan ${formatQuantity(l.cantidad)}'
+                                      '${l.pedido == l.cantidad ? '' : ' de ${formatQuantity(l.pedido)}'}'
+                                      ' × ${l.presentacion} · ${l.producto}',
                                     ),
                                   ),
                                 if (widget.puedeRecibir) ...[
@@ -127,7 +143,13 @@ class _RecepcionComprasPageState extends State<RecepcionComprasPage> {
                                   FilledButton.icon(
                                     onPressed: () => _recibir(c),
                                     icon: const Icon(Icons.check),
-                                    label: const Text('Ya llegó, recibir'),
+                                    label: const Text('Recibir'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => _cerrar(c),
+                                    child: const Text(
+                                      'Ya no va a llegar el resto',
+                                    ),
                                   ),
                                 ],
                               ],

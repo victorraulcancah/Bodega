@@ -137,7 +137,8 @@ void main() {
 
     // Propone primero como se suele comprar.
     expect(find.text('Saco 50 kg'), findsOneWidget);
-    await tocar(tester, find.text('Efectivo'));
+    await tocar(tester, find.byKey(const Key('pago-medio-0')));
+    await tocar(tester, find.text('Efectivo').last);
     await tocar(tester, find.text('Confirmar compra'));
 
     final lineas =

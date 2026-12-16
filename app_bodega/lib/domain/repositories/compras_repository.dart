@@ -15,6 +15,7 @@ abstract class ComprasRepository {
     bool credito = false,
     DateTime? vence,
     int? medioId,
+    List<({int medioId, double monto})> pagos = const [],
     bool deCaja = false,
     bool porRecibir = false,
   });
@@ -22,8 +23,26 @@ abstract class ComprasRepository {
   /// Las compras que todavía no llegan.
   Future<List<Compra>> pendientes();
 
-  /// Ya llegó: mete lo comprado al stock.
-  Future<Compra> recibir(int id);
+  /// Mete al stock lo que llegó: [cantidades] por línea (su índice).
+  Future<Compra> recibir(
+    int id, {
+    required String referencia,
+    required Map<int, double> cantidades,
+  });
+
+  /// El proveedor no va a traer el resto.
+  Future<Compra> finalizar(int id, String motivo);
+
+  /// Le devuelve al proveedor parte de lo que llegó: [cantidades] por línea.
+  Future<Compra> devolver(
+    int id, {
+    required String referencia,
+    required String motivo,
+    required Map<int, double> cantidades,
+  });
+
+  /// El proveedor entregó la plata que debía por esta compra.
+  Future<Compra> reembolso(int id, {required int medioId, bool aCaja = false});
 
   /// De la más reciente a la más antigua.
   Future<List<Compra>> listar(DateTime desde, DateTime hasta);

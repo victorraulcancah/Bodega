@@ -736,6 +736,15 @@ class ServidorFalso {
       return json({'data': compra});
     }
 
+    if (RegExp(r'^compras/\d+/(finalizar|devolver|reembolso)$').hasMatch(ruta)) {
+      final compra = compras.firstWhere((c) => c['id'] == numero(1));
+      if (ruta.endsWith('finalizar')) {
+        compra['por_recibir'] = null;
+        compra['estado'] = 'incompleta';
+      }
+      return json({'data': compra});
+    }
+
     if (RegExp(r'^compras/\d+/anular$').hasMatch(ruta)) {
       final compra = compras.firstWhere((c) => c['id'] == numero(1));
       compra['anulada'] = anulada;

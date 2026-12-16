@@ -4,6 +4,10 @@ namespace App\Http\Controllers\Api\Inventario;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AnularRequest;
+use App\Http\Requests\Inventario\DevolverCompraRequest;
+use App\Http\Requests\Inventario\FinalizarCompraRequest;
+use App\Http\Requests\Inventario\RecibirCompraRequest;
+use App\Http\Requests\Inventario\ReembolsoCompraRequest;
 use App\Http\Requests\Inventario\StoreCompraRequest;
 use App\Http\Resources\CompraResource;
 use App\Http\Resources\CotizacionLineaResource;
@@ -55,9 +59,24 @@ class CompraController extends Controller
         );
     }
 
-    public function recibir(Request $request, Compra $compra): CompraResource
+    public function recibir(RecibirCompraRequest $request, Compra $compra): CompraResource
     {
-        return new CompraResource($this->compras->recibir($request->user(), $compra));
+        return new CompraResource($this->compras->recibir($request->user(), $compra, $request->validated()));
+    }
+
+    public function finalizar(FinalizarCompraRequest $request, Compra $compra): CompraResource
+    {
+        return new CompraResource($this->compras->finalizar($request->user(), $compra, $request->validated()));
+    }
+
+    public function devolver(DevolverCompraRequest $request, Compra $compra): CompraResource
+    {
+        return new CompraResource($this->compras->devolver($request->user(), $compra, $request->validated()));
+    }
+
+    public function reembolso(ReembolsoCompraRequest $request, Compra $compra): CompraResource
+    {
+        return new CompraResource($this->compras->reembolso($request->user(), $compra, $request->validated()));
     }
 
     /** 201 si se registró; 200 si la referencia ya existía. */

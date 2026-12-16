@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'empresa_id', 'usuario_id', 'proveedor_id', 'fecha', 'total', 'referencia_externa',
     'anulada_el', 'anulada_por', 'motivo_anulacion',
     'medio_pago_id', 'medio_pago_nombre', 'medio_pago_tipo', 'caja_movimiento_id',
-    'por_recibir', 'recibida_el',
+    'por_recibir', 'recibida_el', 'pagos', 'recepciones', 'no_llego', 'devoluciones',
 ])]
 class Compra extends Model
 {
@@ -28,6 +28,10 @@ class Compra extends Model
             'proveedor_id' => 'integer',
             'anulada_el' => 'datetime',
             'por_recibir' => 'array',
+            'pagos' => 'array',
+            'recepciones' => 'array',
+            'no_llego' => 'array',
+            'devoluciones' => 'array',
             'recibida_el' => 'datetime',
         ];
     }

@@ -30,6 +30,7 @@ class ComprasApi implements ComprasRepository {
     bool credito = false,
     DateTime? vence,
     int? medioId,
+    List<({int medioId, double monto})> pagos = const [],
     bool deCaja = false,
     bool porRecibir = false,
   }) async {
@@ -39,6 +40,10 @@ class ComprasApi implements ComprasRepository {
       if (credito) 'credito': true,
       if (credito && vence != null) 'vence': fechaApi(vence),
       'medio_pago_id': ?medioId,
+      if (pagos.isNotEmpty)
+        'pagos': [
+          for (final p in pagos) {'medio_pago_id': p.medioId, 'monto': p.monto},
+        ],
       if (deCaja) 'de_caja': true,
       if (porRecibir) 'por_recibir': true,
       'lineas': lineas.map(lineaCompraAJson).toList(),
@@ -72,13 +77,59 @@ class ComprasApi implements ComprasRepository {
   }
 
   @override
-  Future<Compra> recibir(int id) async {
-    final respuesta = await _api.enviar('compras/$id/recibir', {});
+  Future<Compra> recibir(
+    int id, {
+    required String referencia,
+    required Map<int, double> cantidades,
+  }) => _cambiarStock('compras/$id/recibir', {
+    'referencia_externa': referencia,
+    'lineas': [
+      for (final l in cantidades.entries) {'indice': l.key, 'cantidad': l.value},
+    ],
+  });
+
+  @override
+  Future<Compra> finalizar(int id, String motivo) async {
+    final respuesta = await _api.enviar('compras/$id/finalizar', {
+      'motivo': motivo,
+    });
+    return compraDe(respuesta['data'] as Json);
+  }
+
+  @override
+  Future<Compra> devolver(
+    int id, {
+    required String referencia,
+    required String motivo,
+    required Map<int, double> cantidades,
+  }) => _cambiarStock('compras/$id/devolver', {
+    'referencia_externa': referencia,
+    'motivo': motivo,
+    'lineas': [
+      for (final l in cantidades.entries) {'linea_id': l.key, 'cantidad': l.value},
+    ],
+  });
+
+  @override
+  Future<Compra> reembolso(
+    int id, {
+    required int medioId,
+    bool aCaja = false,
+  }) async {
+    final respuesta = await _api.enviar('compras/$id/reembolso', {
+      'medio_pago_id': medioId,
+      if (aCaja) 'a_caja': true,
+    });
+    return compraDe(respuesta['data'] as Json);
+  }
+
+  Future<Compra> _cambiarStock(String ruta, Json cuerpo) async {
+    final respuesta = await _api.enviar(ruta, cuerpo);
 
     try {
       await _catalogo.cargar();
     } on ApiException {
-      // Ya quedó recibida.
+      // Ya quedó guardado.
     }
     return compraDe(respuesta['data'] as Json);
   }

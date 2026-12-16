@@ -278,7 +278,9 @@ class _MainShellPageState extends State<MainShellPage> {
       'compras' => ComprasPage(
         modulo: modulo,
         compras: _datos.compras,
+        medios: _datos.medios,
         puedeAnular: _usuario.puede('compras.anular'),
+        onMoverCaja: _usuario.puede('caja.ver') ? _datos.caja.cargar : null,
         onRecibir: _usuario.puede('compras.crear') ? _recibir : null,
         onNuevoProveedor: _usuario.puede('proveedores.crear')
             ? () => editarContacto(

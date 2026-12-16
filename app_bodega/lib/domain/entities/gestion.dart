@@ -38,11 +38,22 @@ class Compra {
   /// Con qué se pagó al contado; null: al crédito o sin anotar.
   final String? medio;
 
+  /// Cuánto se pagó con cada método.
+  final List<({String medio, double monto})> pagos;
+
   /// Si el dinero salió de la caja.
   final bool deCaja;
 
-  /// Lo que falta que llegue; null: ya está en el almacén.
+  /// Lo que falta que llegue; null: no se espera nada más.
   final List<LineaPorRecibir>? porRecibir;
+  final EstadoCompra estado;
+
+  /// Lo que el proveedor nunca trajo.
+  final List<LineaPorRecibir> noLlego;
+
+  /// Lo que llegó y todavía se le puede devolver al proveedor.
+  final List<LineaDevolvible> devolvible;
+  final DineroCompra? dinero;
 
   const Compra({
     required this.id,
@@ -53,26 +64,87 @@ class Compra {
     this.deuda,
     this.anulada,
     this.medio,
+    this.pagos = const [],
     this.deCaja = false,
     this.porRecibir,
+    this.estado = EstadoCompra.recibida,
+    this.noLlego = const [],
+    this.devolvible = const [],
+    this.dinero,
   });
 
-  int get productos => porRecibir?.length ?? lineas.length;
+  int get productos => lineas.isEmpty
+      ? (porRecibir?.length ?? noLlego.length)
+      : lineas.length;
+}
+
+/// En qué va una compra.
+enum EstadoCompra {
+  porRecibir('por_recibir', 'Por recibir'),
+  parcial('parcial', 'Llegó una parte'),
+  recibida('recibida', 'Recibida'),
+  incompleta('incompleta', 'Cerrada incompleta'),
+  anulada('anulada', 'Anulada');
+
+  const EstadoCompra(this.clave, this.nombre);
+
+  /// Como lo llama la API.
+  final String clave;
+  final String nombre;
+}
+
+/// Qué pasó con el dinero de una compra.
+class DineroCompra {
+  final double pagado;
+  final double debe;
+
+  /// Lo que se le pagó por cosas que no trajo o se le devolvieron.
+  final double porDevolverte;
+  final double devuelto;
+
+  const DineroCompra({
+    required this.pagado,
+    required this.debe,
+    required this.porDevolverte,
+    required this.devuelto,
+  });
+}
+
+/// Algo que llegó en una compra y se le puede devolver al proveedor.
+class LineaDevolvible {
+  final int id;
+  final String producto;
+  final String presentacion;
+  final double cantidad;
+
+  const LineaDevolvible({
+    required this.id,
+    required this.producto,
+    required this.presentacion,
+    required this.cantidad,
+  });
 }
 
 /// Algo comprado que todavía no llega.
 class LineaPorRecibir {
+  /// Con qué número la conoce el servidor.
+  final int indice;
   final String producto;
   final String presentacion;
+
+  /// Lo que se pidió y lo que todavía falta.
+  final double pedido;
   final double cantidad;
   final double importe;
 
   const LineaPorRecibir({
+    this.indice = 0,
     required this.producto,
     required this.presentacion,
+    double? pedido,
     required this.cantidad,
     required this.importe,
-  });
+  }) : pedido = pedido ?? cantidad;
 }
 
 enum TipoContacto {

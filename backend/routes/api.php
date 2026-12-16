@@ -190,13 +190,18 @@ Route::middleware(['auth:api', 'acceso.vigente', 'avisa.cambios'])->group(functi
             Route::post('/', 'store')->middleware('throttle:60,1');
             Route::post('cotizar', 'cotizar');
             Route::post('{compra}/recibir', 'recibir');
+            Route::post('{compra}/finalizar', 'finalizar');
         });
-        Route::post('{compra}/anular', 'anular')->middleware('permiso:compras.anular');
+        Route::middleware('permiso:compras.anular')->group(function () {
+            Route::post('{compra}/anular', 'anular');
+            Route::post('{compra}/devolver', 'devolver');
+            Route::post('{compra}/reembolso', 'reembolso');
+        });
     });
 
     // Medios de pago: quien vende necesita la lista; administrarlos pide permiso.
     Route::get('medios-pago', [MedioPagoController::class, 'index'])
-        ->middleware('permiso:metodos-de-pago.ver,ventas.crear,compras.crear');
+        ->middleware('permiso:metodos-de-pago.ver,ventas.crear,compras.crear,compras.anular');
     Route::middleware('permiso:metodos-de-pago.crear')->group(function () {
         Route::post('medios-pago', [MedioPagoController::class, 'store']);
         Route::put('medios-pago/{medio}', [MedioPagoController::class, 'update']);
