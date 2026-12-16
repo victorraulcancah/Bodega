@@ -22,6 +22,9 @@ interface CompraServiceInterface
 
     public function registrar(User $usuario, array $data): Compra;
 
+    /** Mete al stock lo que estaba por llegar. Repetirlo no lo mete dos veces. */
+    public function recibir(User $usuario, Compra $compra): Compra;
+
     /** Saca del stock lo comprado y borra su deuda. */
     public function anular(User $usuario, Compra $compra, string $motivo): Compra;
 }

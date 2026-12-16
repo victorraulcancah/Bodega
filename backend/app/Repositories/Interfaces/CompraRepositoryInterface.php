@@ -15,6 +15,9 @@ interface CompraRepositoryInterface
     /** @param array<int, array<string, mixed>> $movimientos */
     public function crear(array $data, array $movimientos): Compra;
 
+    /** @param array<int, array<string, mixed>> $movimientos */
+    public function agregarLineas(Compra $compra, array $movimientos): void;
+
     public function cargarDetalle(Compra $compra): Compra;
 
     /** La reserva hasta que termine la transacción y la trae al día. */

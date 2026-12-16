@@ -112,7 +112,7 @@ void main() {
     await pistola(tester, '7750000000021');
     await tocar(tester, find.text('Proveedor (opcional)'));
     await tocar(tester, find.text('Distribuidora Sur').last);
-    await tocar(tester, find.text('Compra al crédito'));
+    await tocar(tester, find.text('Al crédito'));
     await tocar(tester, find.text('Pagar en 30 días'));
     await tocar(tester, find.text('Confirmar compra'));
 

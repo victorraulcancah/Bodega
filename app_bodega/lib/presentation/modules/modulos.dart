@@ -129,6 +129,22 @@ const modulosApp = <AppModulo>[
     ],
   ),
   AppModulo(
+    slug: 'recepcion-de-compras',
+    titulo: 'Recepción de compras',
+    corto: 'Recepción',
+    permiso: 'compras.ver',
+    icono: Icons.move_to_inbox_outlined,
+    iconoActivo: Icons.move_to_inbox,
+    acciones: [
+      AccionModulo(
+        'Registrar compra',
+        Icons.add_shopping_cart,
+        _crear,
+        permiso: 'compras.crear',
+      ),
+    ],
+  ),
+  AppModulo(
     slug: 'kardex',
     titulo: 'Kardex',
     icono: Icons.sync_alt_outlined,

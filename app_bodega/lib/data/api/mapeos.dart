@@ -474,8 +474,23 @@ CajaCerrada cajaCerradaDe(Json json) => CajaCerrada(
 Compra compraDe(Json json) {
   final deuda = json['deuda'] as Json?;
   final vence = deuda?['vence'] as String?;
+  final pago = json['pago'] as Json?;
+  final porRecibir = json['por_recibir'];
 
   return Compra(
+    medio: pago?['medio'] as String?,
+    deCaja: pago?['de_caja'] == true,
+    porRecibir: porRecibir == null
+        ? null
+        : [
+            for (final l in lista(porRecibir))
+              LineaPorRecibir(
+                producto: l['producto'] as String,
+                presentacion: l['presentacion'] as String,
+                cantidad: _numero(l['cantidad']),
+                importe: _numero(l['importe']),
+              ),
+          ],
     id: json['id'] as int,
     fecha: DateTime.parse(json['fecha'] as String),
     total: _numero(json['total']),

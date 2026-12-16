@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'empresa_id', 'usuario_id', 'proveedor_id', 'fecha', 'total', 'referencia_externa',
     'anulada_el', 'anulada_por', 'motivo_anulacion',
+    'medio_pago_id', 'medio_pago_nombre', 'medio_pago_tipo', 'caja_movimiento_id',
+    'por_recibir', 'recibida_el',
 ])]
 class Compra extends Model
 {
@@ -25,6 +27,8 @@ class Compra extends Model
             'total' => 'float',
             'proveedor_id' => 'integer',
             'anulada_el' => 'datetime',
+            'por_recibir' => 'array',
+            'recibida_el' => 'datetime',
         ];
     }
 
@@ -42,6 +46,12 @@ class Compra extends Model
     public function deuda(): HasOne
     {
         return $this->hasOne(Deuda::class);
+    }
+
+    /** La salida de la caja, si se pagó con el efectivo del cajón. */
+    public function movimientoCaja(): BelongsTo
+    {
+        return $this->belongsTo(CajaMovimiento::class, 'caja_movimiento_id');
     }
 
     public function anuladaPor(): BelongsTo

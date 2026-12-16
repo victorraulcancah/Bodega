@@ -39,6 +39,7 @@ import 'perfil_page.dart';
 import 'precios_page.dart';
 import 'producto_form_page.dart';
 import 'productos_page.dart';
+import 'recepcion_compras_page.dart';
 import 'recepcion_page.dart';
 import 'roles_page.dart';
 import 'usuarios_page.dart';
@@ -147,16 +148,23 @@ class _MainShellPageState extends State<MainShellPage> {
   void _empujar(Widget pagina) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => pagina));
 
-  void _recibir({bool escanear = false}) => _empujar(
-    RecepcionPage(
-      catalogo: _datos.catalogo,
-      compras: _datos.compras,
-      puedeCrear: _usuario.puede('productos.crear'),
-      escanearAlAbrir: escanear,
-      contactos: _datos.contactos,
-      puedeCrearProveedor: _usuario.puede('proveedores.crear'),
-    ),
-  );
+  Future<void> _recibir({bool escanear = false}) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecepcionPage(
+          catalogo: _datos.catalogo,
+          compras: _datos.compras,
+          puedeCrear: _usuario.puede('productos.crear'),
+          escanearAlAbrir: escanear,
+          contactos: _datos.contactos,
+          puedeCrearProveedor: _usuario.puede('proveedores.crear'),
+          medios: _datos.medios,
+        ),
+      ),
+    );
+    // Pudo pagarse con el efectivo del cajón.
+    if (mounted && _usuario.puede('caja.ver')) _datos.caja.cargar();
+  }
 
   void _nuevoProducto() =>
       _empujar(ProductoFormPage(catalogo: _datos.catalogo));
@@ -285,6 +293,12 @@ class _MainShellPageState extends State<MainShellPage> {
         catalogo: _datos.catalogo,
         puedeAjustar: _usuario.puede('almacen.ajustar'),
         onIngresar: _usuario.puede('compras.crear') ? _recibir : null,
+      ),
+      'recepcion-de-compras' => RecepcionComprasPage(
+        modulo: modulo,
+        compras: _datos.compras,
+        puedeRecibir: _usuario.puede('compras.crear'),
+        onRegistrar: _usuario.puede('compras.crear') ? _recibir : null,
       ),
       'kardex' => KardexPage(modulo: modulo, catalogo: _datos.catalogo),
       'lista-de-precios' => PreciosPage(

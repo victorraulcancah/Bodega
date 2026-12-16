@@ -24,6 +24,7 @@ class CompraController extends Controller
         $filtros = $request->validate([
             'desde' => ['nullable', 'date_format:Y-m-d'],
             'hasta' => ['nullable', 'date_format:Y-m-d'],
+            'por_recibir' => ['nullable', 'boolean'],
             'por_pagina' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -52,6 +53,11 @@ class CompraController extends Controller
         return new CompraResource(
             $this->compras->anular($request->user(), $compra, $request->validated('motivo')),
         );
+    }
+
+    public function recibir(Request $request, Compra $compra): CompraResource
+    {
+        return new CompraResource($this->compras->recibir($request->user(), $compra));
     }
 
     /** 201 si se registró; 200 si la referencia ya existía. */

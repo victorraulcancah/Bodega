@@ -176,9 +176,12 @@ class _ComprasPageState extends State<ComprasPage> {
                                 subtitle: Text(
                                   [
                                     _fecha.format(c.fecha),
-                                    '${c.lineas.length} '
-                                        '${c.lineas.length == 1 ? 'producto' : 'productos'}',
+                                    '${c.productos} '
+                                        '${c.productos == 1 ? 'producto' : 'productos'}',
                                     if (c.anulada != null) 'Anulada',
+                                    if (c.porRecibir != null &&
+                                        c.anulada == null)
+                                      'por recibir',
                                     if (c.deuda != null && c.anulada == null)
                                       'al crédito',
                                   ].join(' · '),
@@ -302,7 +305,26 @@ class _CompraDetallePageState extends State<CompraDetallePage> {
                           'Al crédito: faltan ${formatMoney(deuda.saldo)}'
                           '${deuda.vence == null ? '' : ' · vence ${DateFormat('dd/MM/yyyy').format(deuda.vence!)}'}',
                         ),
+                      if (c.medio != null)
+                        Text(
+                          'Pagada con ${c.medio}'
+                          '${c.deCaja ? ' · salió de la caja' : ''}',
+                        ),
+                      if (c.porRecibir != null && anulada == null)
+                        Text(
+                          'Todavía no llega: recíbela en Recepción de compras.',
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
                       const Divider(height: 24),
+                      for (final linea in c.porRecibir ?? <LineaPorRecibir>[])
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(linea.producto),
+                          subtitle: Text(
+                            '${formatQuantity(linea.cantidad)} × ${linea.presentacion}',
+                          ),
+                          trailing: Text(formatMoney(linea.importe)),
+                        ),
                       for (final linea in c.lineas)
                         FilaMovimiento(movimiento: linea, conProducto: true),
                       const Divider(height: 24),

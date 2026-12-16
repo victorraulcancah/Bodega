@@ -29,12 +29,18 @@ class ComprasApi implements ComprasRepository {
     int? proveedorId,
     bool credito = false,
     DateTime? vence,
+    int? medioId,
+    bool deCaja = false,
+    bool porRecibir = false,
   }) async {
     await _api.enviar('compras', {
       'referencia_externa': referencia,
       'proveedor_id': ?proveedorId,
       if (credito) 'credito': true,
       if (credito && vence != null) 'vence': fechaApi(vence),
+      'medio_pago_id': ?medioId,
+      if (deCaja) 'de_caja': true,
+      if (porRecibir) 'por_recibir': true,
       'lineas': lineas.map(lineaCompraAJson).toList(),
     });
 
@@ -54,6 +60,27 @@ class ComprasApi implements ComprasRepository {
       'por_pagina': '100',
     });
     return lista(respuesta['data']).map(compraDe).toList();
+  }
+
+  @override
+  Future<List<Compra>> pendientes() async {
+    final respuesta = await _api.obtener('compras', {
+      'por_recibir': '1',
+      'por_pagina': '100',
+    });
+    return lista(respuesta['data']).map(compraDe).toList();
+  }
+
+  @override
+  Future<Compra> recibir(int id) async {
+    final respuesta = await _api.enviar('compras/$id/recibir', {});
+
+    try {
+      await _catalogo.cargar();
+    } on ApiException {
+      // Ya quedó recibida.
+    }
+    return compraDe(respuesta['data'] as Json);
   }
 
   @override

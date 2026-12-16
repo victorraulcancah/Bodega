@@ -648,7 +648,14 @@ class ServidorFalso {
           ],
         });
       case 'GET compras':
-        return json({'data': compras});
+        return json({
+          'data': p.consulta['por_recibir'] == '1'
+              ? [
+                  for (final c in compras)
+                    if (c['por_recibir'] != null) c,
+                ]
+              : compras,
+        });
       case 'GET cuentas-por-cobrar' || 'GET cuentas-por-pagar':
         return json({
           'data': p.consulta['estado'] == 'pagadas'
@@ -721,6 +728,12 @@ class ServidorFalso {
 
     if (RegExp(r'^abonos/\d+/anular$').hasMatch(ruta)) {
       return json({'data': cuentas['cuentas-por-cobrar']});
+    }
+
+    if (RegExp(r'^compras/\d+/recibir$').hasMatch(ruta)) {
+      final compra = compras.firstWhere((c) => c['id'] == numero(1));
+      compra['por_recibir'] = null;
+      return json({'data': compra});
     }
 
     if (RegExp(r'^compras/\d+/anular$').hasMatch(ruta)) {

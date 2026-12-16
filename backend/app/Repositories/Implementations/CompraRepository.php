@@ -17,6 +17,7 @@ class CompraRepository implements CompraRepositoryInterface
     {
         return Compra::query()
             ->with(self::DETALLE)
+            ->when($filtros['por_recibir'] ?? false, fn (Builder $q) => $q->whereNotNull('por_recibir')->whereNull('anulada_el'))
             ->when($filtros['desde'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '>=', "{$fecha} 00:00:00"))
             ->when($filtros['hasta'] ?? null, fn (Builder $q, string $fecha) => $q->where('fecha', '<=', "{$fecha} 23:59:59"))
             ->latest('id')
@@ -35,6 +36,11 @@ class CompraRepository implements CompraRepositoryInterface
         $compra->lineas()->createMany($movimientos);
 
         return $compra;
+    }
+
+    public function agregarLineas(Compra $compra, array $movimientos): void
+    {
+        $compra->lineas()->createMany($movimientos);
     }
 
     public function cargarDetalle(Compra $compra): Compra

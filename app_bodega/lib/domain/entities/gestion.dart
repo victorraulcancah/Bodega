@@ -35,6 +35,15 @@ class Compra {
   final DeudaCompra? deuda;
   final Anulacion? anulada;
 
+  /// Con qué se pagó al contado; null: al crédito o sin anotar.
+  final String? medio;
+
+  /// Si el dinero salió de la caja.
+  final bool deCaja;
+
+  /// Lo que falta que llegue; null: ya está en el almacén.
+  final List<LineaPorRecibir>? porRecibir;
+
   const Compra({
     required this.id,
     required this.fecha,
@@ -43,6 +52,26 @@ class Compra {
     this.proveedor,
     this.deuda,
     this.anulada,
+    this.medio,
+    this.deCaja = false,
+    this.porRecibir,
+  });
+
+  int get productos => porRecibir?.length ?? lineas.length;
+}
+
+/// Algo comprado que todavía no llega.
+class LineaPorRecibir {
+  final String producto;
+  final String presentacion;
+  final double cantidad;
+  final double importe;
+
+  const LineaPorRecibir({
+    required this.producto,
+    required this.presentacion,
+    required this.cantidad,
+    required this.importe,
   });
 }
 

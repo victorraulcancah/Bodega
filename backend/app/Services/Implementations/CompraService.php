@@ -2,8 +2,10 @@
 
 namespace App\Services\Implementations;
 
+use App\Enums\TipoCaja;
 use App\Enums\TipoContacto;
 use App\Enums\TipoMovimiento;
+use App\Enums\TipoPago;
 use App\Models\Compra;
 use App\Models\Movimiento;
 use App\Models\Presentacion;
@@ -12,8 +14,10 @@ use App\Models\User;
 use App\Repositories\Interfaces\CompraRepositoryInterface;
 use App\Repositories\Interfaces\CuentaRepositoryInterface;
 use App\Repositories\Interfaces\ProductoRepositoryInterface;
+use App\Services\Interfaces\CajaServiceInterface;
 use App\Services\Interfaces\CompraServiceInterface;
 use App\Services\Interfaces\ContactoServiceInterface;
+use App\Services\Interfaces\MedioPagoServiceInterface;
 use App\Services\Interfaces\NotificadorInterface;
 use App\Services\Inventario\ErrorInventario;
 use App\Services\Inventario\ProcesadorLineas;
@@ -34,6 +38,8 @@ class CompraService implements CompraServiceInterface
         private readonly ContactoServiceInterface $contactos,
         private readonly CuentaRepositoryInterface $cuentas,
         private readonly ProductoRepositoryInterface $productos,
+        private readonly MedioPagoServiceInterface $mediosPago,
+        private readonly CajaServiceInterface $cajas,
     ) {}
 
     public function listar(array $filtros, int $porPagina): LengthAwarePaginator
@@ -69,11 +75,35 @@ class CompraService implements CompraServiceInterface
             throw ValidationException::withMessages(['proveedor_id' => 'Para comprar al crédito elige el proveedor.']);
         }
 
+        $porRecibir = (bool) ($data['por_recibir'] ?? false);
+        $medio = ! $credito && isset($data['medio_pago_id'])
+            ? $this->mediosPago->paraCobrar($usuario, (int) $data['medio_pago_id'])
+            : null;
+
+        if ($medio?->tipo === TipoPago::Credito) {
+            throw ValidationException::withMessages(['medio_pago_id' => 'Elige con qué pagaste. Si la debes, ponla al crédito.']);
+        }
+
         try {
-            [$compra, $productos] = DB::transaction(function () use ($usuario, $data, $proveedor, $credito) {
-                $resultados = $this->calcular($data['lineas'], true);
-                $productos = $this->procesador->guardarStock($resultados);
+            [$compra, $productos] = DB::transaction(function () use ($usuario, $data, $proveedor, $credito, $porRecibir, $medio) {
+                // El turno se toma antes que los productos, igual que al vender.
+                $caja = null;
+                if ($medio?->tipo === TipoPago::Efectivo && ($data['de_caja'] ?? false)) {
+                    $caja = $this->cajas->tomarTurno($usuario) ?? throw ValidationException::withMessages([
+                        'de_caja' => 'La caja está cerrada: ábrela o indica que el dinero no salió de ella.',
+                    ]);
+                }
+
+                $resultados = $this->calcular($data['lineas'], ! $porRecibir);
+                $productos = $porRecibir ? [] : $this->procesador->guardarStock($resultados);
                 $fecha = now();
+                $salida = $caja === null ? null : $this->cajas->registrarAutomatico(
+                    $usuario,
+                    $caja,
+                    TipoCaja::Egreso,
+                    $this->total($resultados),
+                    mb_substr($proveedor ? "Compra a {$proveedor->nombre}" : 'Compra de mercadería', 0, 150),
+                );
 
                 $compra = $this->compras->crear([
                     'empresa_id' => $usuario->empresa_id,
@@ -82,12 +112,13 @@ class CompraService implements CompraServiceInterface
                     'fecha' => $fecha,
                     'total' => $this->total($resultados),
                     'referencia_externa' => $data['referencia_externa'] ?? null,
-                ], $this->procesador->movimientos($resultados, [
-                    'empresa_id' => $usuario->empresa_id,
-                    'usuario_id' => $usuario->id,
-                    'tipo' => TipoMovimiento::Compra,
-                    'fecha' => $fecha,
-                ]));
+                    'medio_pago_id' => $medio?->id,
+                    'medio_pago_nombre' => $medio?->nombre,
+                    'medio_pago_tipo' => $medio?->tipo,
+                    'caja_movimiento_id' => $salida?->id,
+                    'por_recibir' => $porRecibir ? $this->loQueFalta($data['lineas'], $resultados) : null,
+                    'recibida_el' => $porRecibir ? null : $fecha,
+                ], $porRecibir ? [] : $this->movimientos($usuario, $resultados));
 
                 // Al crédito queda por pagar.
                 if ($credito) {
@@ -110,9 +141,40 @@ class CompraService implements CompraServiceInterface
             return $this->yaRegistrada($usuario, $data) ?? throw $e;
         }
 
-        $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+        if ($productos !== []) {
+            $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+        }
 
         return $this->detalle($compra);
+    }
+
+    public function recibir(User $usuario, Compra $compra): Compra
+    {
+        $productos = DB::transaction(function () use ($usuario, $compra) {
+            $compra = $this->compras->bloquear($compra);
+
+            if ($compra->anulada_el !== null) {
+                throw ValidationException::withMessages(['compra' => 'Esa compra está anulada.']);
+            }
+
+            if ($compra->por_recibir === null) {
+                return [];
+            }
+
+            $resultados = $this->calcular($compra->por_recibir, true);
+            $productos = $this->procesador->guardarStock($resultados);
+
+            $this->compras->agregarLineas($compra, $this->movimientos($usuario, $resultados));
+            $this->compras->actualizar($compra, ['por_recibir' => null, 'recibida_el' => now()]);
+
+            return $productos;
+        }, 3);
+
+        if ($productos !== []) {
+            $this->notificador->stockActualizado($usuario->empresa_id, $productos);
+        }
+
+        return $this->detalle($compra->refresh());
     }
 
     public function anular(User $usuario, Compra $compra, string $motivo): Compra
@@ -130,6 +192,11 @@ class CompraService implements CompraServiceInterface
                 throw ValidationException::withMessages([
                     'compra' => 'Tiene pagos registrados: anúlalos primero en Cuentas por pagar.',
                 ]);
+            }
+
+            // Lo pagado con efectivo de la caja vuelve a ella.
+            if ($compra->movimientoCaja !== null) {
+                $this->cajas->revertirMovimiento($usuario, $compra->movimientoCaja, $compra->total, 'Compra anulada');
             }
 
             $lineas = $compra->lineas()->get();
@@ -181,6 +248,40 @@ class CompraService implements CompraServiceInterface
         }
 
         return $this->detalle($compra->refresh());
+    }
+
+    /**
+     * Las líneas de una compra que todavía no llega, como se guardan hasta recibirla.
+     *
+     * @param  array<int, array<string, mixed>>  $lineas
+     * @param  array<int, ResultadoLinea>  $resultados  en el orden de las líneas
+     * @return array<int, array<string, mixed>>
+     */
+    private function loQueFalta(array $lineas, array $resultados): array
+    {
+        ksort($lineas);
+
+        return array_map(fn (array $linea, ResultadoLinea $r) => [
+            'presentacion_id' => (int) $linea['presentacion_id'],
+            'cantidad' => $r->cantidad,
+            'costo_total' => $r->importe,
+            'producto' => $r->producto->nombre,
+            'presentacion' => $r->presentacion,
+        ], array_values($lineas), $resultados);
+    }
+
+    /**
+     * @param  array<int, ResultadoLinea>  $resultados
+     * @return array<int, array<string, mixed>>
+     */
+    private function movimientos(User $usuario, array $resultados): array
+    {
+        return $this->procesador->movimientos($resultados, [
+            'empresa_id' => $usuario->empresa_id,
+            'usuario_id' => $usuario->id,
+            'tipo' => TipoMovimiento::Compra,
+            'fecha' => now(),
+        ]);
     }
 
     /** @return array<int, ResultadoLinea> */

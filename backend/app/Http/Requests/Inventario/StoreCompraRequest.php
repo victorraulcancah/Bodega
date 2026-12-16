@@ -16,6 +16,11 @@ class StoreCompraRequest extends FormRequest
             // Al crédito queda en cuentas por pagar.
             'credito' => ['nullable', 'boolean'],
             'vence' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            // Al contado: con qué se pagó y, si fue en efectivo, si salió de la caja.
+            'medio_pago_id' => ['nullable', 'integer'],
+            'de_caja' => ['nullable', 'boolean'],
+            // La mercadería todavía no llega: el stock entra al recibirla.
+            'por_recibir' => ['nullable', 'boolean'],
             'lineas' => ['required', 'array', 'min:1', 'max:200'],
             'lineas.*.presentacion_id' => ['required', 'integer'],
             'lineas.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],
