@@ -49,6 +49,12 @@ abstract class VentasRepository implements Listenable {
     DateTime hasta,
   );
 
+  /// Lo que compró un cliente en un día, con su total.
+  Future<({List<Venta> ventas, ResumenVentas resumen})> deCliente(
+    int clienteId,
+    DateTime dia,
+  );
+
   /// Cómo quedaría una venta corregida, sin guardar nada.
   Future<Cotizacion> cotizarCambio(int ventaId, List<LineaVenta> lineas);
 

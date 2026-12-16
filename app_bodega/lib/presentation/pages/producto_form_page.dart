@@ -6,6 +6,8 @@ import '../../domain/entities/producto.dart';
 import '../../domain/logic/medidas.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
+import '../guias/punto_guia.dart';
+import '../guias/recorrido.dart';
 import '../widgets/aviso.dart';
 import '../widgets/boton_enviar.dart';
 import '../widgets/campo_codigo.dart';
@@ -238,6 +240,9 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
         : await _catalogo.actualizar(editando.id, datos);
     if (!mounted) return;
     avisar(context, '${guardado.nombre} guardado.');
+    if (editando == null) {
+      RecorridoScope.de(context)?.hecho('producto-guardado');
+    }
     Navigator.pop(context);
   }
 
@@ -282,12 +287,15 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           titulo('1. Datos'),
-                          TextField(
-                            key: const Key('producto-nombre'),
-                            controller: _nombre,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del producto',
+                          PuntoGuia(
+                            id: 'producto-nombre',
+                            child: TextField(
+                              key: const Key('producto-nombre'),
+                              controller: _nombre,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(
+                                labelText: 'Nombre del producto',
+                              ),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -299,16 +307,19 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                                 'presentación.',
                           ),
                           const SizedBox(height: 12),
-                          AppCampoSeleccion(
-                            etiqueta: 'Categoría',
-                            opciones: _nombres(_catalogo.categorias),
-                            valor: _categoria,
-                            onChanged: (v) => setState(() {
-                              _categoria = v;
-                              _subcategoria = null;
-                            }),
-                            alAgregar: (nombre) =>
-                                _agregar(TipoClasificacion.categoria, nombre),
+                          PuntoGuia(
+                            id: 'producto-categoria',
+                            child: AppCampoSeleccion(
+                              etiqueta: 'Categoría',
+                              opciones: _nombres(_catalogo.categorias),
+                              valor: _categoria,
+                              onChanged: (v) => setState(() {
+                                _categoria = v;
+                                _subcategoria = null;
+                              }),
+                              alAgregar: (nombre) =>
+                                  _agregar(TipoClasificacion.categoria, nombre),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           AppCampoSeleccion(
@@ -401,17 +412,22 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                             style: theme.textTheme.bodySmall,
                           ),
                           const SizedBox(height: 12),
-                          TextField(
-                            key: const Key('producto-precio'),
-                            controller: _precioBase,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            inputFormatters: soloDecimal,
-                            decoration: InputDecoration(
-                              labelText: 'Precio de venta por $unidad',
-                              prefixText: 'S/ ',
-                              helperText: 'Déjalo vacío si no lo vendes suelto',
+                          PuntoGuia(
+                            id: 'producto-precio',
+                            child: TextField(
+                              key: const Key('producto-precio'),
+                              controller: _precioBase,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              inputFormatters: soloDecimal,
+                              decoration: InputDecoration(
+                                labelText: 'Precio de venta por $unidad',
+                                prefixText: 'S/ ',
+                                helperText:
+                                    'Déjalo vacío si no lo vendes suelto',
+                              ),
                             ),
                           ),
                           if (_unidad.fraccionable) ...[
@@ -507,9 +523,12 @@ class _ProductoFormPageState extends State<ProductoFormPage> {
                     const SizedBox(height: 16),
                     SafeArea(
                       top: false,
-                      child: BotonEnviar(
-                        texto: 'Guardar producto',
-                        enviar: _guardar,
+                      child: PuntoGuia(
+                        id: 'producto-guardar',
+                        child: BotonEnviar(
+                          texto: 'Guardar producto',
+                          enviar: _guardar,
+                        ),
                       ),
                     ),
                   ],

@@ -178,6 +178,20 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   }
 
   @override
+  Future<({List<Venta> ventas, ResumenVentas resumen})> deCliente(
+    int clienteId,
+    DateTime dia,
+  ) async {
+    final respuesta = await _api.obtener('ventas/de-cliente/$clienteId', {
+      'fecha': fechaApi(dia),
+    });
+    return (
+      ventas: lista(respuesta['data']).map(ventaDe).toList(),
+      resumen: resumenDe(respuesta['resumen'] as Json),
+    );
+  }
+
+  @override
   Future<Cotizacion> cotizarCambio(int ventaId, List<LineaVenta> lineas) async {
     final respuesta = await _api.enviar('ventas/$ventaId/cotizar', {
       'lineas': lineas.map(lineaVentaAJson).toList(),

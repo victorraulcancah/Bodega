@@ -908,6 +908,19 @@ class ServidorFalso {
                 : null,
           },
         });
+      case 'GET ventas/de-cliente/1':
+        final suyas = [
+          for (final v in ventas)
+            if (v['cliente'] == 'Rosa Quispe') v,
+        ];
+        return json({
+          'data': suyas,
+          'resumen': {
+            'cantidad': suyas.length,
+            'total': suyas.fold<num>(0, (s, v) => s + (v['total'] as num)),
+            'ganancia': null,
+          },
+        });
       case 'POST ventas/cotizar' || 'POST compras/cotizar':
         final c = _calcular(p.cuerpo!);
         if (c.error != null) return invalido('lineas.0', c.error!);

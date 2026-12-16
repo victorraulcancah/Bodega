@@ -165,6 +165,7 @@ Route::middleware(['auth:api', 'acceso.vigente'])->group(function () {
             ->middleware(['permiso:comprobantes.emitir', 'throttle:60,1']);
         Route::middleware('permiso:ventas.ver')->group(function () {
             Route::get('/', 'index');
+            Route::get('de-cliente/{contacto}', 'deCliente');
             Route::get('{venta}', 'show');
         });
         Route::middleware('permiso:ventas.crear')->group(function () {

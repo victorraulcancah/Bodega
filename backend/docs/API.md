@@ -476,3 +476,10 @@ ya existían quedaron en `minimarket`). Los planes y sus topes están en
 - `GET plan` (cualquier usuario de una bodega) responde `codigo`, `nombre`,
   `precio`, `funciones`, `limites` y `uso`. El detalle de una bodega en el panel
   (`GET admin/empresas/{id}`) trae `uso_plan` con lo mismo.
+
+## 22. Qué compró un cliente
+
+`GET ventas/de-cliente/{id}?fecha=2026-12-10` (permiso `ventas.ver`) responde igual que
+`GET ventas`, pero solo con las ventas de ese cliente en ese día: `data` con sus líneas
+y `resumen` con `cantidad` y `total` (lo anulado se lista y no se suma). Solo salen las
+ventas en las que se eligió al cliente.

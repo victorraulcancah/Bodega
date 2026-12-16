@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../guias/punto_guia.dart';
 
 class AppSpeedDialAction {
   final String label;
@@ -214,16 +215,19 @@ class _AppSpeedDialState extends State<AppSpeedDial>
         height: _miniSize,
         child: Opacity(
           opacity: opacity,
-          child: FloatingActionButton.small(
-            heroTag: null,
-            tooltip: a.label,
-            backgroundColor: color,
-            foregroundColor: colored ? Colors.white : scheme.onSurface,
-            onPressed: () {
-              _portal.hide();
-              a.onPressed?.call();
-            },
-            child: Icon(a.icon),
+          child: PuntoGuia(
+            id: 'accion:${a.label}',
+            child: FloatingActionButton.small(
+              heroTag: null,
+              tooltip: a.label,
+              backgroundColor: color,
+              foregroundColor: colored ? Colors.white : scheme.onSurface,
+              onPressed: () {
+                _portal.hide();
+                a.onPressed?.call();
+              },
+              child: Icon(a.icon),
+            ),
           ),
         ),
       ),
@@ -330,14 +334,17 @@ class _AppSpeedDialState extends State<AppSpeedDial>
   Widget build(BuildContext context) {
     if (widget.actions.length == 1) {
       final only = widget.actions.single;
-      return FloatingActionButton.extended(
-        heroTag: null,
-        backgroundColor:
-            only.color ?? AppTheme.strongFill(Theme.of(context).brightness),
-        foregroundColor: Colors.white,
-        onPressed: only.onPressed,
-        icon: Icon(only.icon),
-        label: Text(only.label),
+      return PuntoGuia(
+        id: 'accion:${only.label}',
+        child: FloatingActionButton.extended(
+          heroTag: null,
+          backgroundColor:
+              only.color ?? AppTheme.strongFill(Theme.of(context).brightness),
+          foregroundColor: Colors.white,
+          onPressed: only.onPressed,
+          icon: Icon(only.icon),
+          label: Text(only.label),
+        ),
       );
     }
 
@@ -346,7 +353,10 @@ class _AppSpeedDialState extends State<AppSpeedDial>
       overlayChildBuilder: _overlay,
       child: KeyedSubtree(
         key: _buttonKey,
-        child: _roundButton(context, Icons.apps, _open),
+        child: PuntoGuia(
+          id: 'acciones',
+          child: _roundButton(context, Icons.apps, _open),
+        ),
       ),
     );
   }

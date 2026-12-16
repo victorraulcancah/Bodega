@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/constants/app_constants.dart';
 import 'core/network/api_client.dart';
@@ -9,6 +10,7 @@ import 'data/api/sesion_api.dart';
 import 'data/repositorios.dart';
 import 'domain/repositories/consulta_repository.dart';
 import 'domain/repositories/sesion_repository.dart';
+import 'presentation/guias/recorrido.dart';
 import 'presentation/pages/acceso_page.dart';
 import 'presentation/state/control_apariencia.dart';
 import 'presentation/widgets/campo_documento.dart';
@@ -55,6 +57,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   final _navegador = GlobalKey<NavigatorState>();
   late final _apariencia = widget.apariencia ?? ControlApariencia();
+  final _recorrido = Recorrido();
 
   @override
   void initState() {
@@ -66,12 +69,14 @@ class _MyAppState extends State<MyApp> {
   @override
   void dispose() {
     widget.sesion.removeListener(_alCambiarSesion);
+    _recorrido.dispose();
     super.dispose();
   }
 
   /// Sin sesión no queda ninguna pantalla abierta encima de la entrada.
   void _alCambiarSesion() {
     if (widget.sesion.usuario == null) {
+      _recorrido.salir();
       _navegador.currentState?.popUntil((ruta) => ruta.isFirst);
     }
   }
@@ -92,10 +97,18 @@ class _MyAppState extends State<MyApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: modo,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('en'), Locale('es')],
       // Por encima del navegador: también la ven las hojas y los diálogos.
       builder: (context, child) => AparienciaScope(
         notifier: _apariencia,
-        child: ConsultaScope(consulta: widget.consulta, child: child!),
+        child: ConsultaScope(
+          consulta: widget.consulta,
+          child: RecorridoScope(
+            recorrido: _recorrido,
+            child: CapaRecorrido(recorrido: _recorrido, child: child!),
+          ),
+        ),
       ),
       home: AccesoPage(
         sesion: widget.sesion,

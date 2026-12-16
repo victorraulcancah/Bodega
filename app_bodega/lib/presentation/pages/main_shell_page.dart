@@ -9,6 +9,10 @@ import '../../domain/repositories/contactos_repository.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
+import '../guias/centro_ayuda.dart';
+import '../guias/consultas.dart';
+import '../guias/guias.dart';
+import '../guias/recorrido.dart';
 import '../modules/app_modulo.dart';
 import '../modules/modulos.dart';
 import '../widgets/elegir_contacto.dart';
@@ -108,6 +112,36 @@ class _MainShellPageState extends State<MainShellPage> {
       _index = index;
       _mostrandoMas = false;
     });
+  }
+
+  /// Las guías de lo que esta persona puede hacer.
+  List<Guia> _guias(List<AppModulo> modulos) => [
+    for (final g in guiasApp)
+      if (_usuario.puede(g.permiso) && modulos.any((m) => m.slug == g.modulo))
+        g,
+  ];
+
+  /// Las preguntas sobre los datos que esta persona puede hacer.
+  List<TipoConsulta> get _consultas => [
+    for (final c in TipoConsulta.values)
+      if (c.visiblePara(_usuario)) c,
+  ];
+
+  Future<void> _ayuda(List<AppModulo> modulos, String actual) async {
+    final elegido = await abrirCentroAyuda(
+      context,
+      guias: _guias(modulos),
+      consultas: _consultas,
+      moduloActual: actual,
+    );
+    if (!mounted) return;
+    switch (elegido) {
+      case final Guia guia:
+        _abrir(modulos.indexWhere((m) => m.slug == guia.modulo));
+        RecorridoScope.de(context)?.iniciar(guia);
+      case final TipoConsulta tipo:
+        _empujar(ConsultaDatosPage(tipo: tipo, datos: _datos));
+    }
   }
 
   void _empujar(Widget pagina) =>
@@ -413,6 +447,9 @@ class _MainShellPageState extends State<MainShellPage> {
         onMenu: lateral && !fijo
             ? () => _llave.currentState?.openDrawer()
             : null,
+        onAyuda: _guias(modulos).isEmpty && _consultas.isEmpty
+            ? null
+            : () => _ayuda(modulos, mostrandoMas ? '' : actual.slug),
         onPerfil: () => abrir('perfil'),
         onSalir: () => confirmarSalida(context, widget.sesion),
         child: AppFadeSwitcher(

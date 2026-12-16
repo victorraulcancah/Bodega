@@ -11,6 +11,7 @@ use App\Http\Requests\Ventas\EmitirDeVentaRequest;
 use App\Http\Requests\Ventas\StoreVentaRequest;
 use App\Http\Resources\CotizacionLineaResource;
 use App\Http\Resources\VentaResource;
+use App\Models\Contacto;
 use App\Models\Venta;
 use App\Services\Interfaces\ComprobanteServiceInterface;
 use App\Services\Interfaces\GeneradorPdfInterface;
@@ -44,6 +45,22 @@ class VentaController extends Controller
         }
 
         return VentaResource::collection($this->ventas->listar($filtros, (int) ($filtros['por_pagina'] ?? 20)))
+            ->additional(['resumen' => $resumen]);
+    }
+
+    /** Lo que compró un cliente en un día, con el total de ese día. */
+    public function deCliente(Request $request, Contacto $contacto): AnonymousResourceCollection
+    {
+        $fecha = $request->validate(['fecha' => ['required', 'date_format:Y-m-d']])['fecha'];
+        $filtros = ['desde' => $fecha, 'hasta' => $fecha, 'cliente_id' => $contacto->id];
+
+        $resumen = $this->ventas->resumen($filtros);
+
+        if (! $request->user()->puede('ganancias.ver')) {
+            $resumen['ganancia'] = null;
+        }
+
+        return VentaResource::collection($this->ventas->listar($filtros, 100))
             ->additional(['resumen' => $resumen]);
     }
 

@@ -13,6 +13,9 @@ class PerfilScope extends InheritedWidget {
   /// null: el menú ya está a la vista.
   final VoidCallback? onMenu;
 
+  /// Abre el centro de ayuda; null: no hay guías para quien ingresó.
+  final VoidCallback? onAyuda;
+
   const PerfilScope({
     super.key,
     required this.nombre,
@@ -20,6 +23,7 @@ class PerfilScope extends InheritedWidget {
     required this.onPerfil,
     required this.onSalir,
     this.onMenu,
+    this.onAyuda,
     required super.child,
   });
 
@@ -30,7 +34,8 @@ class PerfilScope extends InheritedWidget {
   bool updateShouldNotify(PerfilScope anterior) =>
       nombre != anterior.nombre ||
       rol != anterior.rol ||
-      (onMenu == null) != (anterior.onMenu == null);
+      (onMenu == null) != (anterior.onMenu == null) ||
+      (onAyuda == null) != (anterior.onAyuda == null);
 }
 
 /// El nombre de pila y las iniciales de quien ingresó.
@@ -201,7 +206,15 @@ class AppPageHeader extends StatelessWidget {
               ),
             ),
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            if (perfil != null) ...[const SizedBox(width: 8), _Perfil(perfil)],
+            if (perfil?.onAyuda case final ayuda?)
+              IconButton(
+                tooltip: 'Ayuda',
+                color: Colors.white,
+                visualDensity: VisualDensity.compact,
+                onPressed: ayuda,
+                icon: const Icon(Icons.help_outline),
+              ),
+            if (perfil != null) ...[const SizedBox(width: 4), _Perfil(perfil)],
           ],
         ),
       ),
