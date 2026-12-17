@@ -80,153 +80,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('el buscador filtra las guías', (tester) async {
+  testWidgets('al abrir saluda y sugiere qué preguntar', (tester) async {
+    final servidor = ServidorFalso();
+    await abrirApp(tester, servidor);
+    await tocar(tester, find.byTooltip('Ayuda'));
+
+    expect(find.text('¡Hola! Toca una pregunta o escríbeme.'), findsOneWidget);
+    expect(find.text('Ventas de hoy'), findsOneWidget);
+    expect(find.text('¿Cuánto hay en caja?'), findsOneWidget);
+    expect(servidor.pedidos.last.consulta['pantalla'], isNotEmpty);
+  });
+
+  testWidgets('una sugerencia se contesta y lleva a la pantalla', (
+    tester,
+  ) async {
     await abrirApp(tester, ServidorFalso());
     await tocar(tester, find.byTooltip('Ayuda'));
 
-    await tester.enterText(find.byKey(const Key('ayuda-buscar')), 'articulo');
-    await tester.pumpAndSettle();
-    expect(find.text('Crear un producto'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('ayuda-buscar')), 'zzzz');
-    await tester.pumpAndSettle();
-    expect(find.text('Todavía no hay una guía para eso.'), findsOneWidget);
-  });
-
-  testWidgets('cada quien ve solo lo que puede preguntar', (tester) async {
-    await abrirApp(
-      tester,
-      ServidorFalso(rol: 'vendedor', permisos: {'ventas.ver'}),
-    );
-    await tocar(tester, find.byTooltip('Ayuda'));
-
-    expect(find.text('¿Cuánto vendí un día?'), findsOneWidget);
-    expect(find.text('¿Cuánto hay en caja?'), findsNothing);
-    expect(find.text('¿Cuánto me debe un cliente?'), findsNothing);
-    expect(find.text('Cómo se hace'), findsNothing);
-  });
-
-  Future<void> preguntar(WidgetTester tester, String pregunta) async {
-    await tocar(tester, find.byTooltip('Ayuda'));
-    await tocar(tester, find.text('Consultar'));
-    await tocar(tester, find.text(pregunta));
-  }
-
-  Map<String, dynamic> venta() => {
-    'id': 3,
-    'numero_completo': 'NV-000003',
-    'fecha': '2026-12-10 10:20:00',
-    'medio_pago': {'id': 3, 'nombre': 'Fiado', 'tipo': 'credito'},
-    'recibido': null,
-    'vuelto': 0,
-    'cliente': 'Rosa Quispe',
-    'comprobante': null,
-    'total': 39.6,
-    'ganancia': null,
-    'lineas': [
-      {
-        'id': 1,
-        'tipo': 'venta',
-        'fecha': '2026-12-10 10:20:00',
-        'producto': 'Azúcar rubia',
-        'presentacion': 'Kilo',
-        'cantidad': 5,
-        'unidades_base': 5,
-        'importe': 21,
-        'ganancia': null,
-        'stock_resultante': 20,
-      },
-    ],
-  };
-
-  testWidgets('dice qué compró un cliente en un día', (tester) async {
-    final servidor = ServidorFalso();
-    servidor.ventas.add(venta());
-    await abrirApp(tester, servidor);
-
-    await preguntar(tester, '¿Qué compró un cliente?');
-    await tocar(tester, find.text('Elegir cliente'));
-    await tocar(tester, find.text('Rosa Quispe').last);
-
-    expect(find.text('Rosa Quispe compró S/ 39.60 en 1 venta'), findsOneWidget);
-    expect(find.text('5 × Azúcar rubia (Kilo): S/ 21.00'), findsOneWidget);
-
-    await tocar(tester, find.text('Ayer'));
-    final ayer = DateTime.now().subtract(const Duration(days: 1));
+    await tocar(tester, find.text('¿Cuánto hay en caja?'));
     expect(
-      servidor.pedidos.last.consulta['fecha'],
-      '${ayer.year}-${ayer.month.toString().padLeft(2, '0')}-'
-      '${ayer.day.toString().padLeft(2, '0')}',
+      find.text('La caja está cerrada.', findRichText: true),
+      findsOneWidget,
     );
+    expect(find.text('Abrir la caja'), findsOneWidget);
+
+    await tocar(tester, find.text('Ir a Caja'));
+    expect(find.text('Asistente'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('si no compró nada, lo dice', (tester) async {
-    await abrirApp(tester, ServidorFalso());
+  testWidgets('se puede escribir la pregunta', (tester) async {
+    final servidor = ServidorFalso();
+    await abrirApp(tester, servidor);
+    await tocar(tester, find.byTooltip('Ayuda'));
 
-    await preguntar(tester, '¿Qué compró un cliente?');
-    await tocar(tester, find.text('Elegir cliente'));
-    await tocar(tester, find.text('Rosa Quispe').last);
+    await tester.enterText(
+      find.byKey(const Key('asistente-texto')),
+      'precio del arroz',
+    );
+    await tocar(tester, find.byTooltip('Enviar'));
 
-    expect(find.text('Rosa Quispe no compró nada hoy.'), findsOneWidget);
+    expect(
+      find.text('Me preguntaste: precio del arroz', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      servidor.pedidos.last.consulta['anterior'],
+      '¡Hola! Toca una pregunta o escríbeme.',
+    );
   });
 
   testWidgets('con el servidor sin actualizar, lo explica', (tester) async {
     final servidor = ServidorFalso();
-    servidor.respuestas['GET ventas/de-cliente/1'] = (_) =>
+    servidor.respuestas['GET asistente'] = (_) =>
         json({'message': 'Not Found'}, 404);
     await abrirApp(tester, servidor);
-
-    await preguntar(tester, '¿Qué compró un cliente?');
-    await tocar(tester, find.text('Elegir cliente'));
-    await tocar(tester, find.text('Rosa Quispe').last);
+    await tocar(tester, find.byTooltip('Ayuda'));
 
     expect(
-      find.text('Esta consulta estará lista cuando se actualice el servidor.'),
+      find.text('El asistente estará listo cuando se actualice el servidor.'),
       findsOneWidget,
     );
-  });
-
-  testWidgets('dice cuánto debe un cliente', (tester) async {
-    await abrirApp(tester, ServidorFalso());
-
-    await preguntar(tester, '¿Cuánto me debe un cliente?');
-    await tocar(tester, find.text('Elegir cliente'));
-    await tocar(tester, find.text('Rosa Quispe').last);
-
-    expect(find.text('Rosa Quispe te debe S/ 30.00'), findsOneWidget);
-  });
-
-  testWidgets('dice cuánto se vendió', (tester) async {
-    final servidor = ServidorFalso();
-    servidor.ventas.add(venta());
-    await abrirApp(tester, servidor);
-
-    await preguntar(tester, '¿Cuánto vendí un día?');
-
-    expect(find.text('Vendiste S/ 39.60 en 1 venta'), findsOneWidget);
-  });
-
-  testWidgets('dice cuánto hay de un producto y a cuánto está', (tester) async {
-    await abrirApp(tester, ServidorFalso());
-
-    await preguntar(tester, '¿Cuánto hay de un producto y a cuánto está?');
-    await tester.enterText(
-      find.byKey(const Key('consulta-producto')),
-      'granel',
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Arroz a granel'), findsOneWidget);
-    expect(find.text('Hay: 2 × Saco 50 kg + 37.5 kg'), findsOneWidget);
-    expect(find.text('Kilo: S/ 4.20'), findsOneWidget);
-  });
-
-  testWidgets('dice si la caja está cerrada', (tester) async {
-    await abrirApp(tester, ServidorFalso());
-
-    await preguntar(tester, '¿Cuánto hay en caja?');
-
-    expect(find.text('La caja está cerrada.'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
   });
 }

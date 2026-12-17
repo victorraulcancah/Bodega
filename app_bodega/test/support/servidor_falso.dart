@@ -837,6 +837,33 @@ class ServidorFalso {
   }
 
   /// Un DNI y un RUC conocidos; los demás no existen.
+  Json _asistente(Map<String, String> consulta) => switch (consulta['pregunta']) {
+    '' => {
+      'texto': '¡Hola! Toca una pregunta o escríbeme.',
+      'sugerencias': ['Ventas de hoy', '¿Cuánto hay en caja?', 'Crear un producto'],
+      'ir': null,
+      'muestrame': null,
+    },
+    'Crear un producto' => {
+      'texto': '**Crear un producto**\n1. Entra a **Productos**.',
+      'sugerencias': ['¿Cómo se hace?'],
+      'ir': 'productos',
+      'muestrame': 'Crear un producto',
+    },
+    '¿Cuánto hay en caja?' => {
+      'texto': 'La caja está **cerrada**.',
+      'sugerencias': ['Abrir la caja'],
+      'ir': 'caja',
+      'muestrame': null,
+    },
+    final pregunta => {
+      'texto': 'Me preguntaste: $pregunta',
+      'sugerencias': <String>[],
+      'ir': null,
+      'muestrame': null,
+    },
+  };
+
   http.Response _documento(String numero) => switch (numero) {
     '00000001' => json({
       'data': {'nombre': 'ANA PRUEBA DEMO'},
@@ -868,6 +895,8 @@ class ServidorFalso {
             : invalido('email', 'El correo o la contraseña no son correctos.');
       case 'GET auth/me':
         return json({'data': usuario});
+      case 'GET asistente':
+        return json({'data': _asistente(p.consulta)});
       case 'GET plan':
         return json({
           'data': {

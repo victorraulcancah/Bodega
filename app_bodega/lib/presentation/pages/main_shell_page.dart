@@ -9,8 +9,7 @@ import '../../domain/repositories/contactos_repository.dart';
 import '../../domain/repositories/facturacion_repository.dart';
 import '../../domain/repositories/sesion_repository.dart';
 import '../components/components.dart';
-import '../guias/centro_ayuda.dart';
-import '../guias/consultas.dart';
+import '../guias/asistente_page.dart';
 import '../guias/guias.dart';
 import '../guias/recorrido.dart';
 import '../modules/app_modulo.dart';
@@ -122,26 +121,24 @@ class _MainShellPageState extends State<MainShellPage> {
         g,
   ];
 
-  /// Las preguntas sobre los datos que esta persona puede hacer.
-  List<TipoConsulta> get _consultas => [
-    for (final c in TipoConsulta.values)
-      if (c.visiblePara(_usuario)) c,
-  ];
-
   Future<void> _ayuda(List<AppModulo> modulos, String actual) async {
-    final elegido = await abrirCentroAyuda(
-      context,
-      guias: _guias(modulos),
-      consultas: _consultas,
-      moduloActual: actual,
+    final elegido = await Navigator.of(context).push<Object>(
+      MaterialPageRoute(
+        builder: (_) => AsistentePage(
+          asistente: _datos.asistente,
+          pantalla: actual,
+          modulos: modulos,
+          guias: _guias(modulos),
+        ),
+      ),
     );
     if (!mounted) return;
     switch (elegido) {
       case final Guia guia:
         _abrir(modulos.indexWhere((m) => m.slug == guia.modulo));
         RecorridoScope.de(context)?.iniciar(guia);
-      case final TipoConsulta tipo:
-        _empujar(ConsultaDatosPage(tipo: tipo, datos: _datos));
+      case final AppModulo modulo:
+        _abrir(modulos.indexOf(modulo));
     }
   }
 
@@ -463,7 +460,7 @@ class _MainShellPageState extends State<MainShellPage> {
         onMenu: lateral && !fijo
             ? () => _llave.currentState?.openDrawer()
             : null,
-        onAyuda: _guias(modulos).isEmpty && _consultas.isEmpty
+        onAyuda: _usuario.permisos.isEmpty
             ? null
             : () => _ayuda(modulos, mostrandoMas ? '' : actual.slug),
         onPerfil: () => abrir('perfil'),

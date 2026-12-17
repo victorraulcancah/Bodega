@@ -140,6 +140,7 @@ class RepositoryServiceProvider extends ServiceProvider
         CreditoServiceInterface::class => CreditoService::class,
         ReporteRepositoryInterface::class => ReporteRepository::class,
         ReporteServiceInterface::class => ReporteService::class,
+        \App\Services\Interfaces\AsistenteServiceInterface::class => \App\Services\Implementations\AsistenteService::class,
 
         // Facturación
         ConfiguracionSunatServiceInterface::class => ConfiguracionSunatService::class,

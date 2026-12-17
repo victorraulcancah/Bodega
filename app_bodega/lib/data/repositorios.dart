@@ -5,6 +5,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../domain/entities/sesion.dart';
 import '../domain/repositories/acceso_repository.dart';
+import '../domain/repositories/asistente_repository.dart';
 import '../domain/repositories/caja_repository.dart';
 import '../domain/repositories/catalogo_repository.dart';
 import '../domain/repositories/compras_repository.dart';
@@ -15,6 +16,7 @@ import '../domain/repositories/medios_pago_repository.dart';
 import '../domain/repositories/reportes_repository.dart';
 import '../domain/repositories/ventas_repository.dart';
 import 'api/acceso_api.dart';
+import 'api/asistente_api.dart';
 import 'api/caja_api.dart';
 import 'api/catalogo_api.dart';
 import 'api/compras_api.dart';
@@ -36,6 +38,7 @@ class Repositorios {
   final ContactosRepository contactos;
   final CuentasRepository cuentas;
   final ReportesRepository reportes;
+  final AsistenteRepository asistente;
 
   /// Los avisos en vivo; null en las pruebas que no los usan.
   final TiempoReal? vivo;
@@ -52,6 +55,7 @@ class Repositorios {
     required this.contactos,
     required this.cuentas,
     required this.reportes,
+    required this.asistente,
     this.vivo,
     this._api,
   });
@@ -70,6 +74,7 @@ class Repositorios {
       contactos: ContactosApi(api),
       cuentas: CuentasApi(api, alMover: caja.refrescar),
       reportes: ReportesApi(api),
+      asistente: AsistenteApi(api),
       vivo: vivo ?? TiempoReal(api),
       api: api,
     );

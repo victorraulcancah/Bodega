@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Acceso\EmpleadoController;
 use App\Http\Controllers\Api\Acceso\RolController;
 use App\Http\Controllers\Api\Admin\EmpresaController;
 use App\Http\Controllers\Api\Admin\SuscripcionController;
+use App\Http\Controllers\Api\AsistenteController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Caja\CajaController;
 use App\Http\Controllers\Api\ConsultaController;
@@ -35,6 +36,8 @@ Route::middleware(['auth:api', 'acceso.vigente', 'avisa.cambios'])->group(functi
     Route::put('auth/password', [AuthController::class, 'cambiarClave'])->middleware('throttle:6,1');
     Route::get('tiempo-real', TiempoRealController::class);
     Route::get('plan', PlanController::class);
+    // Contesta según los permisos de quien pregunta.
+    Route::get('asistente', AsistenteController::class)->middleware('throttle:60,1');
 
     Route::middleware('rol:superadmin')->prefix('admin')->group(function () {
         Route::get('documentos/{numero}', ConsultaController::class)->middleware('throttle:30,1');
