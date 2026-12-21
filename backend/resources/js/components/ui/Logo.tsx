@@ -9,7 +9,7 @@ export interface LogoProps {
   className?: string
 }
 
-/** Marca provisional de la plataforma: cámbiala aquí y cambia en todas partes. */
+/** Marca de la plataforma: cámbiala aquí y cambia en todas partes. */
 export function Logo({ size = 36, soloIcono = false, className }: LogoProps) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
@@ -21,7 +21,7 @@ export function Logo({ size = 36, soloIcono = false, className }: LogoProps) {
       </span>
       {!soloIcono && (
         <span className="font-bold tracking-tight text-ink" style={{ fontSize: size * 0.5 }}>
-          Bodega
+          Casero
         </span>
       )}
     </span>

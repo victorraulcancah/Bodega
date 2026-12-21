@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { ToastProvider } from '@/components/ui'
 
 createInertiaApp({
-  title: (titulo) => (titulo ? `${titulo} · Bodega` : 'Bodega'),
+  title: (titulo) => (titulo ? `${titulo} · Casero` : 'Casero'),
   // Carga diferida: cada página es un archivo aparte.
   resolve: (nombre) => {
     const paginas = import.meta.glob<ResolvedComponent>('./pages/**/*.tsx', { import: 'default' })

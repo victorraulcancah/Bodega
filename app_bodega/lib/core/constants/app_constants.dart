@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 class AppConstants {
-  static const String appName = 'Bodega';
+  static const String appName = 'Casero';
 
   /// Ancho a partir del cual se usa el layout de tablet.
   static const double tabletBreakpoint = 600;

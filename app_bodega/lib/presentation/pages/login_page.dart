@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/network/api_exception.dart';
@@ -106,7 +107,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                     Text(
-                      'Ingresa a tu bodega',
+                      'El sistema de tu bodega',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium,
                     ),
@@ -182,6 +183,15 @@ class _LoginPageState extends State<LoginPage> {
                       child: Text(
                         _verServidor ? 'Ocultar servidor' : 'Cambiar servidor',
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      key: const Key('login-brintech'),
+                      onPressed: () => launchUrl(
+                        Uri.parse('https://brintech.tech/'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Desarrollado por Brintech'),
                     ),
                   ],
                 ),

@@ -32,7 +32,7 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-alt p-4">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface-alt p-4">
       <Head title="Ingresar" />
       <Card className="w-full max-w-sm">
         <form onSubmit={(e) => void enviar(e)} className="flex flex-col gap-4">
@@ -72,6 +72,12 @@ export default function Login() {
           </Button>
         </form>
       </Card>
+      <p className="text-sm text-ink-muted">
+        Desarrollado por{' '}
+        <a href="https://brintech.tech/" target="_blank" rel="noreferrer" className="font-semibold underline">
+          Brintech
+        </a>
+      </p>
     </main>
   )
 }

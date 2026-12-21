@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 
-    <title inertia>Bodega</title>
+    <title inertia>Casero</title>
 
     @viteReactRefresh
     @vite(['resources/css/app.css', 'resources/js/app.tsx'])
