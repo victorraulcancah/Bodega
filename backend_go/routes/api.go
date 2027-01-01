@@ -79,6 +79,10 @@ func API(route *routing.Router, cfg *config.Config) {
 				route.Get("/ventas/de-cliente/{contacto}", ventas.DeCliente)
 				route.Get("/ventas/{venta}", ventas.Show)
 			})
+			// Quien vende imprime lo que acaba de cobrar. Con "pdf" fijo chocaría
+			// con /ventas/de-cliente/{contacto}.
+			route.Get("/ventas/{venta}/{seccion}", ventas.Pdf).
+				Where("seccion", routing.In("pdf")).Middleware(permiso("ventas.ver", "ventas.crear"))
 			route.Middleware(permiso("ventas.crear")).Group(func(route *routing.Router) {
 				route.Post("/ventas", ventas.Store).Middleware(middleware.ThrottlePerMinute(120))
 				route.Post("/ventas/cotizar", ventas.Cotizar)
@@ -101,6 +105,9 @@ func API(route *routing.Router, cfg *config.Config) {
 				route.Get("/facturacion/series", comprobantes.Series)
 				route.Post("/facturacion/series", comprobantes.GuardarSerie)
 			})
+			// Quien emite también imprime lo que acaba de emitir.
+			route.Get("/comprobantes/{comprobante}/pdf", comprobantes.Pdf).
+				Middleware(permiso("comprobantes.ver", "comprobantes.emitir"))
 			// Emisión y consulta. Cada empresa ve solo lo suyo.
 			route.Get("/facturacion/catalogos", comprobantes.Catalogos).
 				Middleware(permiso("comprobantes.ver", "comprobantes.emitir"))
@@ -153,6 +160,7 @@ func API(route *routing.Router, cfg *config.Config) {
 			// Estado de cuenta, anticipos y línea de crédito de un cliente.
 			route.Middleware(acceso.Funcion{Nombre: "credito"}).Group(func(route *routing.Router) {
 				route.Get("/clientes/{contacto}/estado-de-cuenta", credito.Estado).Middleware(permiso("cuentas-por-cobrar.ver"))
+				route.Get("/clientes/{contacto}/estado-de-cuenta/pdf", credito.Pdf).Middleware(permiso("cuentas-por-cobrar.ver"))
 				route.Put("/clientes/{contacto}/linea-de-credito", credito.Linea).Middleware(permiso("cuentas-por-cobrar.credito"))
 				route.Post("/clientes/{contacto}/anticipos", credito.Anticipar).Middleware(permiso("cuentas-por-cobrar.cobrar"))
 				route.Post("/clientes/{contacto}/devoluciones", credito.Devolver).Middleware(permiso("cuentas-por-cobrar.cobrar"))

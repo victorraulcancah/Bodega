@@ -31,6 +31,8 @@ type Pago struct {
 	Recibido    *float64
 	Cliente     string
 	ClienteID   *int64
+	// Del comprobante, si se pidió: con eso también se reconoce al cliente.
+	Documento, Direccion string
 }
 
 // Nueva es una venta por cobrar.
@@ -100,6 +102,13 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 
 	}
 	var emitido *models.Comprobante
+	if c := nueva.Comprobante; c != nil {
+		// El cliente de la boleta o factura es el de la venta.
+		if strings.TrimSpace(nueva.Pago.Cliente) == "" {
+			nueva.Pago.Cliente = c.Cliente.Nombre
+		}
+		nueva.Pago.Documento, nueva.Pago.Direccion = c.Cliente.NumDoc, c.Cliente.Direccion
+	}
 
 	id, err := db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (int64, error) {
 		resultados, tocados, err := calcular(ctx, usuario, nueva.Lineas, nueva.Descuento, true)
@@ -670,8 +679,8 @@ func pago(ctx context.Context, usuario *models.User, datos Pago, total float64, 
 			return p, err
 		}
 		quien, p.clienteID = &contacto.Nombre, &contacto.ID
-	case nombre != "" && fiado:
-		contacto, err := contactos.Reconocer(ctx, usuario, models.Cliente, nombre, "", "")
+	case nombre != "" && (fiado || datos.Documento != ""):
+		contacto, err := contactos.Reconocer(ctx, usuario, models.Cliente, nombre, datos.Documento, datos.Direccion)
 		if err != nil {
 			return p, err
 		}

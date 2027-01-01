@@ -95,7 +95,7 @@ func GuardarConfiguracion(ctx context.Context, empresa *models.Empresa, d Datos)
 				return err
 			}
 		}
-		if err := model.Save(ctx, config); err != nil {
+		if err := guardar(ctx, config, config.ID); err != nil {
 			return err
 		}
 
@@ -198,5 +198,14 @@ func GuardarSerie(ctx context.Context, empresa int64, tipo, serie string, ultimo
 	}
 	fila.TipoDoc, fila.UltimoNumero = tipo, ultimo
 
-	return fila, model.Save(ctx, fila)
+	return fila, guardar(ctx, fila, fila.ID)
+}
+
+// guardar inserta lo nuevo y actualiza lo que ya estaba.
+func guardar[T any](ctx context.Context, fila *T, id int64) error {
+	if id == 0 {
+		return model.Create(ctx, fila)
+	}
+
+	return model.Save(ctx, fila)
 }

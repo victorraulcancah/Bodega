@@ -3,12 +3,17 @@
 package credito
 
 import (
+	"fmt"
+
+	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/credito"
 	"app/falla"
+	"app/handlers/comprobantes"
+	"app/impresos"
 	"app/inquilino"
 	"app/models"
 	"app/respuesta"
@@ -39,6 +44,28 @@ func Estado(r *web.Request) *web.Response {
 	}
 
 	return responder(r, c)
+}
+
+// Pdf es el estado de cuenta para imprimir o enviar.
+func Pdf(r *web.Request) *web.Response {
+	c, err := cliente(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	estado, err := credito.De(r, c)
+	if err != nil {
+		return web.Fail(err)
+	}
+	negocio, err := comprobantes.NegocioDe(r, c.EmpresaID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	pdf, err := impresos.EstadoDeCuenta{Negocio: negocio, Estado: estado, Hoy: date.Now(r)}.PDF()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return comprobantes.Archivo(pdf, "application/pdf", fmt.Sprintf("estado-de-cuenta-%d.pdf", c.ID))
 }
 
 type LineaForm struct {
