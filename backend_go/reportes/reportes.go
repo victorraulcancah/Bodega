@@ -22,7 +22,7 @@ type Totales struct {
 }
 
 type Dia struct {
-	Fecha    string  `json:"fecha"`
+	Fecha    string  `json:"fecha" db:"dia"`
 	Total    float64 `json:"total"`
 	Ganancia float64 `json:"ganancia"`
 }
@@ -85,8 +85,9 @@ func Compras(ctx context.Context, desde, hasta string) (float64, error) {
 // VentasPorDia solo trae los días que vendieron.
 func VentasPorDia(ctx context.Context, desde, hasta string) ([]Dia, error) {
 	filas, err := vigentes(ctx, desde, hasta).
-		SelectRaw("SUBSTR(CAST(fecha AS CHAR), 1, 10) fecha, SUM(total) total, SUM(ganancia) ganancia").
-		GroupBy("fecha").OrderBy("fecha").Get[Dia](ctx)
+		SelectRaw("SUBSTR(CAST(fecha AS CHAR), 1, 10) dia, SUM(total) total, SUM(ganancia) ganancia").
+		// Con el alias "fecha" MySQL agruparía por la columna, con su hora.
+		GroupBy("dia").OrderBy("dia").Get[Dia](ctx)
 	dias := []Dia{}
 	for _, d := range filas {
 		d.Total, d.Ganancia = inventario.Redondear(d.Total, 2), inventario.Redondear(d.Ganancia, 2)

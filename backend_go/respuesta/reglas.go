@@ -24,7 +24,7 @@ func Distintos[T comparable](lista, campo string, valores []T) error {
 	for i, v := range valores {
 		if veces[v] > 1 {
 			clave := fmt.Sprintf("%s.%d.%s", lista, i, campo)
-			errores.Add(clave, "El campo "+clave+" contiene un valor duplicado.")
+			errores.Add(clave, "El campo "+clave+" está repetido.")
 		}
 	}
 	if len(errores) == 0 {

@@ -39,7 +39,7 @@ func Ganancias(r *web.Request) *web.Response {
 	if periodo.Hasta != nil {
 		hasta = *periodo.Hasta
 		if periodo.Desde != nil && hasta < desde {
-			return web.Fail(falla.Campo("hasta", "El campo hasta debe ser una fecha posterior o igual a desde."))
+			return web.Fail(falla.Campo("hasta", "El campo hasta no puede ser anterior a desde."))
 		}
 	}
 	reporte, err := reportes.DeGanancias(r, desde, hasta)

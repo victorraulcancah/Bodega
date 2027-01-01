@@ -121,11 +121,14 @@ func TestSeCobraLoFiadoYElAsistenteLoCuenta(t *testing.T) {
 
 func TestLosReportesYLaPantallaDeInicio(t *testing.T) {
 	f := abrirFiador(t)
-	f.vender("Efectivo", nil, linea(f.p, "Unidad", 3)).AssertCreated()
+	// Dos ventas el mismo día: se suman en una sola fila.
+	f.vender("Efectivo", nil, linea(f.p, "Unidad", 2)).AssertCreated()
+	f.c.Travel(time.Minute)
+	f.vender("Efectivo", nil, linea(f.p, "Unidad", 1)).AssertCreated()
 	f.comprar(json{}).AssertCreated()
 
 	f.dueno.GetJSON("/api/reportes/ganancias").AssertOK().
-		AssertJSONPath("data.cantidad", 1).AssertJSONPath("data.total", 30).
+		AssertJSONPath("data.cantidad", 2).AssertJSONPath("data.total", 30).
 		AssertJSONPath("data.ganancia", 12).AssertJSONPath("data.costo", 18).
 		AssertJSONCount("data.por_dia", 1).AssertJSONPath("data.por_producto.0.producto", "Aceite")
 	f.dueno.GetJSON("/api/reportes/ganancias?desde=2020-01-01&hasta=2020-01-31").AssertOK().

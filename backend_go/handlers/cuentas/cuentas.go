@@ -63,7 +63,7 @@ type AbonoForm struct {
 
 func (f *AbonoForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.ContactoID, rule.Required).Label("contacto"),
+		rule.Field(&f.ContactoID, rule.Required).Label("persona"),
 		rule.Field(&f.Monto, rule.Required, respuesta.Positivo("monto"), rule.Max(9999999.0)),
 		rule.Field(&f.MedioPagoID, rule.Required).Label("medio de pago"),
 		rule.Field(&f.ReferenciaExterna, rule.Max(64)).Label("referencia"),
