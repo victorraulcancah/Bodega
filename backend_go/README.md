@@ -1,38 +1,43 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Casero — servidor
 
-## About Laravel
+API para la app del teléfono y panel web del proveedor, en [Laravel para Go](https://go.laravel.com).
+La app está en `../app_bodega` y no tiene reglas propias: todo se decide aquí.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+- Rutas de la API: [docs/API.md](docs/API.md)
+- Reglas de cada plan: `planes/planes.go` · Permisos: `permisos/permisos.go`
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+## En tu PC
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Hace falta Go, Node y MySQL (en Laragon) con una base `bodega`.
 
-## Learning Laravel
+```bash
+cp .env.example .env      # y completa DATABASE_URL, APP_KEY, JWT_SECRET, SUPERADMIN_*
+npm install
+go run . migrate
+go run . db:seed          # cuenta del proveedor
+go run . db:seed demo     # bodega de prueba: dueno@bodega.test y vendedor@bodega.test (DEMO_PASSWORD)
+npm run dev               # servidor, cola y web
+```
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+### Tiempo real
 
-## Contributing
+Para que los teléfonos se actualicen solos, en el `.env` pon `BROADCAST_CONNECTION=reverb`
+con `REVERB_APP_ID`, `REVERB_APP_KEY` y `REVERB_APP_SECRET`, y en otra terminal:
 
-We welcome bug reports and feature ideas as [issues](https://github.com/laravel/go/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Laravel team approves an issue, an agent makes the change and opens the pull request. To learn what makes a good issue and what happens after you open one, check out the [contribution guide](CONTRIBUTING.md).
+```bash
+go run . reverb:start
+```
 
-## Code of Conduct
+## Pruebas
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+go test ./...
+```
 
-## Security Vulnerabilities
+Usan SQLite en memoria. Para probarlas contra MySQL, define `TEST_DATABASE_URL` con una base vacía
+(se borra en cada corrida). Nunca llaman a SUNAT ni a apisperu: usan respuestas simuladas.
 
-Please review [our security policy](https://github.com/laravel/go/security/policy) on how to report security vulnerabilities.
+## En el servidor
 
-## License
-
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Al pasar de la versión PHP, el `.env` debe conservar la **misma `APP_KEY`**: con ella están cifrados
+la clave SOL y el certificado de cada bodega. También `JWT_SECRET`, para no cerrar las sesiones.

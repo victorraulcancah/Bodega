@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/acceso"
+	"app/avisos"
 	"app/caja"
 	"app/comprobantes"
 	"app/contactos"
@@ -102,6 +103,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 
 	}
 	var emitido *models.Comprobante
+	var vendidos productos
 	if c := nueva.Comprobante; c != nil {
 		// El cliente de la boleta o factura es el de la venta.
 		if strings.TrimSpace(nueva.Pago.Cliente) == "" {
@@ -127,6 +129,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		if err := guardarStock(ctx, tocados, idsDe(resultados)); err != nil {
 			return 0, err
 		}
+		vendidos = tocados
 		fecha := date.Now(ctx)
 
 		// Toma el turno de la bodega antes de mirar la caja.
@@ -188,6 +191,9 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		}
 	}
 
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, vendidos)
+	}
 	// SUNAT se llama con todo guardado, sin mantener bloqueos abiertos.
 	if err == nil && emitido != nil {
 		comprobantes.IntentarEnvio(ctx, emitido.ID)
@@ -199,6 +205,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 // Anular devuelve el stock y el dinero.
 func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) error {
 	var nota *int64
+	var devueltos productos
 	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		venta, err := bloquear(ctx, id)
 		if err != nil {
@@ -225,7 +232,8 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 		}
 
 		// Mismo orden de reservas que al vender: productos y luego caja.
-		if err := devolverStock(ctx, usuario, venta, motivo); err != nil {
+		devueltos, err = devolverStock(ctx, usuario, venta, motivo)
+		if err != nil {
 			return err
 		}
 		sale, err := caja.DevolverVenta(ctx, usuario, venta)
@@ -254,6 +262,9 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 	if err == nil && nota != nil {
 		comprobantes.IntentarEnvio(ctx, *nota)
 	}
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, devueltos)
+	}
 
 	return err
 }
@@ -278,7 +289,8 @@ func CotizarCorreccion(ctx context.Context, usuario *models.User, venta *models.
 
 // Editar corrige una venta ya cobrada.
 func Editar(ctx context.Context, usuario *models.User, id int64, c Correccion) error {
-	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+	var corregidos productos
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		venta, err := bloquear(ctx, id)
 		if err != nil {
 			return err
@@ -341,6 +353,7 @@ func Editar(ctx context.Context, usuario *models.User, id int64, c Correccion) e
 		if err := guardarStock(ctx, plan.productos, plan.tocados); err != nil {
 			return err
 		}
+		corregidos = plan.productos
 		if len(plan.quitadas) > 0 {
 			if _, err := inquilino.Consulta[models.Movimiento](ctx).WhereIn("id", plan.quitadas).
 				Update(ctx, db.Values{"reemplazado_el": ahora}); err != nil {
@@ -390,6 +403,11 @@ func Editar(ctx context.Context, usuario *models.User, id int64, c Correccion) e
 
 		return nil
 	})
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, corregidos)
+	}
+
+	return err
 }
 
 // Cómo quedaría la venta. Las líneas que siguen igual no se tocan; las quitadas
@@ -552,10 +570,10 @@ func devolver(ctx context.Context, usuario *models.User, lineas []models.Movimie
 	return filas
 }
 
-func devolverStock(ctx context.Context, usuario *models.User, venta *models.Venta, motivo string) error {
+func devolverStock(ctx context.Context, usuario *models.User, venta *models.Venta, motivo string) (productos, error) {
 	lineas, err := lineasDe(ctx, venta.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	todos := productos{}
 	ids := make([]int64, len(lineas))
@@ -563,14 +581,14 @@ func devolverStock(ctx context.Context, usuario *models.User, venta *models.Vent
 		ids[i] = linea.ProductoID
 	}
 	if err := cargar(ctx, todos, ids, true); err != nil {
-		return err
+		return nil, err
 	}
 	filas := devolver(ctx, usuario, lineas, todos, models.MovAnulacionVenta, motivo)
 	if err := guardarStock(ctx, todos, todos.ids()); err != nil {
-		return err
+		return nil, err
 	}
 
-	return crearLineas(ctx, filas)
+	return todos, crearLineas(ctx, filas)
 }
 
 func exigirPrecio(ctx context.Context, usuario *models.User, producto *models.Producto, linea models.Movimiento, precio float64) error {

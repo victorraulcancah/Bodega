@@ -51,9 +51,9 @@ type tienda struct {
 	arroz, galleta productoCreado
 }
 
-func abrirTienda(t *testing.T) *tienda {
+func abrirTienda(t *testing.T, opciones ...laraveltest.Option) *tienda {
 	t.Helper()
-	c := tests.New(t)
+	c := tests.New(t, opciones...)
 	// Siempre al mediodía: SQLite guarda en UTC y de noche ya sería mañana.
 	ahora := time.Now()
 	c.TravelTo(time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 12, 0, 0, 0, time.Local))

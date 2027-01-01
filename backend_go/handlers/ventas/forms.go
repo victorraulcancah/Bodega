@@ -109,8 +109,8 @@ type ClienteDeComprobante struct {
 
 func (f *ClienteDeComprobante) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.NumDoc, rule.Max(15)).Label("comprobante.cliente.num_doc"),
-		rule.Field(&f.Nombre, rule.Max(150)).Label("comprobante.cliente.nombre"),
+		rule.Field(&f.NumDoc, rule.Max(15)).Label("número de documento"),
+		rule.Field(&f.Nombre, rule.Max(150)).Label("nombre del cliente"),
 		rule.Field(&f.Direccion, rule.Max(255)).Label("comprobante.cliente.direccion"),
 	)
 }
@@ -126,7 +126,8 @@ type ComprobanteForm struct {
 func (f *ComprobanteForm) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
 		rule.Field(&f.Tipo, rule.Required, rule.In("boleta", "factura")),
-		rule.Field(&f.Vence, rule.DateFormat("2006-01-02"), rule.After(date.Today(r))),
+		rule.Field(&f.Vence, rule.DateFormat("2006-01-02"),
+			rule.Message(rule.After(date.Today(r)), "La fecha de pago debe ser posterior a hoy.")),
 	), nil
 }
 

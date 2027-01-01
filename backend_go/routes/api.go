@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/acceso"
+	"app/avisos"
 	"app/handlers/asistente"
 	"app/handlers/caja"
 	"app/handlers/clasificaciones"
@@ -24,6 +25,7 @@ import (
 	"app/handlers/reportes"
 	"app/handlers/roles"
 	"app/handlers/sesion"
+	"app/handlers/tiemporeal"
 	"app/handlers/usuarios"
 	"app/handlers/ventas"
 	"app/models"
@@ -37,7 +39,13 @@ func API(route *routing.Router, cfg *config.Config) {
 		route.Post("/auth/logout", sesion.Logout).Middleware(middleware.ThrottlePerMinute(30))
 
 		// Todo lo demás exige token y acceso vigente.
-		route.Middleware(auth.Via(acceso.Usuario), web.MiddlewareFunc(acceso.Vigente)).Group(func(route *routing.Router) {
+		canales := &routing.Channels{}
+		Channels(canales)
+		route.Middleware(auth.Via(acceso.Usuario), web.MiddlewareFunc(acceso.Vigente), web.MiddlewareFunc(avisos.Cambios)).Group(func(route *routing.Router) {
+			// Tiempo real: dónde conectarse y el permiso para el canal.
+			route.Get("/tiempo-real", tiemporeal.Show)
+			route.Post("/broadcasting/auth", canales.Authorize)
+
 			route.Get("/auth/me", sesion.Show)
 			route.Put("/auth/perfil", sesion.Update)
 			route.Put("/auth/password", sesion.Password).Middleware(middleware.ThrottlePerMinute(6))

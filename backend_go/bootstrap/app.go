@@ -42,10 +42,9 @@ func init() {
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Health:   "/up",
+			Web:    routes.Web,
+			API:    routes.API,
+			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			// El token ya va firmado: se lee tal cual, en las pantallas y en la API.
@@ -65,6 +64,11 @@ func Options() laravel.Options {
 		// Tablas propias: la "cache" que ya existe tiene otro formato.
 		Configure: func(cfg *config.Config, _ *config.Env) {
 			cfg.Cache.Table, cfg.Cache.LockTable = "go_cache", "go_cache_locks"
+
+			// Si el servidor de tiempo real no responde, no se debe demorar la venta.
+			reverb := cfg.Broadcasting.Connections["reverb"]
+			reverb.Timeout = 3 * time.Second
+			cfg.Broadcasting.Connections["reverb"] = reverb
 		},
 
 		Drivers:    []db.Driver{mysql.Driver, sqlite.Driver},

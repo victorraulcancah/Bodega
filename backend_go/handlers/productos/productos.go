@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/acceso"
+	"app/avisos"
 	"app/falla"
 	"app/inquilino"
 	"app/inventario"
@@ -231,6 +233,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	avisarStock(r, producto.ID)
+
 	return responder(r, producto.ID, nil).WithStatus(http.StatusCreated)
 }
 
@@ -290,6 +294,8 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	avisarStock(r, producto.ID)
 
 	return responder(r, producto.ID, nil)
 }
@@ -355,6 +361,8 @@ func Destroy(r *web.Request) *web.Response {
 		if err := model.Delete(r, producto); err != nil {
 			return web.Fail(err)
 		}
+		// Sin lista: las demás pantallas vuelven a pedir todo y deja de salir.
+		avisos.Stock(r, producto.EmpresaID)
 
 		return web.NoContent()
 	}
@@ -371,6 +379,8 @@ func Destroy(r *web.Request) *web.Response {
 		Update(r, db.Values{"codigo_barras": nil}); err != nil {
 		return web.Fail(err)
 	}
+
+	avisos.Stock(r, producto.EmpresaID)
 
 	return web.NoContent()
 }
@@ -411,6 +421,8 @@ func Precio(r *web.Request) *web.Response {
 		Update(r, db.Values{"precio_venta": inventario.Redondear(*form.PrecioVenta, 2)}); err != nil {
 		return web.Fail(err)
 	}
+
+	avisarStock(r, producto.ID)
 
 	return responder(r, producto.ID, nil)
 }
@@ -518,6 +530,8 @@ func Ajustar(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	avisarStock(r, original.ID)
 
 	return responder(r, original.ID, nil)
 }
@@ -813,4 +827,15 @@ func yaEsDe(r *web.Request, codigo string, p *models.Presentacion) (string, erro
 	}
 
 	return fmt.Sprintf("El código %s ya es de %s (%s).", codigo, producto.Nombre, p.Nombre), nil
+}
+
+// Con el stock como quedó; si no se puede leer, no se avisa.
+func avisarStock(r *web.Request, id int64) {
+	producto, err := inquilino.Buscar[models.Producto](r, id)
+	if err != nil {
+		slog.WarnContext(r, "No se pudo enviar el aviso en vivo", "producto_id", id, "error", err)
+
+		return
+	}
+	avisos.Stock(r, producto.EmpresaID, producto)
 }

@@ -15,6 +15,8 @@ import (
 
 var All = []laravel.Seeder{
 	{Name: "database", Run: superAdmin, WithoutEvents: true},
+	// Solo para desarrollar: db:seed demo
+	{Name: "demo", Run: demo},
 }
 
 // Crea la cuenta del administrador; si ya existe, no la toca.

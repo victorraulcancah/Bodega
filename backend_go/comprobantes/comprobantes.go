@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/acceso"
+	"app/avisos"
 	"app/facturacion"
 	"app/falla"
 	"app/inquilino"
@@ -224,8 +225,12 @@ func Enviar(ctx context.Context, id int64) error {
 		cdr := base64.StdEncoding.EncodeToString(r.CDR)
 		c.Cdr = &cdr
 	}
+	if err := model.Save(ctx, c); err != nil {
+		return err
+	}
+	avisos.Comprobante(ctx, c)
 
-	return model.Save(ctx, c)
+	return nil
 }
 
 // IntentarEnvio no deja que un fallo de SUNAT eche atrás lo ya guardado: queda

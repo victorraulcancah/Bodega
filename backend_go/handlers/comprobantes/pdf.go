@@ -21,7 +21,7 @@ func Formato(r *web.Request) (string, error) {
 		return f, nil
 	}
 
-	return "", falla.Campo("formato", "El campo formato seleccionado no es válido.")
+	return "", falla.Campo("formato", "El valor de formato no es válido.")
 }
 
 // NegocioDe es lo que encabeza los impresos de una bodega.

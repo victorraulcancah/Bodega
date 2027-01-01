@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/avisos"
 	"app/caja"
 	"app/contactos"
 	"app/falla"
@@ -289,6 +290,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		return 0, false, err
 	}
 
+	var ingresados productos
 	id, err := db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (int64, error) {
 		// El turno se toma antes que los productos, igual que al vender.
 		var turno *models.Caja
@@ -316,6 +318,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 			if err := guardar(ctx, todos); err != nil {
 				return 0, err
 			}
+			ingresados = todos
 		}
 		fecha := date.Now(ctx)
 
@@ -399,6 +402,10 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		}
 	}
 
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, ingresados)
+	}
+
 	return id, err == nil, err
 }
 
@@ -431,7 +438,8 @@ func numero(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // Recibir pone en el almacén lo que llegó. Sin llegadas, todo lo que faltaba.
 func Recibir(ctx context.Context, usuario *models.User, id int64, referencia string, llegadas []Llegada) error {
-	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+	var recibidos productos
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		compra, err := bloquear(ctx, id)
 		if err != nil {
 			return err
@@ -496,6 +504,7 @@ func Recibir(ctx context.Context, usuario *models.User, id int64, referencia str
 		if err := guardar(ctx, todos); err != nil {
 			return err
 		}
+		recibidos = todos
 		if err := movimientos(ctx, usuario, compra.ID, resultados); err != nil {
 			return err
 		}
@@ -514,6 +523,11 @@ func Recibir(ctx context.Context, usuario *models.User, id int64, referencia str
 
 		return model.Save(ctx, compra)
 	})
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, recibidos)
+	}
+
+	return err
 }
 
 // Finalizar cierra una compra que no va a llegar completa.
@@ -571,7 +585,8 @@ type LineaADevolver = models.LineaDevuelta
 
 // Devolver regresa mercadería al proveedor.
 func Devolver(ctx context.Context, usuario *models.User, id int64, referencia, motivo string, pedidas []LineaADevolver, reembolso *Reembolso) error {
-	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+	var devueltos productos
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		// El turno se toma antes que los productos, igual que al vender.
 		turno, err := turnoPara(ctx, usuario, reembolso)
 		if err != nil {
@@ -633,6 +648,7 @@ func Devolver(ctx context.Context, usuario *models.User, id int64, referencia, m
 		if err := guardar(ctx, tocados); err != nil {
 			return err
 		}
+		devueltos = tocados
 		for i := range filas {
 			if err := model.Create(ctx, &filas[i]); err != nil {
 				return err
@@ -651,6 +667,11 @@ func Devolver(ctx context.Context, usuario *models.User, id int64, referencia, m
 
 		return model.Save(ctx, compra)
 	})
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, devueltos)
+	}
+
+	return err
 }
 
 // Las líneas que entraron y sus productos, bloqueados.
@@ -789,7 +810,8 @@ func recibirPlata(ctx context.Context, usuario *models.User, monto float64, reem
 
 // Anular deshace una compra entera.
 func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) error {
-	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+	var retirados productos
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		compra, err := bloquear(ctx, id)
 		if err != nil {
 			return err
@@ -838,6 +860,7 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 		if err := guardar(ctx, todos); err != nil {
 			return err
 		}
+		retirados = todos
 		for i := range filas {
 			if err := model.Create(ctx, &filas[i]); err != nil {
 				return err
@@ -855,4 +878,9 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 
 		return model.Save(ctx, compra)
 	})
+	if err == nil {
+		avisos.StockDe(ctx, *usuario.EmpresaID, retirados)
+	}
+
+	return err
 }

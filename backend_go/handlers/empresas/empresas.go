@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/avisos"
 	"app/falla"
 	"app/models"
 	"app/plan"
@@ -398,6 +399,7 @@ func Estado(r *web.Request) *web.Response {
 		Update(r, db.Values{"estado": form.Estado}); err != nil {
 		return web.Fail(err)
 	}
+	avisos.Empresa(r, empresa.ID, form.Estado)
 
 	return responder(r, empresa.ID, false)
 }
@@ -459,6 +461,8 @@ func Renovar(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	avisos.Empresa(r, empresa.ID, empresa.Estado)
 
 	return respuesta.Data(presentarPeriodo(*nuevo)).WithStatus(http.StatusCreated)
 }

@@ -79,6 +79,9 @@ type ConfiguracionForm struct {
 	NombreComercial validation.Sometimes[*string] `json:"nombre_comercial"`
 	Direccion       string                        `json:"direccion"`
 	Ubigeo          string                        `json:"ubigeo"`
+	Departamento    *string                       `json:"departamento"`
+	Provincia       *string                       `json:"provincia"`
+	Distrito        *string                       `json:"distrito"`
 	UsuarioSol      *string                       `json:"usuario_sol"`
 	ClaveSol        *string                       `json:"clave_sol"`
 	Certificado     *web.Upload                   `json:"certificado"`
@@ -97,13 +100,17 @@ func (f *ConfiguracionForm) Rules(r *web.Request) (validation.Rules, error) {
 
 	return validation.For(f,
 		rule.Field(&f.RUC, rule.Digits(11)).Label("RUC"),
-		rule.Field(&f.RazonSocial, rule.Required, rule.Max(150)),
+		rule.Field(&f.RazonSocial, rule.Required, rule.Max(150)).Label("razón social"),
 		rule.Field(&f.NombreComercial, rule.Max(150)),
-		rule.Field(&f.Direccion, rule.Required, rule.Max(255)),
+		rule.Field(&f.Direccion, rule.Required, rule.Max(255)).Label("dirección"),
 		rule.Field(&f.Ubigeo, rule.Required, rule.Digits(6),
 			rule.When(!conocido, rule.Message(rule.Prohibited, "Elige el distrito de la lista."))),
-		rule.Field(&f.UsuarioSol, rule.When(nueva, rule.Required), rule.Max(20)),
-		rule.Field(&f.ClaveSol, rule.When(nueva, rule.Required), rule.Max(50)),
+		// Salen del distrito elegido: solo faltan si no se eligió uno de la lista.
+		rule.Field(&f.Departamento, rule.When(!conocido, rule.Required)),
+		rule.Field(&f.Provincia, rule.When(!conocido, rule.Required)),
+		rule.Field(&f.Distrito, rule.When(!conocido, rule.Required)),
+		rule.Field(&f.UsuarioSol, rule.When(nueva, rule.Required), rule.Max(20)).Label("usuario SOL"),
+		rule.Field(&f.ClaveSol, rule.When(nueva, rule.Required), rule.Max(50)).Label("clave SOL"),
 		rule.Field(&f.Certificado, rule.When(nueva, rule.Required), rule.Max(facturacion.TamanoMaximoKB)),
 		rule.Field(&f.Entorno, rule.Required, rule.In("beta", "produccion")),
 	), nil

@@ -14,6 +14,8 @@ type Services struct {
 	Sesiones   jwt.Firmador
 	SuperAdmin SuperAdmin
 	Apisperu   Apisperu
+	// Con esta clave entran el dueño y el vendedor de la bodega de prueba.
+	DemoPassword string
 }
 
 // Apisperu es la consulta de RUC y DNI. La clave vive solo en el servidor.
@@ -34,6 +36,7 @@ func New(env *config.Env, app *laravel.App) Services {
 			URL:   env.String("APISPERU_URL", "https://dniruc.apisperu.com/api/v1"),
 			Token: env.String("APISPERU_TOKEN", ""),
 		},
+		DemoPassword: env.String("DEMO_PASSWORD", env.String("SUPERADMIN_PASSWORD", "")),
 		SuperAdmin: SuperAdmin{
 			Nombre:   env.String("SUPERADMIN_NAME", "Super Admin"),
 			Email:    env.String("SUPERADMIN_EMAIL", ""),

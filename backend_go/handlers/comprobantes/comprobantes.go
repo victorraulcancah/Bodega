@@ -87,7 +87,7 @@ type comprobante struct {
 	Totales        totales              `json:"totales"`
 	FormaPago      string               `json:"forma_pago"`
 	Cuotas         *[]facturacion.Cuota `json:"cuotas"`
-	Afectado       **afectado           `json:"afectado,omitempty"`
+	Afectado       *afectado            `json:"afectado"`
 	Detalles       *[]linea             `json:"detalles,omitempty"`
 	Sunat          sunat                `json:"sunat"`
 	Hash           **string             `json:"hash,omitempty"`
@@ -119,7 +119,7 @@ func fila(c models.Comprobante) comprobante {
 	if c.Afectado != nil {
 		corregido = &afectado{c.Afectado.ID, c.Afectado.NumeroCompleto(), c.MotivoCodigo, c.MotivoDescripcion}
 	}
-	p.Afectado = &corregido
+	p.Afectado = corregido
 
 	return p
 }
@@ -184,44 +184,57 @@ func Catalogos(r *web.Request) *web.Response {
 	return respuesta.Data(catalogo{s, facturacion.MotivosCredito, facturacion.MotivosDebito, facturacion.BoletaExigeClienteDesde})
 }
 
-type filtros struct {
-	Tipo      string    `query:"tipo"`
-	Estado    string    `query:"estado"`
-	Desde     date.Date `query:"desde"`
-	Hasta     date.Date `query:"hasta"`
-	Buscar    string    `query:"buscar"`
-	PorPagina int       `query:"por_pagina"`
+// Filtro son los del listado.
+type Filtro struct {
+	Tipo      *string `json:"tipo"`
+	Estado    *string `json:"estado"`
+	Desde     *string `json:"desde"`
+	Hasta     *string `json:"hasta"`
+	Buscar    *string `json:"buscar"`
+	PorPagina *int    `json:"por_pagina"`
+}
+
+func (f *Filtro) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Tipo, rule.In("factura", "boleta", "nota_credito", "nota_debito")),
+		rule.Field(&f.Estado, rule.In(facturacion.Pendiente, facturacion.Aceptado, facturacion.Observado,
+			facturacion.Rechazado, facturacion.ConError)),
+		rule.Field(&f.Desde, rule.DateFormat("2006-01-02")),
+		rule.Field(&f.Hasta, rule.DateFormat("2006-01-02")),
+		rule.Field(&f.Buscar, rule.Max(100)),
+		rule.Field(&f.PorPagina, rule.Between(1, 100)).Label("por pagina"),
+	)
 }
 
 func Index(r *web.Request) *web.Response {
-	f, err := respuesta.Filtros[filtros](r)
+	f, err := respuesta.Filtros[Filtro](r)
 	if err != nil {
 		return web.Fail(err)
 	}
 	// With va antes que Select, que devuelve la consulta sin modelo.
 	q := inquilino.Consulta[models.Comprobante](r).With("afectado")
-	if tipo, ok := facturacion.TipoPorClave[f.Tipo]; ok {
+	if tipo, ok := facturacion.TipoPorClave[texto(f.Tipo)]; ok {
 		q = q.WhereEq("tipo_doc", tipo)
 	}
-	if f.Estado != "" {
-		q = q.WhereEq("estado", f.Estado)
+	if estado := texto(f.Estado); estado != "" {
+		q = q.WhereEq("estado", estado)
 	}
-	if !f.Desde.IsZero() {
-		q = q.Where("fecha_emision", ">=", f.Desde.String()+" 00:00:00")
+	if dia := texto(f.Desde); dia != "" {
+		q = q.Where("fecha_emision", ">=", dia+" 00:00:00")
 	}
-	if !f.Hasta.IsZero() {
-		q = q.Where("fecha_emision", "<=", f.Hasta.String()+" 23:59:59")
+	if dia := texto(f.Hasta); dia != "" {
+		q = q.Where("fecha_emision", "<=", dia+" 23:59:59")
 	}
-	if buscado := strings.TrimSpace(f.Buscar); buscado != "" {
+	if buscado := strings.TrimSpace(texto(f.Buscar)); buscado != "" {
 		como := "%" + buscado + "%"
 		q = q.WhereGroup(func(w *model.Builder[models.Comprobante]) *model.Builder[models.Comprobante] {
 			return w.Where("cliente_nombre", "like", como).OrWhere("cliente_num_doc", "like", como).
 				OrWhereRaw("CONCAT(serie, '-', numero) like ?", como)
 		})
 	}
-	por := f.PorPagina
-	if por < 1 || por > 100 {
-		por = 20
+	por := 20
+	if f.PorPagina != nil {
+		por = *f.PorPagina
 	}
 	pagina, err := q.OrderByDesc("id").Paginate(r, r.Page(por))
 	if err != nil {
@@ -257,8 +270,8 @@ type ClienteForm struct {
 
 func (f *ClienteForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.TipoDoc, rule.In("0", "1", "4", "6", "7")).Label("cliente.tipo_doc"),
-		rule.Field(&f.NumDoc, rule.Max(15)).Label("cliente.num_doc"),
+		rule.Field(&f.TipoDoc, rule.In("0", "1", "4", "6", "7")).Label("cliente.tipo doc"),
+		rule.Field(&f.NumDoc, rule.Max(15)).Label("cliente.num doc"),
 		rule.Field(&f.Nombre, rule.Max(150)).Label("cliente.nombre"),
 		rule.Field(&f.Direccion, rule.Max(255)).Label("cliente.direccion"),
 	)
@@ -348,13 +361,17 @@ func (f *EmitirForm) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
 		rule.Field(&f.Tipo, rule.Required, rule.In("factura", "boleta")),
 		rule.Field(&f.Serie, rule.Size(4)),
-		rule.Field(&f.ReferenciaExterna, rule.Max(64)).Label("referencia externa"),
-		rule.Field(&f.FechaEmision, rule.DateFormat("2006-01-02"), rule.BeforeOrEqual(date.Today(r))),
+		rule.Field(&f.ReferenciaExterna, rule.Max(64)).Label("referencia"),
+		rule.Field(&f.FechaEmision, rule.DateFormat("2006-01-02"), noFutura(r)),
 		rule.Field(&f.Moneda, rule.In("PEN", "USD")),
 		rule.Field(&f.FormaPago, rule.In("contado", "credito")),
 		rule.Field(&f.Cuotas, rule.When(texto(f.FormaPago) == "credito", rule.Required), rule.Max(36)),
-		rule.Field(&f.Detalles, rule.Required, rule.Max(200)),
+		rule.Field(&f.Detalles, rule.Required, rule.Max(200)).Label("detalle"),
 	), nil
+}
+
+func noFutura(r *web.Request) validation.Rule {
+	return rule.Message(rule.BeforeOrEqual(date.Today(r)), "El campo fecha emision no puede ser posterior a hoy.")
 }
 
 // Store responde 201 si se emitió y 200 si la referencia ya existía.
@@ -398,10 +415,10 @@ func (f *NotaForm) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.MotivoCodigo, rule.Required, rule.Size(2)),
 		rule.Field(&f.MotivoDescripcion, rule.Max(250)),
 		rule.Field(&f.Serie, rule.Size(4)),
-		rule.Field(&f.ReferenciaExterna, rule.Max(64)).Label("referencia externa"),
-		rule.Field(&f.FechaEmision, rule.DateFormat("2006-01-02"), rule.BeforeOrEqual(date.Today(r))),
+		rule.Field(&f.ReferenciaExterna, rule.Max(64)).Label("referencia"),
+		rule.Field(&f.FechaEmision, rule.DateFormat("2006-01-02"), noFutura(r)),
 		// Se puede omitir en una anulación o devolución total.
-		rule.Field(&f.Detalles, rule.Max(200)),
+		rule.Field(&f.Detalles, rule.Max(200)).Label("detalle"),
 	), nil
 }
 
@@ -411,7 +428,7 @@ func StoreNota(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if form.Detalles != nil && len(form.Detalles) == 0 {
-		return web.Fail(falla.Campo("detalles", "El campo detalles debe tener al menos 1 elementos."))
+		return web.Fail(falla.Campo("detalles", "El campo detalle debe tener al menos 1 elementos."))
 	}
 
 	return emitido(r)(comprobantes.EmitirNota(r, models.CurrentUser(r), comprobantes.Pedido{
