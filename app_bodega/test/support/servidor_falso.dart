@@ -385,6 +385,16 @@ class ServidorFalso {
     );
     pedidos.add(pedido);
 
+    // Como el servidor: estas listas no dan más de 100 por página.
+    final porPagina = int.tryParse(pedido.consulta['por_pagina'] ?? '');
+    if (porPagina != null &&
+        porPagina > 100 &&
+        const ['ventas', 'compras', 'comprobantes', 'cajas'].contains(ruta)) {
+      return json({
+        'message': 'El campo por pagina debe estar entre 1 y 100.',
+      }, 422);
+    }
+
     final propia = respuestas['${pedido.metodo} $ruta'];
     return propia != null ? propia(pedido) : _responder(pedido);
   });
@@ -736,7 +746,8 @@ class ServidorFalso {
       return json({'data': compra});
     }
 
-    if (RegExp(r'^compras/\d+/(finalizar|devolver|reembolso)$').hasMatch(ruta)) {
+    if (RegExp(r'^compras/\d+/(finalizar|devolver|reembolso)$')
+        .hasMatch(ruta)) {
       final compra = compras.firstWhere((c) => c['id'] == numero(1));
       if (ruta.endsWith('finalizar')) {
         compra['por_recibir'] = null;
@@ -837,32 +848,37 @@ class ServidorFalso {
   }
 
   /// Un DNI y un RUC conocidos; los demás no existen.
-  Json _asistente(Map<String, String> consulta) => switch (consulta['pregunta']) {
-    '' => {
-      'texto': '¡Hola! Toca una pregunta o escríbeme.',
-      'sugerencias': ['Ventas de hoy', '¿Cuánto hay en caja?', 'Crear un producto'],
-      'ir': null,
-      'muestrame': null,
-    },
-    'Crear un producto' => {
-      'texto': '**Crear un producto**\n1. Entra a **Productos**.',
-      'sugerencias': ['¿Cómo se hace?'],
-      'ir': 'productos',
-      'muestrame': 'Crear un producto',
-    },
-    '¿Cuánto hay en caja?' => {
-      'texto': 'La caja está **cerrada**.',
-      'sugerencias': ['Abrir la caja'],
-      'ir': 'caja',
-      'muestrame': null,
-    },
-    final pregunta => {
-      'texto': 'Me preguntaste: $pregunta',
-      'sugerencias': <String>[],
-      'ir': null,
-      'muestrame': null,
-    },
-  };
+  Json _asistente(Map<String, String> consulta) =>
+      switch (consulta['pregunta']) {
+        '' => {
+          'texto': '¡Hola! Toca una pregunta o escríbeme.',
+          'sugerencias': [
+            'Ventas de hoy',
+            '¿Cuánto hay en caja?',
+            'Crear un producto',
+          ],
+          'ir': null,
+          'muestrame': null,
+        },
+        'Crear un producto' => {
+          'texto': '**Crear un producto**\n1. Entra a **Productos**.',
+          'sugerencias': ['¿Cómo se hace?'],
+          'ir': 'productos',
+          'muestrame': 'Crear un producto',
+        },
+        '¿Cuánto hay en caja?' => {
+          'texto': 'La caja está **cerrada**.',
+          'sugerencias': ['Abrir la caja'],
+          'ir': 'caja',
+          'muestrame': null,
+        },
+        final pregunta => {
+          'texto': 'Me preguntaste: $pregunta',
+          'sugerencias': <String>[],
+          'ir': null,
+          'muestrame': null,
+        },
+      };
 
   http.Response _documento(String numero) => switch (numero) {
     '00000001' => json({
