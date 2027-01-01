@@ -1,0 +1,39 @@
+package services
+
+import (
+	"context"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+
+	"app/jwt"
+)
+
+type Services struct {
+	Sesiones   jwt.Firmador
+	SuperAdmin SuperAdmin
+}
+
+// SuperAdmin es la cuenta que crea el seeder.
+type SuperAdmin struct{ Nombre, Email, Password string }
+
+func New(env *config.Env, app *laravel.App) Services {
+	return Services{
+		Sesiones: jwt.Firmador{
+			Secreto:   env.String("JWT_SECRET", ""),
+			Emisor:    env.String("APP_URL", ""),
+			TTL:       time.Duration(env.Int("JWT_TTL", 60)) * time.Minute,
+			Renovable: time.Duration(env.Int("JWT_REFRESH_TTL", 20160)) * time.Minute,
+		},
+		SuperAdmin: SuperAdmin{
+			Nombre:   env.String("SUPERADMIN_NAME", "Super Admin"),
+			Email:    env.String("SUPERADMIN_EMAIL", ""),
+			Password: env.String("SUPERADMIN_PASSWORD", ""),
+		},
+	}
+}
+
+func From(ctx context.Context) *Services {
+	return laravel.ServicesOf[*Services](ctx)
+}

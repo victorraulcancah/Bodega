@@ -1,0 +1,92 @@
+package bootstrap
+
+import (
+	"net/http"
+	"time"
+	_ "time/tzdata"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"app/commands"
+	"app/database/migrations"
+	"app/database/schema"
+	"app/database/seeders"
+	"app/falla"
+	"app/jobs"
+	"app/lang"
+	"app/listeners"
+	"app/models"
+	"app/resources"
+	"app/routes"
+	"app/services"
+)
+
+// Las fechas se guardan y se muestran con la hora de Perú, como en Laravel.
+func init() {
+	lima, err := time.LoadLocation("America/Lima")
+	if err != nil {
+		panic(err)
+	}
+	time.Local = lima
+}
+
+func Options() laravel.Options {
+	return laravel.Options{
+		Routes: laravel.Routes{
+			Web:      routes.Web,
+			API:      routes.API,
+			Channels: routes.Channels,
+			Health:   "/up",
+		},
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Web.Append(auth.Session[models.User]{})
+
+			m.Web.Append(inertia.Middleware{
+				Share:     share,
+				ErrorPage: "Error",
+			})
+		},
+		Views:        resources.Views,
+		Translations: lang.Files,
+		Errors:       web.Errors{Respond: comoLaravel},
+
+		Drivers:    []db.Driver{mysql.Driver, sqlite.Driver},
+		Migrations: migrations.All,
+		Schema:     schema.Dumps,
+		Seeders:    seeders.All,
+
+		Commands:  commands.All,
+		Schedule:  commands.Schedule,
+		Listeners: listeners.All,
+		Jobs:      jobs.All,
+
+		Services: laravel.BuildServices(services.New),
+	}
+}
+
+func share(r *web.Request) (inertia.Props, error) {
+	return inertia.Props{
+		"name":   config.From(r).App.Name,
+		"status": r.Session().Get("status"),
+	}, nil
+}
+
+// comoLaravel deja los mensajes de error iguales a los que la app ya conoce.
+func comoLaravel(_ *web.Request, res *web.Response, err error) *web.Response {
+	mensaje := map[int]string{
+		http.StatusUnauthorized:    "Unauthenticated.",
+		http.StatusTooManyRequests: "Too Many Attempts.",
+	}[res.Status]
+	if mensaje == "" || falla.Es(err) {
+		return res
+	}
+
+	return res.WithBody(web.JSON(map[string]string{"message": mensaje}))
+}
