@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/network/api_exception.dart';
+import '../../core/paginas.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/gestion.dart';
 import '../../domain/repositories/compras_repository.dart';
@@ -8,11 +10,12 @@ import '../../domain/repositories/medios_pago_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
+import '../widgets/aviso.dart';
 import '../widgets/compra_hojas.dart';
-import '../widgets/datos_remotos.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/fila_movimiento.dart';
 import '../widgets/filtros.dart';
+import '../widgets/paginas.dart';
 import '../widgets/periodo.dart';
 
 final _fecha = DateFormat('dd/MM/yyyy · HH:mm');
@@ -52,9 +55,6 @@ class _ComprasPageState extends State<ComprasPage> {
   Periodo _periodo = Periodo.semana;
   String _busqueda = '';
 
-  /// Lo comprado en lo que se está viendo, para la hoja de resumen.
-  List<Compra> _vistas = const [];
-
   /// Cambia para volver a pedir la lista.
   int _version = 0;
 
@@ -75,9 +75,33 @@ class _ComprasPageState extends State<ComprasPage> {
     if (nuevo != null && mounted) setState(() => _periodo = nuevo);
   }
 
-  /// Cuánto se compró en lo que se está viendo; lo anulado no se suma.
-  Future<void> _verResumen() {
-    final vigentes = _vistas.where((c) => c.anulada == null).toList();
+  /// Las de todo el periodo, no solo las que ya se bajaron.
+  Future<List<Compra>> _todas() async {
+    final compras = <Compra>[];
+    var pagina = 1;
+    List<Compra> filas;
+    do {
+      filas = await widget.compras.listar(
+        _periodo.desde,
+        _periodo.hasta,
+        pagina: pagina++,
+      );
+      compras.addAll(filas);
+    } while (filas.length >= filasPorPagina);
+    return compras;
+  }
+
+  /// Cuánto se compró en el periodo; lo anulado no se suma.
+  Future<void> _verResumen() async {
+    final List<Compra> todas;
+    try {
+      todas = await _todas();
+    } on ApiException catch (e) {
+      if (mounted) avisar(context, e.mensaje);
+      return;
+    }
+    if (!mounted) return;
+    final vigentes = todas.where((c) => c.anulada == null).toList();
     final alCredito = vigentes.where((c) => c.deuda != null).length;
 
     return abrirResumen(
@@ -151,12 +175,16 @@ class _ComprasPageState extends State<ComprasPage> {
               ),
             ),
             Expanded(
-              child: DatosRemotos<List<Compra>>(
+              child: DatosPorPaginas<Compra>(
                 key: ValueKey('$_periodo-$_version'),
-                cargar: () =>
-                    widget.compras.listar(_periodo.desde, _periodo.hasta),
-                builder: (context, todas, recargar) {
-                  _vistas = todas;
+                pedir: (pagina) => widget.compras.listar(
+                  _periodo.desde,
+                  _periodo.hasta,
+                  pagina: pagina,
+                ),
+                id: (compra) => compra.id,
+                todo: _busqueda.trim().isNotEmpty,
+                builder: (context, todas, recargar, pie) {
                   final compras = todas.where(_coincide).toList();
 
                   return RefreshIndicator(
@@ -213,6 +241,7 @@ class _ComprasPageState extends State<ComprasPage> {
                               ),
                             ),
                           ),
+                        ?pie,
                       ],
                     ),
                   );

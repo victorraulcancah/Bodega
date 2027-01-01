@@ -44,6 +44,20 @@ Después, en el teléfono:
 2. Hacer una venta y ver que otro teléfono se actualiza solo.
 3. Emitir una boleta. **La facturación de Go no se ha probado contra la SUNAT.**
 
+## Redis (cuando haga falta)
+
+El resumen ya se guarda en caché y se renueva con cada cambio de la bodega; por defecto en la base
+de datos. Con muchas bodegas, pasarlo a Redis es instalarlo y cambiar una línea:
+
+```bash
+apt install -y redis-server
+sed -i 's/^CACHE_STORE=.*/CACHE_STORE=redis/' /var/www/bodega/backend_go/.env
+systemctl restart casero
+```
+
+Desde entonces Redis tiene que estar encendido: ahí quedan también los límites de intentos de
+ingreso. Para volver, `CACHE_STORE=database`.
+
 ## Volver a PHP
 
 ```bash

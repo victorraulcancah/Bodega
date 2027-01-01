@@ -1,4 +1,5 @@
 import '../../core/network/api_client.dart';
+import '../../core/paginas.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/cotizacion.dart';
@@ -58,22 +59,25 @@ class ComprasApi implements ComprasRepository {
   }
 
   @override
-  Future<List<Compra>> listar(DateTime desde, DateTime hasta) async {
+  Future<List<Compra>> listar(
+    DateTime desde,
+    DateTime hasta, {
+    int pagina = 1,
+  }) async {
     final respuesta = await _api.obtener('compras', {
       'desde': fechaApi(desde),
       'hasta': fechaApi(hasta),
-      'por_pagina': '100',
+      'por_pagina': '$filasPorPagina',
+      'page': '$pagina',
     });
     return lista(respuesta['data']).map(compraDe).toList();
   }
 
   @override
   Future<List<Compra>> pendientes() async {
-    final respuesta = await _api.obtener('compras', {
-      'por_recibir': '1',
-      'por_pagina': '100',
-    });
-    return lista(respuesta['data']).map(compraDe).toList();
+    // Las que faltan recibir se necesitan todas.
+    final filas = await _api.obtenerTodo('compras', {'por_recibir': '1'});
+    return filas.map(compraDe).toList();
   }
 
   @override
@@ -84,7 +88,8 @@ class ComprasApi implements ComprasRepository {
   }) => _cambiarStock('compras/$id/recibir', {
     'referencia_externa': referencia,
     'lineas': [
-      for (final l in cantidades.entries) {'indice': l.key, 'cantidad': l.value},
+      for (final l in cantidades.entries)
+        {'indice': l.key, 'cantidad': l.value},
     ],
   });
 
@@ -106,7 +111,8 @@ class ComprasApi implements ComprasRepository {
     'referencia_externa': referencia,
     'motivo': motivo,
     'lineas': [
-      for (final l in cantidades.entries) {'linea_id': l.key, 'cantidad': l.value},
+      for (final l in cantidades.entries)
+        {'linea_id': l.key, 'cantidad': l.value},
     ],
   });
 

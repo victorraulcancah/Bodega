@@ -9,9 +9,9 @@ import '../../domain/repositories/ventas_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
 import '../modules/boton_acciones.dart';
-import '../widgets/datos_remotos.dart';
 import '../widgets/estado_carga.dart';
 import '../widgets/filtros.dart';
+import '../widgets/paginas.dart';
 import '../widgets/periodo.dart';
 import 'nota_venta_page.dart';
 
@@ -61,6 +61,9 @@ class _VentasPageState extends State<VentasPage> {
 
   /// Cambia para volver a pedir las de otros días.
   int _version = 0;
+
+  /// El total de un periodo de días lo dice el servidor con la primera página.
+  ResumenVentas _resumenDias = const ResumenVentas();
 
   VentasRepository get _ventas => widget.ventas;
 
@@ -157,6 +160,7 @@ class _VentasPageState extends State<VentasPage> {
     ResumenVentas resumen, {
     required Future<void> Function() recargar,
     bool cargando = false,
+    Widget? pie,
   }) {
     final lista = todas.where(_coincide).toList();
     _resumenVisto = resumen;
@@ -191,6 +195,7 @@ class _VentasPageState extends State<VentasPage> {
                 abrir: () => _ver(venta),
               ),
             ),
+          ?pie,
         ],
       ),
     );
@@ -232,22 +237,39 @@ class _VentasPageState extends State<VentasPage> {
                             onReintentar: _ventas.cargar,
                           );
                         }
-                        return _lista(
-                          lista,
-                          _ventas.resumen,
-                          recargar: _ventas.cargar,
-                          cargando: _ventas.cargando,
+                        return AlLlegarAlFinal(
+                          hayMas: _ventas.hayMas,
+                          // Al buscar se miran todas, no solo las primeras.
+                          todo: _busqueda.trim().isNotEmpty,
+                          cargarMas: _ventas.cargarMas,
+                          builder: (context, pie) => _lista(
+                            lista,
+                            _ventas.resumen,
+                            recargar: _ventas.cargar,
+                            cargando: _ventas.cargando,
+                            pie: pie,
+                          ),
                         );
                       },
                     )
-                  : DatosRemotos<({List<Venta> ventas, ResumenVentas resumen})>(
+                  : DatosPorPaginas<Venta>(
                       key: ValueKey('$_periodo-$_version'),
-                      cargar: () =>
-                          _ventas.listar(_periodo.desde, _periodo.hasta),
-                      builder: (context, datos, recargar) => _lista(
-                        datos.ventas,
-                        datos.resumen,
+                      pedir: (pagina) async {
+                        final datos = await _ventas.listar(
+                          _periodo.desde,
+                          _periodo.hasta,
+                          pagina: pagina,
+                        );
+                        if (pagina == 1) _resumenDias = datos.resumen;
+                        return datos.ventas;
+                      },
+                      id: (venta) => venta.id,
+                      todo: _busqueda.trim().isNotEmpty,
+                      builder: (context, ventas, recargar, pie) => _lista(
+                        ventas,
+                        _resumenDias,
                         recargar: recargar,
+                        pie: pie,
                       ),
                     ),
             ),

@@ -2,8 +2,10 @@ package tests
 
 import (
 	"cmp"
+	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"go.laravel.com/laraveltest"
 
@@ -23,16 +25,18 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"APP_DEBUG":            "true",
 			"BCRYPT_ROUNDS":        "4",
 			"BROADCAST_CONNECTION": "discard",
-			"CACHE_STORE":          "database",
-			"FEATURE_STORE":        "memory",
-			"INERTIA_SSR":          "false",
-			"MAIL_MAILER":          "log",
-			"OTEL_SDK_DISABLED":    "true",
-			"QUEUE_CONNECTION":     "sync",
-			"SEARCH_ENGINE":        "database",
-			"SESSION_DRIVER":       "memory",
-			"SMS_SENDER":           "log",
-			"WORKFLOW_STORE":       "memory",
+			// Para probar contra Redis: TEST_CACHE_STORE=redis. Cada prueba con sus claves.
+			"CACHE_STORE":       cmp.Or(os.Getenv("TEST_CACHE_STORE"), "database"),
+			"CACHE_PREFIX":      fmt.Sprintf("prueba%d_", time.Now().UnixNano()),
+			"FEATURE_STORE":     "memory",
+			"INERTIA_SSR":       "false",
+			"MAIL_MAILER":       "log",
+			"OTEL_SDK_DISABLED": "true",
+			"QUEUE_CONNECTION":  "sync",
+			"SEARCH_ENGINE":     "database",
+			"SESSION_DRIVER":    "memory",
+			"SMS_SENDER":        "log",
+			"WORKFLOW_STORE":    "memory",
 		}),
 		laraveltest.RefreshDatabase,
 	}, with...)

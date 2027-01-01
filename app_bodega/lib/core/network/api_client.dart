@@ -87,6 +87,27 @@ class ApiClient {
   Future<Json> obtener(String ruta, [Map<String, String>? consulta]) =>
       _pedir('GET', ruta, consulta: consulta);
 
+  /// Todas las filas de una lista que llega por páginas, para lo que se
+  /// necesita completo (productos, clientes).
+  Future<List<Json>> obtenerTodo(
+    String ruta, [
+    Map<String, String> consulta = const {},
+  ]) async {
+    final filas = <Json>[];
+    var pagina = 1;
+    var ultima = 1;
+    do {
+      final respuesta = await obtener(ruta, {
+        ...consulta,
+        'por_pagina': '200',
+        'page': '$pagina',
+      });
+      filas.addAll((respuesta['data'] as List).cast<Json>());
+      ultima = (respuesta['meta'] as Json?)?['last_page'] as int? ?? 1;
+    } while (pagina++ < ultima);
+    return filas;
+  }
+
   /// Con [espera] para lo que demora más de lo normal.
   Future<Json> enviar(String ruta, Object cuerpo, {Duration? espera}) =>
       _pedir('POST', ruta, cuerpo: cuerpo, espera: espera);

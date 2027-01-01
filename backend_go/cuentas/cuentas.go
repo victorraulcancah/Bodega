@@ -305,6 +305,25 @@ func Pendientes(ctx context.Context, tipo string) (*Resumen, error) {
 	return resumen, err
 }
 
+// Total es lo que falta cobrar o pagar en la bodega, sumado por la base de datos.
+func Total(ctx context.Context, empresa int64, tipo string) (float64, error) {
+	consulta := db.Table("ventas").WhereEq("empresa_id", empresa).
+		WhereEq("medio_pago_tipo", models.Credito).WhereNull("anulada_el").
+		WhereRaw("total > " + abonadoVenta + " + 0.001").
+		SelectRaw("COALESCE(SUM(total - " + abonadoVenta + "), 0) total")
+	if tipo == models.AbonoPago {
+		consulta = db.Table("deudas").WhereEq("empresa_id", empresa).WhereNull("anulada_el").
+			WhereRaw("monto > " + abonadoDeuda + " + 0.001").
+			SelectRaw("COALESCE(SUM(monto - " + abonadoDeuda + "), 0) total")
+	}
+	filas, err := consulta.Get[struct{ Total float64 }](ctx)
+	if err != nil || len(filas) == 0 {
+		return 0, err
+	}
+
+	return inventario.Redondear(filas[0].Total, 2), nil
+}
+
 // Saldadas es lo último que se terminó de pagar.
 func Saldadas(ctx context.Context, tipo string) (*Resumen, error) {
 	var lista []Documento

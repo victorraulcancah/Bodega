@@ -12,6 +12,7 @@ import (
 	"app/caja"
 	"app/cuentas"
 	"app/inventario"
+	"app/memoria"
 	"app/models"
 )
 
@@ -174,10 +175,75 @@ type Resumen struct {
 	MasVendido *[]MasVendido  `json:"mas_vendidos"`
 }
 
-// Del es el resumen de hoy para ese usuario.
+// cifras es todo lo del resumen, sin mirar permisos: es igual para todos en la
+// bodega y así se calcula una sola vez.
+type cifras struct {
+	Ventas    Totales       `json:"ventas"`
+	Compras   float64       `json:"compras"`
+	EnCaja    *float64      `json:"en_caja"`
+	PorCobrar float64       `json:"por_cobrar"`
+	PorPagar  float64       `json:"por_pagar"`
+	Semana    []DiaDeSemana `json:"semana"`
+	Vendidos  []MasVendido  `json:"vendidos"`
+}
+
+func calcular(ctx context.Context, usuario *models.User, hoy date.Date) (cifras, error) {
+	desde, hasta := hoy.AddDays(-6).String(), hoy.String()
+	var c cifras
+	var err error
+	if c.Ventas, err = Ventas(ctx, hasta, hasta); err != nil {
+		return c, err
+	}
+	if c.Compras, err = Compras(ctx, hasta, hasta); err != nil {
+		return c, err
+	}
+	estado, err := caja.Actual(ctx, usuario)
+	if err != nil {
+		return c, err
+	}
+	if estado != nil {
+		c.EnCaja = &estado.Esperado
+	}
+	if c.PorCobrar, err = cuentas.Total(ctx, *usuario.EmpresaID, models.AbonoCobro); err != nil {
+		return c, err
+	}
+	if c.PorPagar, err = cuentas.Total(ctx, *usuario.EmpresaID, models.AbonoPago); err != nil {
+		return c, err
+	}
+
+	// Los siete días, también los que no vendieron.
+	dias, err := VentasPorDia(ctx, desde, hasta)
+	if err != nil {
+		return c, err
+	}
+	totales := map[string]float64{}
+	for _, d := range dias {
+		totales[d.Fecha] = d.Total
+	}
+	c.Semana = []DiaDeSemana{}
+	for atras := 6; atras >= 0; atras-- {
+		fecha := hoy.AddDays(-atras).String()
+		c.Semana = append(c.Semana, DiaDeSemana{fecha, totales[fecha]})
+	}
+	productos, err := VentasPorProducto(ctx, desde, hasta, "importe", 5)
+	c.Vendidos = []MasVendido{}
+	for _, p := range productos {
+		c.Vendidos = append(c.Vendidos, MasVendido{p.Producto, p.UnidadBase, p.Unidades, p.Importe})
+	}
+
+	return c, err
+}
+
+// Del es el resumen de hoy para ese usuario: las cifras de la bodega, guardadas
+// hasta que algo cambie, y de ellas solo lo que puede ver.
 func Del(ctx context.Context, usuario *models.User) (*Resumen, error) {
 	hoy := date.Today(ctx)
-	desde, hasta := hoy.AddDays(-6).String(), hoy.String()
+	c, err := memoria.Recordar(ctx, *usuario.EmpresaID, "resumen:"+hoy.String(), func(ctx context.Context) (cifras, error) {
+		return calcular(ctx, usuario, hoy)
+	})
+	if err != nil {
+		return nil, err
+	}
 	var fallo error
 	puede := func(permiso string) bool {
 		si, err := acceso.Puede(ctx, usuario, permiso)
@@ -189,73 +255,25 @@ func Del(ctx context.Context, usuario *models.User) (*Resumen, error) {
 	}
 
 	r := &Resumen{}
-	ventas, err := Ventas(ctx, hasta, hasta)
-	if err != nil {
-		return nil, err
-	}
-	verVentas := puede("ventas.ver")
-	if verVentas {
-		r.VentasHoy, r.CantidadVentasHoy = &ventas.Total, &ventas.Cantidad
+	if puede("ventas.ver") {
+		r.VentasHoy, r.CantidadVentasHoy = &c.Ventas.Total, &c.Ventas.Cantidad
+		r.Semana, r.MasVendido = &c.Semana, &c.Vendidos
 	}
 	if puede("ganancias.ver") {
-		r.GananciaHoy = &ventas.Ganancia
+		r.GananciaHoy = &c.Ventas.Ganancia
 	}
 	if puede("compras.ver") {
-		total, err := Compras(ctx, hasta, hasta)
-		if err != nil {
-			return nil, err
-		}
-		r.ComprasHoy = &total
+		r.ComprasHoy = &c.Compras
 	}
 	if puede("caja.ver") {
-		estado, err := caja.Actual(ctx, usuario)
-		if err != nil {
-			return nil, err
-		}
-		if estado != nil {
-			r.EnCaja = &estado.Esperado
-		}
+		r.EnCaja = c.EnCaja
 	}
-	for _, cuenta := range []struct {
-		permiso, tipo string
-		destino       **float64
-	}{
-		{"cuentas-por-cobrar.ver", models.AbonoCobro, &r.PorCobrar},
-		{"cuentas-por-pagar.ver", models.AbonoPago, &r.PorPagar},
-	} {
-		if !puede(cuenta.permiso) {
-			continue
-		}
-		pendiente, err := cuentas.Pendientes(ctx, cuenta.tipo)
-		if err != nil {
-			return nil, err
-		}
-		*cuenta.destino = &pendiente.Total
+	if puede("cuentas-por-cobrar.ver") {
+		r.PorCobrar = &c.PorCobrar
 	}
-	if fallo != nil || !verVentas {
-		return r, fallo
+	if puede("cuentas-por-pagar.ver") {
+		r.PorPagar = &c.PorPagar
 	}
 
-	// Los siete días, también los que no vendieron.
-	dias, err := VentasPorDia(ctx, desde, hasta)
-	if err != nil {
-		return nil, err
-	}
-	totales := map[string]float64{}
-	for _, d := range dias {
-		totales[d.Fecha] = d.Total
-	}
-	semana := []DiaDeSemana{}
-	for atras := 6; atras >= 0; atras-- {
-		fecha := hoy.AddDays(-atras).String()
-		semana = append(semana, DiaDeSemana{fecha, totales[fecha]})
-	}
-	r.Semana = &semana
-	productos, err := VentasPorProducto(ctx, desde, hasta, "importe", 5)
-	masVendidos := []MasVendido{}
-	for _, p := range productos {
-		masVendidos = append(masVendidos, MasVendido{p.Producto, p.UnidadBase, p.Unidades, p.Importe})
-	}
-	r.MasVendido = &masVendidos
-	return r, err
+	return r, fallo
 }

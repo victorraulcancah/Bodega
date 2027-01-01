@@ -4,10 +4,10 @@ import '../../domain/entities/producto.dart';
 import '../../domain/repositories/catalogo_repository.dart';
 import '../components/components.dart';
 import '../modules/app_modulo.dart';
-import '../widgets/datos_remotos.dart';
 import '../widgets/elegir_producto.dart';
 import '../widgets/fila_movimiento.dart';
 import '../widgets/filtros.dart';
+import '../widgets/paginas.dart';
 import '../widgets/periodo.dart';
 
 /// Todo lo que entró y salió del almacén.
@@ -138,15 +138,18 @@ class _KardexPageState extends State<KardexPage> {
           ),
         ),
         Expanded(
-          child: DatosRemotos<List<Movimiento>>(
+          child: DatosPorPaginas<Movimiento>(
             key: ValueKey('$_periodo-$_tipo-${producto?.id}'),
-            cargar: () => _catalogo.kardex(
+            pedir: (pagina) => _catalogo.kardex(
               desde: _periodo.desde,
               hasta: _periodo.hasta,
               tipo: _tipo,
               productoId: producto?.id,
+              pagina: pagina,
             ),
-            builder: (context, todos, recargar) {
+            id: (movimiento) => movimiento.id ?? movimiento,
+            todo: _busqueda.trim().isNotEmpty,
+            builder: (context, todos, recargar, pie) {
               final movimientos = [
                 for (final m in todos)
                   if (m.producto.toLowerCase().contains(
@@ -176,6 +179,7 @@ class _KardexPageState extends State<KardexPage> {
                           ],
                         ),
                       ),
+                    ?pie,
                   ],
                 ),
               );

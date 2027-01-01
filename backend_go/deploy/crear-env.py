@@ -54,6 +54,8 @@ def main(php_env, plantilla, salida):
         "DATABASE_URL": '"mysql://{}:{}@{}:{}/{}?loc=America%2FLima&time_zone=%27SYSTEM%27"'.format(
             quote(db("DB_USERNAME"), safe=""), quote(db("DB_PASSWORD"), safe=""),
             db("DB_HOST", "127.0.0.1"), db("DB_PORT", "3306"), db("DB_DATABASE")),
+        # Para usar Redis: CACHE_STORE=redis (ver PASAR-A-GO.md).
+        "CACHE_PREFIX": "casero_",
         "SERVER_HOST": "127.0.0.1",
         "SERVER_PORT": os.environ.get("PUERTO", "8040"),
         # Los teléfonos entran por nginx con https; Go publica por el mismo camino.

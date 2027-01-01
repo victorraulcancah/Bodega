@@ -16,6 +16,7 @@ import (
 
 	"app/events"
 	"app/facturacion"
+	"app/memoria"
 	"app/models"
 )
 
@@ -93,6 +94,8 @@ func Cambios(r *web.Request, next web.Next) *web.Response {
 
 	// Después de responder, para no hacer esperar a quien guardó.
 	ctx, empresa, modulo := context.WithoutCancel(r), *usuario.EmpresaID, partes[1]
+	// Antes de responder: quien vuelva a pedir ya no recibe lo guardado.
+	memoria.Cambio(ctx, empresa)
 	r.AfterResponse(func() { Datos(ctx, empresa, modulo) })
 
 	return res

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../core/network/api_client.dart';
+import '../../core/paginas.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/facturacion.dart';
 import '../../domain/repositories/facturacion_repository.dart';
@@ -26,12 +27,14 @@ class FacturacionApi implements FacturacionRepository {
     DateTime desde,
     DateTime hasta, {
     TipoComprobante? tipo,
+    int pagina = 1,
   }) async {
     final respuesta = await _api.obtener('comprobantes', {
       'desde': fechaApi(desde),
       'hasta': fechaApi(hasta),
       if (tipo != null) 'tipo': claveComprobante(tipo),
-      'por_pagina': '100',
+      'por_pagina': '$filasPorPagina',
+      'page': '$pagina',
     });
     return lista(respuesta['data']).map(comprobanteResumenDe).toList();
   }

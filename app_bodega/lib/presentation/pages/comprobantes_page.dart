@@ -14,6 +14,7 @@ import '../widgets/boton_enviar.dart';
 import '../widgets/datos_remotos.dart';
 import '../widgets/dialogos.dart';
 import '../widgets/filtros.dart';
+import '../widgets/paginas.dart';
 import '../widgets/hoja_formulario.dart';
 import '../widgets/numeros.dart';
 import '../widgets/periodo.dart';
@@ -150,14 +151,17 @@ class _ComprobantesPageState extends State<ComprobantesPage> {
           ),
         ),
         Expanded(
-          child: DatosRemotos<List<ComprobanteResumen>>(
+          child: DatosPorPaginas<ComprobanteResumen>(
             key: ValueKey('$_periodo-$_tipo-$_version'),
-            cargar: () => widget.facturacion.listar(
+            pedir: (pagina) => widget.facturacion.listar(
               _periodo.desde,
               _periodo.hasta,
               tipo: _tipo,
+              pagina: pagina,
             ),
-            builder: (context, todos, recargar) {
+            id: (comprobante) => comprobante.datos.id,
+            todo: _busqueda.trim().isNotEmpty || _soloPorEnviar,
+            builder: (context, todos, recargar, pie) {
               final visibles = todos.where(_coincide).toList();
 
               return RefreshIndicator(
@@ -206,6 +210,7 @@ class _ComprobantesPageState extends State<ComprobantesPage> {
                           ),
                         ),
                       ),
+                    ?pie,
                   ],
                 ),
               );

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/paginas.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/gestion.dart';
@@ -220,13 +221,15 @@ class CatalogoApi extends ChangeNotifier implements CatalogoRepository {
     DateTime? hasta,
     TipoMovimiento? tipo,
     int? productoId,
+    int pagina = 1,
   }) async {
     final respuesta = await _api.obtener('movimientos', {
       if (desde != null) 'desde': fechaApi(desde),
       if (hasta != null) 'hasta': fechaApi(hasta),
       if (tipo != null) 'tipo': tipo.clave,
       if (productoId != null) 'producto_id': '$productoId',
-      'por_pagina': '100',
+      'por_pagina': '$filasPorPagina',
+      'page': '$pagina',
     });
     return lista(respuesta['data']).map(movimientoDe).toList();
   }
