@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -53,6 +54,9 @@ type tienda struct {
 func abrirTienda(t *testing.T) *tienda {
 	t.Helper()
 	c := tests.New(t)
+	// Siempre al mediodía: SQLite guarda en UTC y de noche ya sería mañana.
+	ahora := time.Now()
+	c.TravelTo(time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 12, 0, 0, 0, time.Local))
 	empresa := bodega(t, c, -10, 30)
 	u := usuario(t, c, &empresa, models.Dueno)
 	s := &tienda{t: t, c: c, empresa: empresa, usuario: u, dueno: c.WithToken(token(t, c, u))}

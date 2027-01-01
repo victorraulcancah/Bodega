@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
+	"go.laravel.com/date"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -150,7 +150,7 @@ func Abrir(ctx context.Context, usuario *models.User, apertura float64) (*Estado
 		si := true
 		caja := models.Caja{
 			EmpresaID: *usuario.EmpresaID, Abierta: &si, MontoApertura: inventario.Redondear(apertura, 2),
-			AbiertaPor: &usuario.ID, AbiertaEl: time.Now(),
+			AbiertaPor: &usuario.ID, AbiertaEl: date.Now(ctx),
 		}
 
 		return &caja, model.Create(ctx, &caja)
@@ -191,7 +191,7 @@ func Mover(ctx context.Context, usuario *models.User, m Movimiento) (*Estado, er
 		}
 		movimiento := models.CajaMovimiento{
 			EmpresaID: *usuario.EmpresaID, CajaID: caja.ID, UsuarioID: &usuario.ID,
-			Tipo: m.Tipo, Monto: monto, Motivo: m.Motivo, Fecha: time.Now(),
+			Tipo: m.Tipo, Monto: monto, Motivo: m.Motivo, Fecha: date.Now(ctx),
 		}
 		if m.Referencia != "" {
 			movimiento.ReferenciaExterna = &m.Referencia
@@ -246,7 +246,7 @@ func Cerrar(ctx context.Context, usuario *models.User, id int64, contado float64
 		if err != nil {
 			return nil, err
 		}
-		ahora := time.Now()
+		ahora := date.Now(ctx)
 		contado := inventario.Redondear(contado, 2)
 		// Positiva sobra, negativa falta.
 		diferencia := inventario.Redondear(contado-estado.Esperado, 2)
@@ -305,7 +305,7 @@ func RegistrarAutomatico(ctx context.Context, usuario *models.User, caja *models
 	}
 	movimiento := models.CajaMovimiento{
 		EmpresaID: *usuario.EmpresaID, CajaID: caja.ID, UsuarioID: &usuario.ID,
-		Tipo: tipo, Monto: monto, Motivo: motivo, Fecha: time.Now(), Automatico: true,
+		Tipo: tipo, Monto: monto, Motivo: motivo, Fecha: date.Now(ctx), Automatico: true,
 	}
 
 	return &movimiento, model.Create(ctx, &movimiento)
@@ -420,7 +420,7 @@ func quitar(ctx context.Context, usuario *models.User, caja *models.Caja, movimi
 			return err
 		}
 	}
-	ahora := time.Now()
+	ahora := date.Now(ctx)
 	movimiento.AnuladoEl, movimiento.AnuladoPor = &ahora, &usuario.ID
 
 	return model.Save(ctx, movimiento)
@@ -441,4 +441,27 @@ func exigirEfectivo(ctx context.Context, caja *models.Caja, monto float64) error
 
 func esDe(venta *models.Venta, caja *models.Caja) bool {
 	return venta.CajaID != nil && *venta.CajaID == caja.ID
+}
+
+// Revertir devuelve el efectivo que un movimiento puso o sacó.
+func Revertir(ctx context.Context, usuario *models.User, movimiento *models.CajaMovimiento, monto float64, motivo string) error {
+	caja, err := TomarTurno(ctx, usuario)
+	if err != nil {
+		return err
+	}
+	if caja == nil {
+		return falla.Campo("caja", "Abre la caja para mover ese efectivo.")
+	}
+	// Si es entero y de este turno basta con anularlo.
+	if diferencia := movimiento.Monto - monto; movimiento.CajaID == caja.ID && movimiento.AnuladoEl == nil &&
+		diferencia > -0.001 && diferencia < 0.001 {
+		return quitar(ctx, usuario, caja, movimiento)
+	}
+	contrario := models.Ingreso
+	if movimiento.Tipo == models.Ingreso {
+		contrario = models.Egreso
+	}
+	_, err = RegistrarAutomatico(ctx, usuario, caja, contrario, monto, motivo)
+
+	return err
 }

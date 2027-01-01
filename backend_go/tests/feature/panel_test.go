@@ -48,6 +48,10 @@ func TestElPanelRegistraEditaYRenuevaBodegas(t *testing.T) {
 		JSON[conID]().Data.ID
 	url := ruta("/api/admin/empresas/%d", id)
 
+	panel.PostJSON("/api/admin/empresas", json{}).
+		AssertInvalid("nombre", "dueno", "dueno.name", "dueno.email", "dueno.password", "suscripcion.meses", "suscripcion.monto")
+	panel.GetJSON("/api/admin/empresas/999999").AssertNotFound().
+		AssertJSONPath("message", "No se encontró lo que buscas.")
 	panel.PostJSON("/api/admin/empresas", nuevaBodega(json{"suscripcion": json{"meses": 0, "monto": 1}})).
 		AssertInvalid("ruc", "dueno.email", "suscripcion.meses")
 	panel.GetJSON("/api/admin/empresas").AssertJSONPath("meta.total", 1).AssertJSONPath("data.0.nombre", "Bodega Rosita")

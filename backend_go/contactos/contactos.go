@@ -92,3 +92,51 @@ func opcional(texto string) *string {
 
 	return &texto
 }
+
+// ExigirDocumentoLibre falla si otro del mismo tipo ya tiene ese documento.
+func ExigirDocumentoLibre(ctx context.Context, tipo string, documento *string, excepto int64) error {
+	if documento == nil {
+		return nil
+	}
+	otro, err := buscar(ctx, tipo, "documento", *documento)
+	if err != nil {
+		return err
+	}
+	if otro != nil && otro.ID != excepto {
+		return falla.Campo("documento", "Ese documento ya es de "+otro.Nombre+".")
+	}
+
+	return nil
+}
+
+// Eliminar borra al contacto; si tiene historial solo lo oculta y libera su
+// documento para volver a registrarlo.
+func Eliminar(ctx context.Context, contacto *models.Contacto) error {
+	usos := []func() (bool, error){
+		func() (bool, error) {
+			return inquilino.Consulta[models.Venta](ctx).WhereEq("cliente_id", contacto.ID).Exists(ctx)
+		},
+		func() (bool, error) {
+			return inquilino.Consulta[models.Anticipo](ctx).WhereEq("cliente_id", contacto.ID).Exists(ctx)
+		},
+		func() (bool, error) {
+			return inquilino.Consulta[models.Compra](ctx).WhereEq("proveedor_id", contacto.ID).Exists(ctx)
+		},
+		func() (bool, error) {
+			return inquilino.Consulta[models.Deuda](ctx).WhereEq("proveedor_id", contacto.ID).Exists(ctx)
+		},
+	}
+	for _, usado := range usos {
+		si, err := usado()
+		if err != nil {
+			return err
+		}
+		if si {
+			contacto.Activo, contacto.Documento = false, nil
+
+			return model.Save(ctx, contacto)
+		}
+	}
+
+	return model.Delete(ctx, contacto)
+}

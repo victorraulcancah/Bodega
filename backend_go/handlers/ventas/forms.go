@@ -5,6 +5,7 @@ import (
 	"go.laravel.com/validation/rule"
 
 	"app/inventario"
+	"app/respuesta"
 	"app/ventas"
 )
 
@@ -17,7 +18,7 @@ type SueltoForm struct {
 func (f *SueltoForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Modo, rule.Required, rule.In("medida", "chica", "monto")),
-		rule.Field(&f.Valor, rule.Required, positivo("cantidad"), rule.Max(999999.0)).Label("cantidad"),
+		rule.Field(&f.Valor, rule.Required, respuesta.Positivo("cantidad"), rule.Max(999999.0)).Label("cantidad"),
 	)
 }
 
@@ -29,7 +30,7 @@ type RebajaForm struct {
 func (f *RebajaForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Tipo, rule.Required, rule.In("monto", "porcentaje")),
-		rule.Field(&f.Valor, rule.Required, positivo("descuento"), rule.Max(9999999.0)).Label("descuento"),
+		rule.Field(&f.Valor, rule.Required, respuesta.Positivo("descuento"), rule.Max(9999999.0)).Label("descuento"),
 	)
 }
 
@@ -39,11 +40,6 @@ func (f *RebajaForm) descuento() *inventario.Descuento {
 	}
 
 	return &inventario.Descuento{Tipo: f.Tipo, Valor: *f.Valor}
-}
-
-// "gt:0" de Laravel.
-func positivo(campo string) validation.Rule {
-	return rule.Message(rule.Min(0.000001), "El campo "+campo+" debe ser mayor que 0.")
 }
 
 // LineaForm es de un empaque (presentacion_id, cantidad, precio) o suelta
@@ -66,8 +62,8 @@ func (f *LineaForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.PresentacionID, rule.When(nuevo, rule.Required)),
 		rule.Field(&f.Cantidad, rule.When(nuevo, rule.Required),
-			rule.When(empaque, positivo("cantidad"), rule.Max(999999.0))).Label("cantidad"),
-		rule.Field(&f.Precio, rule.When(empaque, positivo("precio"), rule.Max(999999.0))).Label("precio"),
+			rule.When(empaque, respuesta.Positivo("cantidad"), rule.Max(999999.0))).Label("cantidad"),
+		rule.Field(&f.Precio, rule.When(empaque, respuesta.Positivo("precio"), rule.Max(999999.0))).Label("precio"),
 		rule.Field(&f.ProductoID, rule.When(!empaque, rule.Required)),
 	)
 }

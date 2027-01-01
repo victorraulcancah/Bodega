@@ -58,6 +58,8 @@ type Abono struct {
 	ReferenciaExterna *string
 	AnuladoEl         *time.Time
 	AnuladoPor        *int64
+
+	MovimientoCaja *CajaMovimiento `model:"belongs_to,foreign_key=caja_movimiento_id"`
 }
 
 func (Abono) TableName() string { return "abonos" }

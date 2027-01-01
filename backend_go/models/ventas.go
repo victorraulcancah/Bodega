@@ -134,6 +134,7 @@ type Comprobante struct {
 	Serie        string
 	Numero       int64
 	Estado       string
+	Total        float64
 	SunatMensaje *string
 }
 

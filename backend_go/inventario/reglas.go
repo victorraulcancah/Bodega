@@ -357,3 +357,58 @@ func Soles(v float64) string {
 
 	return entero + "." + decimal
 }
+
+// Comprar suma al stock y promedia el costo.
+func Comprar(producto *models.Producto, p models.Presentacion, cantidad, total float64) (Resultado, error) {
+	var vacio Resultado
+	if p.Factor < 0.9995 {
+		return vacio, Error("\"" + p.Nombre + "\" es solo para vender.")
+	}
+	if err := validarCantidad(producto, p, cantidad); err != nil {
+		return vacio, err
+	}
+	if total <= 0 {
+		return vacio, Error("Escribe cuánto pagaste.")
+	}
+
+	entran := Redondear(cantidad*p.Factor, 3)
+	stock := Redondear(producto.Stock+entran, 3)
+	anterior := producto.Stock * producto.CostoPromedio
+	producto.CostoPromedio = Redondear((anterior+total)/stock, 6)
+	producto.Stock = stock
+
+	return Resultado{
+		Producto: producto, Presentacion: p.Nombre, Cantidad: cantidad, UnidadesBase: entran,
+		Importe: Redondear(total, 2), StockResultante: stock, CostoPromedio: producto.CostoPromedio,
+		UnidadSunat: p.CodigoSunat, PresentacionID: &p.ID,
+	}, nil
+}
+
+// Retirar deshace una compra: saca lo que entró y lo que costó.
+func Retirar(producto *models.Producto, unidades, pagado float64) error {
+	if unidades > producto.Stock+0.0005 {
+		return Error("Ya salió parte de lo comprado: no alcanza el stock para anularlo.")
+	}
+	stock := Redondear(producto.Stock-unidades, 3)
+	if stock < 0.0005 {
+		producto.Stock = 0
+
+		return nil
+	}
+	// Si las cuentas no dan (hubo ventas de por medio), se queda el promedio.
+	if valor := producto.Stock*producto.CostoPromedio - pagado; valor > 0 {
+		producto.CostoPromedio = Redondear(valor/stock, 6)
+	}
+	producto.Stock = stock
+
+	return nil
+}
+
+// Recortar deja el texto en n letras como mucho.
+func Recortar(texto string, n int) string {
+	if letras := []rune(texto); len(letras) > n {
+		return string(letras[:n])
+	}
+
+	return texto
+}

@@ -8,13 +8,19 @@ import (
 	"go.laravel.com/web"
 
 	"app/acceso"
+	"app/handlers/asistente"
 	"app/handlers/caja"
 	"app/handlers/clasificaciones"
+	"app/handlers/compras"
 	"app/handlers/consulta"
+	"app/handlers/contactos"
+	"app/handlers/credito"
+	"app/handlers/cuentas"
 	"app/handlers/empresas"
 	"app/handlers/mediospago"
 	"app/handlers/planbodega"
 	"app/handlers/productos"
+	"app/handlers/reportes"
 	"app/handlers/roles"
 	"app/handlers/sesion"
 	"app/handlers/usuarios"
@@ -82,6 +88,61 @@ func API(route *routing.Router, cfg *config.Config) {
 				route.Post("/ventas/{venta}/cotizar", ventas.CotizarCorreccion)
 			})
 
+			// Clientes y proveedores. Quien vende o compra necesita verlos.
+			for _, c := range []struct {
+				ruta, tipo string
+				lectura    []string
+			}{
+				{"clientes", models.Cliente, []string{"clientes.ver", "ventas.crear", "cuentas-por-cobrar.ver"}},
+				{"proveedores", models.Proveedor, []string{"proveedores.ver", "compras.crear", "cuentas-por-pagar.ver"}},
+			} {
+				acciones := contactos.De(c.tipo)
+				route.Get("/"+c.ruta, acciones.Index).Middleware(permiso(c.lectura...))
+				route.Middleware(permiso(c.ruta + ".crear")).Group(func(route *routing.Router) {
+					route.Post("/"+c.ruta, acciones.Store)
+					route.Put("/"+c.ruta+"/{contacto}", acciones.Update)
+					route.Delete("/"+c.ruta+"/{contacto}", acciones.Destroy)
+				})
+			}
+
+			// Compras.
+			route.Middleware(permiso("compras.ver")).Group(func(route *routing.Router) {
+				route.Get("/compras", compras.Index)
+				route.Get("/compras/{compra}", compras.Show)
+			})
+			route.Middleware(permiso("compras.crear")).Group(func(route *routing.Router) {
+				route.Post("/compras", compras.Store).Middleware(middleware.ThrottlePerMinute(60))
+				route.Post("/compras/cotizar", compras.Cotizar)
+				route.Post("/compras/{compra}/recibir", compras.Recibir)
+				route.Post("/compras/{compra}/finalizar", compras.Finalizar)
+			})
+			route.Middleware(permiso("compras.anular")).Group(func(route *routing.Router) {
+				route.Post("/compras/{compra}/anular", compras.Anular)
+				route.Post("/compras/{compra}/devolver", compras.Devolver)
+				route.Post("/compras/{compra}/reembolso", compras.Reembolso)
+			})
+
+			// Estado de cuenta, anticipos y línea de crédito de un cliente.
+			route.Middleware(acceso.Funcion{Nombre: "credito"}).Group(func(route *routing.Router) {
+				route.Get("/clientes/{contacto}/estado-de-cuenta", credito.Estado).Middleware(permiso("cuentas-por-cobrar.ver"))
+				route.Put("/clientes/{contacto}/linea-de-credito", credito.Linea).Middleware(permiso("cuentas-por-cobrar.credito"))
+				route.Post("/clientes/{contacto}/anticipos", credito.Anticipar).Middleware(permiso("cuentas-por-cobrar.cobrar"))
+				route.Post("/clientes/{contacto}/devoluciones", credito.Devolver).Middleware(permiso("cuentas-por-cobrar.cobrar"))
+			})
+
+			// Cuentas por cobrar y por pagar.
+			route.Get("/cuentas-por-cobrar", cuentas.PorCobrar).Middleware(permiso("cuentas-por-cobrar.ver"))
+			route.Post("/cuentas-por-cobrar/cobros", cuentas.Cobrar).Middleware(permiso("cuentas-por-cobrar.cobrar"))
+			route.Get("/cuentas-por-pagar", cuentas.PorPagar).Middleware(permiso("cuentas-por-pagar.ver"))
+			route.Middleware(permiso("cuentas-por-pagar.pagar")).Group(func(route *routing.Router) {
+				route.Post("/cuentas-por-pagar/pagos", cuentas.Pagar)
+				route.Post("/cuentas-por-pagar/deudas", cuentas.CrearDeuda)
+				route.Delete("/cuentas-por-pagar/deudas/{deuda}", cuentas.AnularDeuda)
+			})
+			// El permiso depende de si es un cobro o un pago: lo revisa el servicio.
+			route.Put("/abonos/{abono}", cuentas.EditarAbono)
+			route.Post("/abonos/{abono}/anular", cuentas.AnularAbono)
+
 			// Medios de pago: quien vende necesita la lista; administrarlos pide permiso.
 			route.Get("/medios-pago", mediospago.Index).
 				Middleware(permiso("metodos-de-pago.ver", "ventas.crear", "compras.crear", "compras.anular"))
@@ -105,6 +166,10 @@ func API(route *routing.Router, cfg *config.Config) {
 			route.Post("/caja/movimientos/{movimiento}/anular", caja.AnularMovimiento).Middleware(permiso("caja.movimientos"))
 
 			route.Get("/plan", planbodega.Show)
+			// Contesta según los permisos de quien pregunta.
+			route.Get("/asistente", asistente.Show).Middleware(middleware.ThrottlePerMinute(60))
+			route.Get("/reportes/ganancias", reportes.Ganancias).Middleware(permiso("ganancias.ver"))
+			route.Get("/reportes/dashboard", reportes.Dashboard).Middleware(permiso("dashboard.ver"))
 
 			// Autocompletar por DNI o RUC: para quien registra clientes, proveedores o vende.
 			route.Get("/documentos/{numero}", consulta.Show).Middleware(

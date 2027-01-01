@@ -3,7 +3,7 @@ package credito
 
 import (
 	"context"
-	"time"
+	"go.laravel.com/date"
 
 	"app/contactos"
 	"app/falla"
@@ -79,7 +79,7 @@ func Aplicar(ctx context.Context, usuario *models.User, cliente int64) error {
 			EmpresaID: *usuario.EmpresaID, Tipo: models.AbonoCobro, VentaID: &venta.ID, Monto: parte,
 			MedioPagoNombre: "Anticipo",
 			// No entra a la caja: ese dinero entró cuando lo dejó.
-			MedioPagoTipo: models.Digital, DeAnticipo: true, UsuarioID: &usuario.ID, Fecha: time.Now(),
+			MedioPagoTipo: models.Digital, DeAnticipo: true, UsuarioID: &usuario.ID, Fecha: date.Now(ctx),
 		}
 		if err := model.Create(ctx, &abono); err != nil {
 			return err
@@ -99,7 +99,7 @@ func Liberar(ctx context.Context, usuario *models.User, venta *models.Venta) err
 	if err != nil {
 		return err
 	}
-	ahora := time.Now()
+	ahora := date.Now(ctx)
 	for _, abono := range usados {
 		abono.AnuladoEl, abono.AnuladoPor = &ahora, &usuario.ID
 		if err := model.Save(ctx, &abono); err != nil {

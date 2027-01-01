@@ -2,6 +2,8 @@ package empresas
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -15,6 +17,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/falla"
 	"app/models"
 	"app/plan"
 	"app/planes"
@@ -156,6 +159,9 @@ func deRuta(r *web.Request) (*models.Empresa, error) {
 		return nil, err
 	}
 	empresa, err := model.Query[models.Empresa]().Find(r, int64(id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, falla.NoEncontrado()
+	}
 
 	return &empresa, err
 }
@@ -192,7 +198,7 @@ type PeriodoForm struct {
 
 func (f *PeriodoForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Meses, rule.Required, rule.Between(1, 36)).Label("meses"),
+		rule.Field(&f.Meses, rule.Required, rule.Min(1), rule.Max(36)).Label("meses"),
 		rule.Field(&f.Monto, rule.Required, rule.Min(0.0), rule.Max(99999999.0)).Label("monto"),
 		rule.Field(&f.Observacion, rule.Max(255)).Label("observación"),
 	)
@@ -206,8 +212,8 @@ type NuevaForm struct {
 	Telefono    *string                      `json:"telefono"`
 	Direccion   *string                      `json:"direccion"`
 	Plan        validation.Sometimes[string] `json:"plan"`
-	Dueno       *DuenoNuevo                  `json:"dueno"`
-	Suscripcion *PeriodoForm                 `json:"suscripcion"`
+	Dueno       DuenoNuevo                   `json:"dueno"`
+	Suscripcion PeriodoForm                  `json:"suscripcion"`
 }
 
 func (f *NuevaForm) Rules() validation.Rules {
@@ -217,7 +223,7 @@ func (f *NuevaForm) Rules() validation.Rules {
 		rule.Field(&f.Telefono, rule.Max(20), rule.Regex(telefonoValido)).Label("teléfono"),
 		rule.Field(&f.Direccion, rule.Max(255)).Label("dirección"),
 		rule.Field(&f.Plan, rule.Required, rule.In(planes.Codigos...)).Label("plan"),
-		rule.Field(&f.Dueno, rule.Required).Label("dueño"),
+		rule.Field(&f.Dueno, rule.Required).Label("dueno"),
 		rule.Field(&f.Suscripcion, rule.Required).Label("suscripcion"),
 	)
 }
@@ -250,7 +256,7 @@ func Store(r *web.Request) *web.Response {
 		}); err != nil {
 			return err
 		}
-		_, err := renovar(ctx, empresa.ID, form.Suscripcion)
+		_, err := renovar(ctx, empresa.ID, &form.Suscripcion)
 
 		return err
 	})

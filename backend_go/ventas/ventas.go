@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"go.laravel.com/date"
 	"math"
 	"slices"
 	"strings"
-	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -123,7 +123,7 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		if err := guardarStock(ctx, tocados, idsDe(resultados)); err != nil {
 			return 0, err
 		}
-		fecha := time.Now()
+		fecha := date.Now(ctx)
 
 		// Toma el turno de la bodega antes de mirar la caja.
 		numero, err := siguienteNumero(ctx, *usuario.EmpresaID)
@@ -216,7 +216,7 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 		if sale {
 			venta.CajaID = nil
 		}
-		ahora := time.Now()
+		ahora := date.Now(ctx)
 		venta.AnuladaEl, venta.AnuladaPor, venta.MotivoAnulacion = &ahora, &usuario.ID, &motivo
 		if err := model.Save(ctx, venta); err != nil {
 			return err
@@ -298,7 +298,7 @@ func Editar(ctx context.Context, usuario *models.User, id int64, c Correccion) e
 		if err != nil {
 			return err
 		}
-		ahora := time.Now()
+		ahora := date.Now(ctx)
 		// Si debe más que antes, hay que volver a mirar su línea.
 		debeMas := venta.MedioPagoTipo != models.Credito || !mismoID(venta.ClienteID, datos.clienteID) ||
 			totales.Total > venta.Total+0.001
@@ -446,7 +446,7 @@ func armar(ctx context.Context, usuario *models.User, venta *models.Venta, linea
 	if err := cargar(ctx, todos, ids, bloquearFilas); err != nil {
 		return nil, err
 	}
-	vueltas := devolver(usuario, vuelven, todos, models.MovCorreccionVenta, "Venta corregida")
+	vueltas := devolver(ctx, usuario, vuelven, todos, models.MovCorreccionVenta, "Venta corregida")
 
 	resultados := map[int]inventario.Resultado{}
 	for _, i := range posCambiadas {
@@ -506,7 +506,7 @@ func comoEstaba(producto *models.Producto, linea models.Movimiento) inventario.R
 
 // Lo vendido vuelve al almacén, al costo que tenía al venderse. Cambia el stock
 // en memoria y arma las filas del kárdex.
-func devolver(usuario *models.User, lineas []models.Movimiento, todos productos, tipo, motivo string) []models.Movimiento {
+func devolver(ctx context.Context, usuario *models.User, lineas []models.Movimiento, todos productos, tipo, motivo string) []models.Movimiento {
 	filas := make([]models.Movimiento, 0, len(lineas))
 	for _, linea := range lineas {
 		producto := todos[linea.ProductoID]
@@ -517,7 +517,7 @@ func devolver(usuario *models.User, lineas []models.Movimiento, todos productos,
 			PresentacionNombre: linea.PresentacionNombre, CodigoSunat: linea.CodigoSunat,
 			TipoIgv: linea.TipoIgv, Cantidad: linea.Cantidad, UnidadesBase: linea.UnidadesBase,
 			Importe: linea.Importe, Suelto: linea.Suelto, UsuarioID: &usuario.ID, Tipo: tipo,
-			Fecha: time.Now(), StockResultante: producto.Stock, Motivo: &motivo,
+			Fecha: date.Now(ctx), StockResultante: producto.Stock, Motivo: &motivo,
 		})
 	}
 
@@ -537,7 +537,7 @@ func devolverStock(ctx context.Context, usuario *models.User, venta *models.Vent
 	if err := cargar(ctx, todos, ids, true); err != nil {
 		return err
 	}
-	filas := devolver(usuario, lineas, todos, models.MovAnulacionVenta, motivo)
+	filas := devolver(ctx, usuario, lineas, todos, models.MovAnulacionVenta, motivo)
 	if err := guardarStock(ctx, todos, todos.ids()); err != nil {
 		return err
 	}
