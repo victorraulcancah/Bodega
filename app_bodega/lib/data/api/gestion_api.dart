@@ -16,8 +16,8 @@ class ContactosApi implements ContactosRepository {
 
   @override
   Future<List<Contacto>> listar(TipoContacto tipo) async {
-    final respuesta = await _api.obtener(tipo.ruta, {'por_pagina': '200'});
-    return lista(respuesta['data']).map(contactoDe).toList();
+    final filas = await _api.obtenerTodo(tipo.ruta);
+    return filas.map(contactoDe).toList();
   }
 
   @override

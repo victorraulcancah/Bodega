@@ -13,6 +13,7 @@ abstract class FacturacionRepository {
     DateTime desde,
     DateTime hasta, {
     TipoComprobante? tipo,
+    int pagina = 1,
   });
 
   Future<ComprobanteCompleto> detalle(int id);

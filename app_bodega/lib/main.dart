@@ -7,6 +7,7 @@ import 'core/security/huella.dart';
 import 'core/storage/almacen.dart';
 import 'data/api/consulta_api.dart';
 import 'data/api/sesion_api.dart';
+import 'data/copia_en_archivo.dart';
 import 'data/repositorios.dart';
 import 'domain/repositories/consulta_repository.dart';
 import 'domain/repositories/sesion_repository.dart';
@@ -26,7 +27,8 @@ void main() {
     MyApp(
       apariencia: ControlApariencia(almacen)..restaurar(),
       sesion: SesionApi(api, huella: HuellaDelSistema()),
-      crearRepositorios: () => Repositorios.api(api),
+      crearRepositorios: () =>
+          Repositorios.api(api, copia: CopiaEnArchivo()),
       consulta: ConsultaApi(api),
     ),
   );

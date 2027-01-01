@@ -82,6 +82,7 @@ class _MainShellPageState extends State<MainShellPage> {
   @override
   void initState() {
     super.initState();
+    _datos.preparar(_usuario);
     // Se pide solo lo que el rol deja ver.
     if (_puedeAlguno(const [
       'productos.ver',

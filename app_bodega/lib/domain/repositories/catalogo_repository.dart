@@ -58,6 +58,7 @@ abstract class CatalogoRepository implements Listenable {
     DateTime? hasta,
     TipoMovimiento? tipo,
     int? productoId,
+    int pagina = 1,
   });
 
   Future<ResumenAlmacen> almacen();

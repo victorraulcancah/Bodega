@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/paginas.dart';
 import '../../core/utils/format.dart';
 import '../../domain/entities/cotizacion.dart';
 import '../../domain/entities/facturacion.dart';
@@ -28,6 +28,10 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   bool _cargando = false;
   String? _error;
   bool _cerrado = false;
+  bool _hayMas = false;
+
+  /// Cuántas páginas de hoy se están viendo.
+  int _paginas = 1;
 
   @override
   List<Venta> get ventas => List.unmodifiable(_ventas);
@@ -42,26 +46,54 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   String? get error => _error;
 
   @override
+  bool get hayMas => _hayMas;
+
+  @override
   Future<void> cargar() async {
     _cargando = true;
     _error = null;
     notifyListeners();
 
     try {
-      final hoy = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final respuesta = await _api.obtener('ventas', {
-        'desde': hoy,
-        'hasta': hoy,
-        'por_pagina': '100',
-      });
-      _ventas = lista(respuesta['data']).map(ventaDe).toList();
-      _resumen = resumenDe(respuesta['resumen'] as Json);
+      // Las que ya se estaban viendo, para no acortarle la lista a nadie.
+      var ventas = <Venta>[];
+      ResumenVentas? resumen;
+      var hayMas = false;
+      for (var pagina = 1; pagina <= _paginas; pagina++) {
+        final parte = await _deHoy(pagina);
+        ventas = _juntar(ventas, parte.ventas);
+        resumen ??= parte.resumen;
+        hayMas = parte.ventas.length >= filasPorPagina;
+        if (!hayMas) break;
+      }
+      _ventas = ventas;
+      _resumen = resumen!;
+      _hayMas = hayMas;
     } on ApiException catch (e) {
       _error = e.mensaje;
     } finally {
       _cargando = false;
       notifyListeners();
     }
+  }
+
+  Future<({List<Venta> ventas, ResumenVentas resumen})> _deHoy(int pagina) {
+    final hoy = DateTime.now();
+    return listar(hoy, hoy, pagina: pagina);
+  }
+
+  List<Venta> _juntar(List<Venta> antes, List<Venta> nuevas) {
+    final ya = {for (final v in antes) v.id};
+    return [...antes, ...nuevas.where((v) => ya.add(v.id))];
+  }
+
+  @override
+  Future<void> cargarMas() async {
+    final parte = await _deHoy(_paginas + 1);
+    _paginas++;
+    _ventas = _juntar(_ventas, parte.ventas);
+    _hayMas = parte.ventas.length >= filasPorPagina;
+    notifyListeners();
   }
 
   @override
@@ -164,12 +196,14 @@ class VentasApi extends ChangeNotifier implements VentasRepository {
   @override
   Future<({List<Venta> ventas, ResumenVentas resumen})> listar(
     DateTime desde,
-    DateTime hasta,
-  ) async {
+    DateTime hasta, {
+    int pagina = 1,
+  }) async {
     final respuesta = await _api.obtener('ventas', {
       'desde': fechaApi(desde),
       'hasta': fechaApi(hasta),
-      'por_pagina': '100',
+      'por_pagina': '$filasPorPagina',
+      'page': '$pagina',
     });
     return (
       ventas: lista(respuesta['data']).map(ventaDe).toList(),

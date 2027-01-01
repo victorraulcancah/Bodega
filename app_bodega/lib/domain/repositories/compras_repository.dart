@@ -45,7 +45,7 @@ abstract class ComprasRepository {
   Future<Compra> reembolso(int id, {required int medioId, bool aCaja = false});
 
   /// De la más reciente a la más antigua.
-  Future<List<Compra>> listar(DateTime desde, DateTime hasta);
+  Future<List<Compra>> listar(DateTime desde, DateTime hasta, {int pagina = 1});
 
   /// Saca del stock lo comprado.
   Future<Compra> anular(int id, String motivo);

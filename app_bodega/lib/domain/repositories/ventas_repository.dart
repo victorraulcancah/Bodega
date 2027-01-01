@@ -17,6 +17,11 @@ abstract class VentasRepository implements Listenable {
 
   Future<void> cargar();
 
+  /// Si de las ventas de hoy quedan más por traer.
+  bool get hayMas;
+
+  Future<void> cargarMas();
+
   /// Cuánto se cobraría y qué saldría del stock, sin guardar nada. Con
   /// [descuento] se rebaja toda la venta.
   Future<Cotizacion> cotizar(List<LineaVenta> lineas, {Descuento? descuento});
@@ -46,8 +51,9 @@ abstract class VentasRepository implements Listenable {
   /// Las de un periodo, con sus totales.
   Future<({List<Venta> ventas, ResumenVentas resumen})> listar(
     DateTime desde,
-    DateTime hasta,
-  );
+    DateTime hasta, {
+    int pagina = 1,
+  });
 
   /// Lo que compró un cliente en un día, con su total.
   Future<({List<Venta> ventas, ResumenVentas resumen})> deCliente(
