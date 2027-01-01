@@ -49,7 +49,10 @@ class _AccesoPageState extends State<AccesoPage> {
     _de = null;
     // Cuando las pantallas que los usaban ya no están.
     if (anteriores != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => anteriores.cerrar());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        anteriores.olvidar();
+        anteriores.cerrar();
+      });
     }
   }
 

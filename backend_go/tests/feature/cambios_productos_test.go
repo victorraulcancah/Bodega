@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
 
@@ -19,7 +20,7 @@ type catalogo struct {
 // Deja todo como si fuera de hace una hora, para ver solo lo que cambie después.
 func envejecer(s *tienda) {
 	s.t.Helper()
-	antes := time.Now().Add(-time.Hour)
+	antes := date.Now(s.c.Context()).Add(-time.Hour).Format("2006-01-02 15:04:05")
 	for _, tabla := range []string{"productos", "presentaciones", "clasificaciones"} {
 		if _, err := db.Table(tabla).WhereNotNull("id").Update(s.c.Context(), db.Values{"updated_at": antes}); err != nil {
 			s.t.Fatal(err)
@@ -36,7 +37,7 @@ func TestElTelefonoPuedePedirSoloLosProductosQueCambiaron(t *testing.T) {
 
 		return s.dueno.GetJSON("/api/productos?desde=" + desde).AssertOK().JSON[catalogo]()
 	}
-	hace := time.Now().Add(-10 * time.Minute).Format("2006-01-02+15:04:05")
+	hace := date.Now(s.c.Context()).Add(-10 * time.Minute).Format("2006-01-02+15:04:05")
 	cambiaron := func() []int64 {
 		ids := []int64{}
 		for _, p := range pedir(hace).Data {

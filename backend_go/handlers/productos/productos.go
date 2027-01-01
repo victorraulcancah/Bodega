@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -32,13 +33,37 @@ import (
 type Filtro struct {
 	Buscar    *string `json:"buscar"`
 	PorPagina *int    `json:"por_pagina"`
+	// Solo lo cambiado desde entonces: el "ahora" de una respuesta anterior.
+	Desde *string `json:"desde"`
 }
 
 func (f *Filtro) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Buscar, rule.Max(100)),
 		rule.Field(&f.PorPagina, rule.Between(1, 200)).Label("por pagina"),
+		rule.Field(&f.Desde, rule.DateFormat(fechaHora)),
 	)
+}
+
+const fechaHora = "2006-01-02 15:04:05"
+
+// cambiados deja los productos tocados desde entonces: ellos, sus presentaciones
+// o los nombres de su categoría y marca.
+func cambiados(desde string) func(*model.Builder[models.Producto]) *model.Builder[models.Producto] {
+	return func(q *model.Builder[models.Producto]) *model.Builder[models.Producto] {
+		renombrada := func(c *model.Builder[models.Clasificacion]) *model.Builder[models.Clasificacion] {
+			return c.Where("updated_at", ">=", desde)
+		}
+
+		return q.Where("updated_at", ">=", desde).
+			OrHasWhere("presentaciones", func(p *model.Builder[models.Presentacion]) *model.Builder[models.Presentacion] {
+				return p.Where("updated_at", ">=", desde)
+			}).
+			OrHasWhere("categoria", renombrada).
+			OrHasWhere("subcategoria", renombrada).
+			OrHasWhere("marca", renombrada).
+			OrHasWhere("submarca", renombrada)
+	}
 }
 
 func Index(r *web.Request) *web.Response {
@@ -46,7 +71,12 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// La hora se toma antes de leer, con un margen para lo que se esté guardando.
+	ahora := date.Now(r).Add(-time.Minute).Format(fechaHora)
 	consulta := inquilino.Consulta[models.Producto](r).WhereEq("activo", true)
+	if filtro.Desde != nil {
+		consulta = consulta.WhereGroup(cambiados(*filtro.Desde))
+	}
 	if filtro.Buscar != nil && *filtro.Buscar != "" {
 		texto := *filtro.Buscar
 		consulta = consulta.WhereGroup(func(q *model.Builder[models.Producto]) *model.Builder[models.Producto] {
@@ -80,7 +110,13 @@ func Index(r *web.Request) *web.Response {
 		filas = append(filas, presentar(&p, costos))
 	}
 
-	return respuesta.Pagina(pagina, filas, nil)
+	// Con cuántos hay, el teléfono nota si alguno se eliminó y lo pide todo.
+	activos, err := inquilino.Consulta[models.Producto](r).WhereEq("activo", true).Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return respuesta.Pagina(pagina, filas, map[string]any{"ahora": ahora, "activos": activos})
 }
 
 // Responde el producto recién leído, con lo que se le añada.

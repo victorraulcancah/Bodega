@@ -10,6 +10,7 @@ import '../domain/repositories/caja_repository.dart';
 import '../domain/repositories/catalogo_repository.dart';
 import '../domain/repositories/compras_repository.dart';
 import '../domain/repositories/contactos_repository.dart';
+import '../domain/repositories/copia_catalogo.dart';
 import '../domain/repositories/cuentas_repository.dart';
 import '../domain/repositories/facturacion_repository.dart';
 import '../domain/repositories/medios_pago_repository.dart';
@@ -60,8 +61,12 @@ class Repositorios {
     this._api,
   });
 
-  factory Repositorios.api(ApiClient api, {TiempoReal? vivo}) {
-    final catalogo = CatalogoApi(api);
+  factory Repositorios.api(
+    ApiClient api, {
+    TiempoReal? vivo,
+    CopiaCatalogo? copia,
+  }) {
+    final catalogo = CatalogoApi(api, copia: copia);
     final caja = CajaApi(api);
     return Repositorios(
       catalogo: catalogo,
@@ -108,8 +113,11 @@ class Repositorios {
       }
       // Cualquier otro módulo: clientes, precios, caja, fiados, usuarios…
       final modulo = evento == 'datos.actualizados' ? datos['modulo'] : null;
-      if (const ['productos', 'presentaciones', 'clasificaciones']
-          .contains(modulo)) {
+      if (const [
+        'productos',
+        'presentaciones',
+        'clasificaciones',
+      ].contains(modulo)) {
         if (productos) _ponerAlDia(const {});
       }
       if (const [
@@ -142,6 +150,20 @@ class Repositorios {
     } on ApiException {
       // Se verá en la próxima carga.
     }
+  }
+
+  /// Quién entró, antes de cargar nada: lo guardado en el teléfono es suyo y
+  /// según lo que puede ver.
+  void preparar(Usuario usuario) {
+    if (catalogo case final CatalogoApi api) {
+      final permisos = usuario.permisos.toList()..sort();
+      api.dueno = '${usuario.id}|${permisos.join(',')}';
+    }
+  }
+
+  /// Al salir de la sesión se borra lo guardado en el teléfono.
+  Future<void> olvidar() async {
+    if (catalogo case final CatalogoApi api) await api.olvidar();
   }
 
   /// Al cerrar la sesión: nada de una bodega pasa a la siguiente.
