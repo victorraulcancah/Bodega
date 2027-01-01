@@ -10,12 +10,15 @@ export PUERTO=${PUERTO:-8040} PUERTO_VIVO=${PUERTO_VIVO:-8041}
 
 [ -f "$RAIZ/backend/.env" ] || { echo "No está $RAIZ/backend/.env: de ahí salen las claves."; exit 1; }
 
-for p in "$PUERTO" "$PUERTO_VIVO"; do
-  if ss -ltnp | grep ":$p " | grep -qv '"app"'; then
-    echo "El puerto $p está ocupado por otro programa. No se instaló nada."
-    exit 1
-  fi
-done
+# Si ya está instalado, los puertos son suyos.
+if ! systemctl is-active --quiet casero; then
+  for p in "$PUERTO" "$PUERTO_VIVO"; do
+    if ss -ltn | grep -q ":$p "; then
+      echo "El puerto $p está ocupado por otro programa. No se instaló nada."
+      exit 1
+    fi
+  done
+fi
 
 if [ ! -f "$GO_DIR/.env" ]; then
   python3 "$GO_DIR/deploy/crear-env.py" "$RAIZ/backend/.env" "$GO_DIR/.env.example" "$GO_DIR/.env"
@@ -29,7 +32,7 @@ echo "== Copia de la base de datos"
 dato() { sed -n "s/^$1=//p" "$RAIZ/backend/.env" | tail -1 | sed -e 's/\r$//' -e 's/^["'\'']//' -e 's/["'\'']$//'; }
 respaldo="/root/casero-antes-de-go-$(date +%Y%m%d-%H%M%S).sql.gz"
 (umask 077; MYSQL_PWD="$(dato DB_PASSWORD)" mysqldump --single-transaction --no-tablespaces \
-  -u "$(dato DB_USERNAME)" "$(dato DB_DATABASE)" | gzip > "$respaldo")
+  -h "$(dato DB_HOST)" -u "$(dato DB_USERNAME)" "$(dato DB_DATABASE)" | gzip > "$respaldo")
 echo "Guardada en $respaldo"
 
 echo "== Tablas nuevas (solo las de caché de Go)"

@@ -53,15 +53,17 @@ DOMINIO=${DOMINIO:-bodega.brintech.tech}
 
 cd "$RAIZ"
 
-# Bajar un main sin backend/ borraría el sitio PHP mientras todavía está atendiendo.
+antes=$(git rev-parse HEAD)
+# El repositorio puede dejar de traer backend/ antes de que este servidor pase a Go. En ese caso
+# se guarda el PHP que está atendiendo y se repone después de bajar: el sitio no se queda sin él.
+guardado=""
 git fetch --quiet origin main
-if [ "$MODO" = php ] && ! git cat-file -e origin/main:backend/artisan 2>/dev/null; then
-  echo "main ya no trae backend/ y este servidor sigue en PHP. No se tocó nada."
-  echo "Primero pasa a Go (backend_go/deploy/cambiar.sh go) y vuelve a desplegar."
-  exit 1
+if [ "$MODO" = php ] && git cat-file -e HEAD:backend/artisan 2>/dev/null \
+  && ! git cat-file -e origin/main:backend/artisan 2>/dev/null; then
+  guardado=$(mktemp)
+  git ls-files -z backend | tar --null -T - -cf "$guardado"
 fi
 
-antes=$(git rev-parse HEAD)
 # --ff-only: si alguien tocó el código en el VPS, falla en vez de pisarlo.
 git pull --ff-only --quiet origin main
 despues=$(git rev-parse HEAD)
@@ -71,6 +73,15 @@ cambio() {
   [ "${TODO:-0}" = "1" ] && return 0
   git diff --name-only "$antes" "$despues" | grep -Eq "$1"
 }
+
+if [ -n "$guardado" ]; then
+  tar -xf "$guardado"
+  rm -f "$guardado"
+  chown -R www-data:www-data "$APP/storage" "$APP/bootstrap/cache"
+  echo "== main ya no trae backend/: este servidor conserva su copia de PHP y sigue igual"
+  echo "Despliegue terminado: ${despues:0:7}"
+  return
+fi
 
 if [ "$MODO" = go ]; then
   desplegar_go

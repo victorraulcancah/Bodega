@@ -39,5 +39,7 @@ Usan SQLite en memoria. Para probarlas contra MySQL, define `TEST_DATABASE_URL` 
 
 ## En el servidor
 
+Cómo pasar de PHP a Go y cómo volver: [deploy/PASAR-A-GO.md](deploy/PASAR-A-GO.md).
+
 Al pasar de la versión PHP, el `.env` debe conservar la **misma `APP_KEY`**: con ella están cifrados
 la clave SOL y el certificado de cada bodega. También `JWT_SECRET`, para no cerrar las sesiones.

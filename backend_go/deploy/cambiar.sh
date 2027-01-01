@@ -6,21 +6,21 @@ set -euo pipefail
 
 main() {
 RAIZ=${RAIZ:-/var/www/bodega}
-NGINX=${NGINX:-/etc/nginx}
+NGINX_DIR=${NGINX_DIR:-/etc/nginx}
 ESTADO=${ESTADO:-/etc/casero}
 DOMINIO=${DOMINIO:-bodega.brintech.tech}
 PUERTO=${PUERTO:-8040} PUERTO_VIVO=${PUERTO_VIVO:-8041}
 GUARDADOS="$ESTADO/nginx-php"
-NUEVO="$NGINX/sites-enabled/casero-go"
-mkdir -p "$GUARDADOS" "$NGINX/snippets" "$NGINX/sites-available"
+NUEVO="$NGINX_DIR/sites-enabled/casero-go"
+mkdir -p "$GUARDADOS" "$NGINX_DIR/snippets" "$NGINX_DIR/sites-available"
 
 volver_a_php() {
   rm -f "$NUEVO"
   for f in "$GUARDADOS"/*; do
-    if [ -e "$f" ] || [ -L "$f" ]; then mv "$f" "$NGINX/sites-enabled/"; fi
+    if [ -e "$f" ] || [ -L "$f" ]; then mv "$f" "$NGINX_DIR/sites-enabled/"; fi
   done
-  nginx -t
-  systemctl reload nginx
+  # Si nginx tiene otro problema se avisa, pero los sitios de PHP ya quedaron en su lugar.
+  if nginx -t; then systemctl reload nginx; else echo "Revisa nginx: nginx -t"; fi
   echo php > "$ESTADO/modo"
 }
 
@@ -40,6 +40,7 @@ esac
 # Lo último que se haya bajado, probado antes de tocar nginx.
 bash "$RAIZ/backend_go/deploy/compilar.sh"
 (cd "$RAIZ/backend_go" && ./app migrate --force)
+chown -R www-data:www-data "$RAIZ/backend_go/storage"
 systemctl restart casero casero-vivo
 sleep 3
 codigo=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMINIO" -H 'Accept: application/json' \
@@ -47,7 +48,7 @@ codigo=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMINIO" -H 'Accept: 
 [ "$codigo" = 401 ] || { echo "Go no responde bien ($codigo). No se cambió nada."; exit 1; }
 
 sitios=()
-for f in "$NGINX"/sites-enabled/*; do
+for f in "$NGINX_DIR"/sites-enabled/*; do
   if grep -q "$RAIZ/backend/public" "$f" 2>/dev/null; then sitios+=("$f"); fi
 done
 [ ${#sitios[@]} -gt 0 ] || { echo "No encontré el sitio de PHP en nginx. No se cambió nada."; exit 1; }
@@ -56,7 +57,7 @@ done
 certificado=$(grep -hE '^[[:space:]]*(ssl_certificate|ssl_certificate_key|ssl_dhparam|include[[:space:]]+/etc/letsencrypt)' \
   "${sitios[@]}" | sed -e 's/#.*//' -e 's/^[[:space:]]*/    /' -e 's/[[:space:]]*$//' | sort -u || true)
 
-cat > "$NGINX/snippets/casero-go.conf" <<NGINX
+cat > "$NGINX_DIR/snippets/casero-go.conf" <<NGINX
 client_max_body_size 10m;
 
 # Las listas viajan comprimidas.
@@ -122,10 +123,10 @@ server {
     include snippets/casero-go.conf;
 }
 NGINX
-} > "$NGINX/sites-available/casero-go"
+} > "$NGINX_DIR/sites-available/casero-go"
 
 mv "${sitios[@]}" "$GUARDADOS/"
-ln -sf "$NGINX/sites-available/casero-go" "$NUEVO"
+ln -sf "$NGINX_DIR/sites-available/casero-go" "$NUEVO"
 if ! nginx -t; then
   volver_a_php
   echo "La configuración no pasó la prueba de nginx. Quedó PHP."
