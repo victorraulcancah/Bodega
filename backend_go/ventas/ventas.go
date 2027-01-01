@@ -15,6 +15,7 @@ import (
 
 	"app/acceso"
 	"app/caja"
+	"app/comprobantes"
 	"app/contactos"
 	"app/credito"
 	"app/falla"
@@ -23,11 +24,6 @@ import (
 	"app/mediospago"
 	"app/models"
 )
-
-// Comprobante es la boleta o factura que se pide junto con la venta.
-type Comprobante struct {
-	Tipo string
-}
 
 // Pago es cómo se paga y a quién queda anotada la venta.
 type Pago struct {
@@ -43,7 +39,7 @@ type Nueva struct {
 	Descuento   *inventario.Descuento
 	Pago        Pago
 	Referencia  string
-	Comprobante *Comprobante
+	Comprobante *comprobantes.DeVenta
 }
 
 // Correccion es cómo debe quedar una venta ya cobrada.
@@ -102,9 +98,8 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 			return 0, false, falla.Campo("comprobante", "No tienes permiso para emitir boletas ni facturas.")
 		}
 
-		// La venta tampoco se guarda: la app cree que saldría con comprobante.
-		return 0, false, falla.Campo("comprobante", "Las boletas y facturas aún no están disponibles.")
 	}
+	var emitido *models.Comprobante
 
 	id, err := db.TransactionValueWithAttempts(ctx, 3, func(ctx context.Context) (int64, error) {
 		resultados, tocados, err := calcular(ctx, usuario, nueva.Lineas, nueva.Descuento, true)
@@ -166,6 +161,15 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 			}
 		}
 
+		// Si no se puede emitir, la venta tampoco se guarda.
+		emitido = nil
+		if nueva.Comprobante != nil {
+			emitido, err = comprobantes.RegistrarDeVenta(ctx, usuario, &venta, *nueva.Comprobante)
+			if err != nil {
+				return 0, err
+			}
+		}
+
 		return venta.ID, nil
 	})
 	// Dos reintentos a la vez con la misma referencia: gana el primero.
@@ -175,21 +179,27 @@ func Registrar(ctx context.Context, usuario *models.User, nueva Nueva) (int64, b
 		}
 	}
 
+	// SUNAT se llama con todo guardado, sin mantener bloqueos abiertos.
+	if err == nil && emitido != nil {
+		comprobantes.IntentarEnvio(ctx, emitido.ID)
+	}
+
 	return id, err == nil, err
 }
 
 // Anular devuelve el stock y el dinero.
 func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) error {
-	return db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
+	var nota *int64
+	err := db.TransactionWithAttempts(ctx, 3, func(ctx context.Context) error {
 		venta, err := bloquear(ctx, id)
 		if err != nil {
 			return err
 		}
-		if err := sinComprobante(ctx, id, "Anular ventas con boleta o factura aún no está disponible."); err != nil {
-			return err
-		}
 		if venta.AnuladaEl != nil {
-			return nil
+			// Anulada antes de que saliera la nota: se saca ahora.
+			nota, err = comprobantes.RegistrarAnulacion(ctx, usuario, venta, motivo)
+
+			return err
 		}
 
 		// Ya se cobró algo de lo fiado. Lo tomado de un anticipo vuelve solo.
@@ -216,6 +226,10 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 		if sale {
 			venta.CajaID = nil
 		}
+		nota, err = comprobantes.RegistrarAnulacion(ctx, usuario, venta, motivo)
+		if err != nil {
+			return err
+		}
 		ahora := date.Now(ctx)
 		venta.AnuladaEl, venta.AnuladaPor, venta.MotivoAnulacion = &ahora, &usuario.ID, &motivo
 		if err := model.Save(ctx, venta); err != nil {
@@ -228,6 +242,11 @@ func Anular(ctx context.Context, usuario *models.User, id int64, motivo string) 
 
 		return nil
 	})
+	if err == nil && nota != nil {
+		comprobantes.IntentarEnvio(ctx, *nota)
+	}
+
+	return err
 }
 
 // CotizarCorreccion muestra cómo quedaría antes de guardarla.
@@ -568,11 +587,11 @@ func exigirCorregible(ctx context.Context, venta *models.Venta) error {
 		return falla.Campo("venta", "La venta está anulada.")
 	}
 
-	return sinComprobante(ctx, venta.ID, "")
+	return sinComprobante(ctx, venta.ID)
 }
 
 // Una rechazada por SUNAT no vale: esa venta sigue siendo nota de venta.
-func sinComprobante(ctx context.Context, venta int64, mensaje string) error {
+func sinComprobante(ctx context.Context, venta int64) error {
 	c, err := inquilino.Consulta[models.Comprobante](ctx).
 		Select("id", "serie", "numero").WhereEq("venta_id", venta).Where("estado", "<>", "rechazado").
 		OrderByDesc("id").First[models.Comprobante](ctx)
@@ -582,10 +601,6 @@ func sinComprobante(ctx context.Context, venta int64, mensaje string) error {
 	if err != nil {
 		return err
 	}
-	if mensaje != "" {
-		return falla.Campo("comprobante", mensaje)
-	}
-
 	return falla.Campo("venta", "Tiene "+NumeroComprobante(c)+
 		": una boleta o factura no se cambia. Anúlala y vuelve a cobrar.")
 }

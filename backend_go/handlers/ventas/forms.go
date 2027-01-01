@@ -1,9 +1,12 @@
 package ventas
 
 import (
+	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
 
+	"app/comprobantes"
 	"app/inventario"
 	"app/respuesta"
 	"app/ventas"
@@ -104,17 +107,55 @@ type ClienteDeComprobante struct {
 	Direccion *string `json:"direccion"`
 }
 
+func (f *ClienteDeComprobante) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NumDoc, rule.Max(15)).Label("comprobante.cliente.num_doc"),
+		rule.Field(&f.Nombre, rule.Max(150)).Label("comprobante.cliente.nombre"),
+		rule.Field(&f.Direccion, rule.Max(255)).Label("comprobante.cliente.direccion"),
+	)
+}
+
+// ComprobanteForm es la boleta o factura que se pide para una venta.
 type ComprobanteForm struct {
 	Tipo    string                `json:"tipo"`
 	Cliente *ClienteDeComprobante `json:"cliente"`
-	Vence   *string               `json:"vence"`
+	// Cuándo paga lo fiado: SUNAT lo pide en las facturas.
+	Vence *string `json:"vence"`
 }
 
-func (f *ComprobanteForm) Rules() validation.Rules {
+func (f *ComprobanteForm) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
 		rule.Field(&f.Tipo, rule.Required, rule.In("boleta", "factura")),
-		rule.Field(&f.Vence, rule.DateFormat("2006-01-02")),
-	)
+		rule.Field(&f.Vence, rule.DateFormat("2006-01-02"), rule.After(date.Today(r))),
+	), nil
+}
+
+func (f *ComprobanteForm) pedido() *comprobantes.DeVenta {
+	if f == nil {
+		return nil
+	}
+	p := &comprobantes.DeVenta{Tipo: f.Tipo, Vence: texto(f.Vence)}
+	if c := f.Cliente; c != nil {
+		p.Cliente = comprobantes.Cliente{NumDoc: texto(c.NumDoc), Nombre: texto(c.Nombre), Direccion: texto(c.Direccion)}
+	}
+
+	return p
+}
+
+type EmitirForm struct {
+	Comprobante *ComprobanteForm `json:"comprobante"`
+}
+
+func (f *EmitirForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Comprobante, rule.Required))
+}
+
+func texto(v *string) string {
+	if v == nil {
+		return ""
+	}
+
+	return *v
 }
 
 type PagoForm struct {

@@ -253,7 +253,7 @@ func movimientos(ctx context.Context, usuario *models.User, compra int64, result
 		fila := models.Movimiento{
 			EmpresaID: *usuario.EmpresaID, UsuarioID: &usuario.ID, CompraID: &compra,
 			Tipo: models.MovCompra, Fecha: fecha,
-			ProductoID: r.Producto.ID,
+			ProductoID:     r.Producto.ID,
 			ProductoNombre: r.Producto.Nombre, PresentacionNombre: r.Presentacion,
 			CodigoSunat: &sunat, TipoIgv: &igv,
 			Cantidad: r.Cantidad, UnidadesBase: r.UnidadesBase, Importe: r.Importe,

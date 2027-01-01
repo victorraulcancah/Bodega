@@ -1,0 +1,296 @@
+{
+    "boleta": {
+        "totales": {
+            "op_gravadas": 10.93,
+            "op_exoneradas": 0,
+            "op_inafectas": 0,
+            "op_gratuitas": 0,
+            "igv_gratuitas": 0,
+            "igv": 1.97,
+            "total": 12.9
+        },
+        "lineas": [
+            {
+                "codigo": "P-1",
+                "descripcion": "Arroz a granel - Kilo",
+                "unidad": "KGM",
+                "cantidad": 2.5,
+                "afectacion": "10",
+                "precio_unitario": 4.2,
+                "valor_unitario": 3.56,
+                "valor_gratuito": null,
+                "base": 8.9,
+                "igv": 1.6,
+                "total": 10.5
+            },
+            {
+                "codigo": null,
+                "descripcion": "Galleta <Soda> \"x6\"",
+                "unidad": "NIU",
+                "cantidad": 3.0,
+                "afectacion": "10",
+                "precio_unitario": 0.8,
+                "valor_unitario": 0.6766666667,
+                "valor_gratuito": null,
+                "base": 2.03,
+                "igv": 0.37,
+                "total": 2.4
+            }
+        ],
+        "qr": "20123456789|03|B001|7|1.97|12.90|2026-12-31|1|00000000|FrLbCSo3XggdJ8pHFKPUPPRFQ9M=",
+        "letras": "DOCE CON 90\/100 SOLES",
+        "digest": "FrLbCSo3XggdJ8pHFKPUPPRFQ9M="
+    },
+    "factura_credito": {
+        "totales": {
+            "op_gravadas": 26.69,
+            "op_exoneradas": 27,
+            "op_inafectas": 30,
+            "op_gratuitas": 0,
+            "igv_gratuitas": 0,
+            "igv": 4.81,
+            "total": 88.5
+        },
+        "lineas": [
+            {
+                "codigo": null,
+                "descripcion": "Aceite",
+                "unidad": "NIU",
+                "cantidad": 3.0,
+                "afectacion": "10",
+                "precio_unitario": 10.5,
+                "valor_unitario": 8.8966666667,
+                "valor_gratuito": null,
+                "base": 26.69,
+                "igv": 4.81,
+                "total": 31.5
+            },
+            {
+                "codigo": null,
+                "descripcion": "Papa",
+                "unidad": "KGM",
+                "cantidad": 10.0,
+                "afectacion": "20",
+                "precio_unitario": 2.7,
+                "valor_unitario": 2.7,
+                "valor_gratuito": null,
+                "base": 27,
+                "igv": 0,
+                "total": 27
+            },
+            {
+                "codigo": null,
+                "descripcion": "Libro",
+                "unidad": "NIU",
+                "cantidad": 1.0,
+                "afectacion": "30",
+                "precio_unitario": 30.0,
+                "valor_unitario": 30.0,
+                "valor_gratuito": null,
+                "base": 30,
+                "igv": 0,
+                "total": 30
+            }
+        ],
+        "qr": "20123456789|01|F001|15|4.81|88.50|2026-12-31|6|20987654321|Hf4QNa06Y6gfztzOKVkXWYqTuts=",
+        "letras": "OCHENTA Y OCHO CON 50\/100 SOLES",
+        "digest": "Hf4QNa06Y6gfztzOKVkXWYqTuts="
+    },
+    "boleta_con_regalo": {
+        "totales": {
+            "op_gravadas": 20.34,
+            "op_exoneradas": 0,
+            "op_inafectas": 0,
+            "op_gratuitas": 3.39,
+            "igv_gratuitas": 0.61,
+            "igv": 3.66,
+            "total": 24
+        },
+        "lineas": [
+            {
+                "codigo": null,
+                "descripcion": "Leche",
+                "unidad": "NIU",
+                "cantidad": 6.0,
+                "afectacion": "10",
+                "precio_unitario": 4.0,
+                "valor_unitario": 3.39,
+                "valor_gratuito": null,
+                "base": 20.34,
+                "igv": 3.66,
+                "total": 24
+            },
+            {
+                "codigo": null,
+                "descripcion": "Leche (bonificación)",
+                "unidad": "NIU",
+                "cantidad": 1.0,
+                "afectacion": "15",
+                "precio_unitario": 0.0,
+                "valor_unitario": 0.0,
+                "valor_gratuito": 3.3898305085,
+                "base": 3.39,
+                "igv": 0.61,
+                "total": 0
+            }
+        ],
+        "qr": "20123456789|03|B001|8|3.66|24.00|2026-12-31|1|45678912|uPxlc3K6j5tTEutinhudTOompsk=",
+        "letras": "VEINTICUATRO CON 00\/100 SOLES",
+        "digest": "uPxlc3K6j5tTEutinhudTOompsk="
+    },
+    "factura_gratuita": {
+        "totales": {
+            "op_gravadas": 0,
+            "op_exoneradas": 0,
+            "op_inafectas": 0,
+            "op_gratuitas": 12.5,
+            "igv_gratuitas": 1.8,
+            "igv": 0,
+            "total": 0
+        },
+        "lineas": [
+            {
+                "codigo": null,
+                "descripcion": "Muestra",
+                "unidad": "NIU",
+                "cantidad": 2.0,
+                "afectacion": "11",
+                "precio_unitario": 0.0,
+                "valor_unitario": 0.0,
+                "valor_gratuito": 5.0,
+                "base": 10,
+                "igv": 1.8,
+                "total": 0
+            },
+            {
+                "codigo": null,
+                "descripcion": "Muestra exonerada",
+                "unidad": "NIU",
+                "cantidad": 1.0,
+                "afectacion": "21",
+                "precio_unitario": 0.0,
+                "valor_unitario": 0.0,
+                "valor_gratuito": 2.5,
+                "base": 2.5,
+                "igv": 0,
+                "total": 0
+            }
+        ],
+        "qr": "20123456789|01|F001|16|0.00|0.00|2026-12-31|6|20987654321|w8NE+uYj3EhQA8MzAF2oTklELhU=",
+        "letras": "CERO  CON 00\/100 DÓLARES",
+        "digest": "w8NE+uYj3EhQA8MzAF2oTklELhU="
+    },
+    "nota_credito": {
+        "totales": {
+            "op_gravadas": 26.69,
+            "op_exoneradas": 27,
+            "op_inafectas": 0,
+            "op_gratuitas": 0,
+            "igv_gratuitas": 0,
+            "igv": 4.81,
+            "total": 58.5
+        },
+        "lineas": [
+            {
+                "codigo": null,
+                "descripcion": "Aceite",
+                "unidad": "NIU",
+                "cantidad": 3.0,
+                "afectacion": "10",
+                "precio_unitario": 10.5,
+                "valor_unitario": 8.8966666667,
+                "valor_gratuito": null,
+                "base": 26.69,
+                "igv": 4.81,
+                "total": 31.5
+            },
+            {
+                "codigo": null,
+                "descripcion": "Papa",
+                "unidad": "KGM",
+                "cantidad": 10.0,
+                "afectacion": "20",
+                "precio_unitario": 2.7,
+                "valor_unitario": 2.7,
+                "valor_gratuito": null,
+                "base": 27,
+                "igv": 0,
+                "total": 27
+            }
+        ],
+        "qr": "20123456789|07|FC01|3|4.81|58.50|2026-12-31|6|20987654321|1k3yg3K+rXdhrJD6snV3yuFOn8A=",
+        "letras": "CINCUENTA Y OCHO CON 50\/100 SOLES",
+        "digest": "1k3yg3K+rXdhrJD6snV3yuFOn8A="
+    },
+    "nota_debito": {
+        "totales": {
+            "op_gravadas": 10.17,
+            "op_exoneradas": 0,
+            "op_inafectas": 0,
+            "op_gratuitas": 0,
+            "igv_gratuitas": 0,
+            "igv": 1.83,
+            "total": 12
+        },
+        "lineas": [
+            {
+                "codigo": null,
+                "descripcion": "Flete",
+                "unidad": "NIU",
+                "cantidad": 1.0,
+                "afectacion": "10",
+                "precio_unitario": 12.0,
+                "valor_unitario": 10.17,
+                "valor_gratuito": null,
+                "base": 10.17,
+                "igv": 1.83,
+                "total": 12
+            }
+        ],
+        "qr": "20123456789|08|BD01|1|1.83|12.00|2026-12-31|1|45678912|G5w9AzevIUHc8hRo2nbRV9+SLoM=",
+        "letras": "DOCE CON 00\/100 SOLES",
+        "digest": "G5w9AzevIUHc8hRo2nbRV9+SLoM="
+    },
+    "_letras": {
+        "0": "CERO  CON 00\/100 SOLES",
+        "0.5": "CERO  CON 50\/100 SOLES",
+        "1": "UNO CON 00\/100 SOLES",
+        "1.01": "UNO CON 01\/100 SOLES",
+        "2": "DOS CON 00\/100 SOLES",
+        "10": "DIEZ CON 00\/100 SOLES",
+        "15": "QUINCE CON 00\/100 SOLES",
+        "16": "DIECISÉIS CON 00\/100 SOLES",
+        "20": "VEINTE CON 00\/100 SOLES",
+        "21": "VEINTIUNO CON 00\/100 SOLES",
+        "22": "VEINTIDÓS CON 00\/100 SOLES",
+        "29": "VEINTINUEVE CON 00\/100 SOLES",
+        "30": "TREINTA CON 00\/100 SOLES",
+        "31": "TREINTA Y UNO CON 00\/100 SOLES",
+        "99": "NOVENTA Y NUEVE CON 00\/100 SOLES",
+        "100": "CIEN CON 00\/100 SOLES",
+        "101": "CIENTO UNO CON 00\/100 SOLES",
+        "115": "CIENTO QUINCE CON 00\/100 SOLES",
+        "121": "CIENTO VEINTIUNO CON 00\/100 SOLES",
+        "200": "DOSCIENTOS CON 00\/100 SOLES",
+        "500": "QUINIENTOS CON 00\/100 SOLES",
+        "700": "SETECIENTOS CON 00\/100 SOLES",
+        "900": "NOVECIENTOS CON 00\/100 SOLES",
+        "999.99": "NOVECIENTOS NOVENTA Y NUEVE CON 99\/100 SOLES",
+        "1000": "MIL CON 00\/100 SOLES",
+        "1001": "MIL UNO CON 00\/100 SOLES",
+        "1021": "MIL VEINTIUNO CON 00\/100 SOLES",
+        "1100": "MIL CIEN CON 00\/100 SOLES",
+        "2000": "DOS MIL CON 00\/100 SOLES",
+        "10000": "DIEZ MIL CON 00\/100 SOLES",
+        "21000": "VEINTIUNO MIL CON 00\/100 SOLES",
+        "21021": "VEINTIUNO MIL VEINTIUNO CON 00\/100 SOLES",
+        "100000": "CIEN MIL CON 00\/100 SOLES",
+        "101000": "CIENTO UNO MIL CON 00\/100 SOLES",
+        "121121": "CIENTO VEINTIUNO MIL CIENTO VEINTIUNO CON 00\/100 SOLES",
+        "1000000": "UN MILLÓN CON 00\/100 SOLES",
+        "1000001": "UN MILLÓN UNO CON 00\/100 SOLES",
+        "2000000": "DOS MILLONES CON 00\/100 SOLES",
+        "21000000": "VEINTIUNO MILLONES CON 00\/100 SOLES",
+        "101101101.1": "CIENTO UNO MILLONES CIENTO UNO MIL CIENTO UNO CON 10\/100 SOLES"
+    }
+}

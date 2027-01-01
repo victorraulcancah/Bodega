@@ -120,27 +120,3 @@ func (VentaCambio) DeEmpresa()        {}
 func (VentaCambio) EnOrden(q *model.Builder[VentaCambio]) *model.Builder[VentaCambio] {
 	return q.OrderBy("id")
 }
-
-// Comprobante tiene solo los datos que se listan: el XML y el CDR pesan. La
-// emisión llega con la facturación.
-type Comprobante struct {
-	model.Model
-
-	ID           int64
-	EmpresaID    int64
-	VentaID      *int64
-	AfectadoID   *int64
-	TipoDoc      string
-	Serie        string
-	Numero       int64
-	Estado       string
-	Total        float64
-	SunatMensaje *string
-}
-
-func (Comprobante) TableName() string { return "comprobantes" }
-func (Comprobante) DeEmpresa()        {}
-
-func (Comprobante) EnOrden(q *model.Builder[Comprobante]) *model.Builder[Comprobante] {
-	return q.OrderBy("id")
-}

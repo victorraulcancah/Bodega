@@ -12,6 +12,7 @@ import (
 	"app/handlers/caja"
 	"app/handlers/clasificaciones"
 	"app/handlers/compras"
+	"app/handlers/comprobantes"
 	"app/handlers/consulta"
 	"app/handlers/contactos"
 	"app/handlers/credito"
@@ -86,6 +87,33 @@ func API(route *routing.Router, cfg *config.Config) {
 			route.Middleware(permiso("ventas.editar")).Group(func(route *routing.Router) {
 				route.Put("/ventas/{venta}", ventas.Update)
 				route.Post("/ventas/{venta}/cotizar", ventas.CotizarCorreccion)
+			})
+
+			// Boleta o factura de una venta que quedó como nota de venta.
+			route.Post("/ventas/{venta}/comprobante", ventas.EmitirComprobante).
+				Middleware(permiso("comprobantes.emitir"), middleware.ThrottlePerMinute(60))
+
+			// Datos SUNAT, certificado y series: solo el dueño.
+			route.Middleware(acceso.Rol{Tipos: []string{models.Dueno}}).Group(func(route *routing.Router) {
+				route.Get("/facturacion/ubigeos", comprobantes.Ubigeos)
+				route.Get("/facturacion/configuracion", comprobantes.Configuracion)
+				route.Post("/facturacion/configuracion", comprobantes.Guardar)
+				route.Get("/facturacion/series", comprobantes.Series)
+				route.Post("/facturacion/series", comprobantes.GuardarSerie)
+			})
+			// Emisión y consulta. Cada empresa ve solo lo suyo.
+			route.Get("/facturacion/catalogos", comprobantes.Catalogos).
+				Middleware(permiso("comprobantes.ver", "comprobantes.emitir"))
+			route.Middleware(permiso("comprobantes.ver")).Group(func(route *routing.Router) {
+				route.Get("/comprobantes", comprobantes.Index)
+				route.Get("/comprobantes/{comprobante}", comprobantes.Show)
+				route.Get("/comprobantes/{comprobante}/xml", comprobantes.Xml)
+				route.Get("/comprobantes/{comprobante}/cdr", comprobantes.Cdr)
+			})
+			route.Middleware(permiso("comprobantes.emitir")).Group(func(route *routing.Router) {
+				route.Post("/comprobantes", comprobantes.Store).Middleware(middleware.ThrottlePerMinute(60))
+				route.Post("/comprobantes/{comprobante}/enviar", comprobantes.Enviar).Middleware(middleware.ThrottlePerMinute(30))
+				route.Post("/notas", comprobantes.StoreNota).Middleware(middleware.ThrottlePerMinute(60))
 			})
 
 			// Clientes y proveedores. Quien vende o compra necesita verlos.

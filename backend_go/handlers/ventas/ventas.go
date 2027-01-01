@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/acceso"
+	"app/comprobantes"
 	"app/handlers/productos"
 	"app/inquilino"
 	"app/inventario"
@@ -217,9 +218,7 @@ func Store(r *web.Request) *web.Response {
 	if form.ReferenciaExterna != nil {
 		nueva.Referencia = *form.ReferenciaExterna
 	}
-	if form.Comprobante != nil {
-		nueva.Comprobante = &ventas.Comprobante{Tipo: form.Comprobante.Tipo}
-	}
+	nueva.Comprobante = form.Comprobante.pedido()
 
 	id, creada, err := ventas.Registrar(r, models.CurrentUser(r), nueva)
 	if err != nil {
@@ -230,6 +229,24 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	return responder(r, id)
+}
+
+// EmitirComprobante saca la boleta o factura de una venta que quedó como nota
+// de venta.
+func EmitirComprobante(r *web.Request) *web.Response {
+	venta, err := inquilino.DeRuta[models.Venta](r, "venta")
+	if err != nil {
+		return web.Fail(err)
+	}
+	form, err := r.Validate[EmitirForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := comprobantes.EmitirDeVenta(r, models.CurrentUser(r), venta, *form.Comprobante.pedido()); err != nil {
+		return web.Fail(err)
+	}
+
+	return responder(r, venta.ID)
 }
 
 // CotizarCorreccion muestra cómo quedaría la venta corregida.
