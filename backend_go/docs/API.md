@@ -129,7 +129,7 @@ Cada ruta pide un permiso (ver «Roles y permisos»).
 |---|---|---|
 | GET | `/clasificaciones?tipo=marca` | Marcas con sus `hijas` (submarcas). `tipo=categoria` para categorías |
 | POST | `/clasificaciones` | `{ "tipo", "nombre", "padre_id"? }` → `201`; `200` si ya existía |
-| GET | `/productos?buscar=&por_pagina=` | Busca por nombre, marca, categoría o código |
+| GET | `/productos?buscar=&por_pagina=&desde=` | Busca por nombre, marca, categoría o código. La respuesta trae `ahora` y `activos`; con `desde=<ahora anterior>` devuelve solo lo cambiado, y si `activos` no cuadra hay que pedirlo todo |
 | GET | `/productos/{id}` | Un producto con sus presentaciones |
 | GET | `/productos/codigo/{codigo}` | Producto del código leído + `presentacion_id`; `404` si nadie lo tiene |
 | POST | `/productos` | Crea un producto |

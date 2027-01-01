@@ -48,22 +48,36 @@ func (f *Filtro) Rules() validation.Rules {
 const fechaHora = "2006-01-02 15:04:05"
 
 // cambiados deja los productos tocados desde entonces: ellos, sus presentaciones
-// o los nombres de su categoría y marca.
-func cambiados(desde string) func(*model.Builder[models.Producto]) *model.Builder[models.Producto] {
+// o los nombres de su categoría y marca. Lo relacionado se busca antes: es mucho
+// más rápido que preguntarlo producto por producto.
+func cambiados(r *web.Request, desde string) (func(*model.Builder[models.Producto]) *model.Builder[models.Producto], error) {
+	conPresentacion, err := inquilino.Consulta[models.Presentacion](r).Where("updated_at", ">=", desde).
+		Pluck[int64](r, "producto_id")
+	if err != nil {
+		return nil, err
+	}
+	renombradas, err := inquilino.Consulta[models.Clasificacion](r).Where("updated_at", ">=", desde).
+		Pluck[int64](r, "id")
+	if err != nil {
+		return nil, err
+	}
+
 	return func(q *model.Builder[models.Producto]) *model.Builder[models.Producto] {
-		renombrada := func(c *model.Builder[models.Clasificacion]) *model.Builder[models.Clasificacion] {
-			return c.Where("updated_at", ">=", desde)
+		q = q.Where("updated_at", ">=", desde)
+		enLista := func(columna string, ids []int64) {
+			if len(ids) > 0 {
+				q = q.OrWhereGroup(func(g *model.Builder[models.Producto]) *model.Builder[models.Producto] {
+					return g.WhereIn(columna, ids)
+				})
+			}
+		}
+		enLista("id", conPresentacion)
+		for _, columna := range []string{"categoria_id", "subcategoria_id", "marca_id", "submarca_id"} {
+			enLista(columna, renombradas)
 		}
 
-		return q.Where("updated_at", ">=", desde).
-			OrHasWhere("presentaciones", func(p *model.Builder[models.Presentacion]) *model.Builder[models.Presentacion] {
-				return p.Where("updated_at", ">=", desde)
-			}).
-			OrHasWhere("categoria", renombrada).
-			OrHasWhere("subcategoria", renombrada).
-			OrHasWhere("marca", renombrada).
-			OrHasWhere("submarca", renombrada)
-	}
+		return q
+	}, nil
 }
 
 func Index(r *web.Request) *web.Response {
@@ -75,7 +89,11 @@ func Index(r *web.Request) *web.Response {
 	ahora := date.Now(r).Add(-time.Minute).Format(fechaHora)
 	consulta := inquilino.Consulta[models.Producto](r).WhereEq("activo", true)
 	if filtro.Desde != nil {
-		consulta = consulta.WhereGroup(cambiados(*filtro.Desde))
+		soloCambiados, err := cambiados(r, *filtro.Desde)
+		if err != nil {
+			return web.Fail(err)
+		}
+		consulta = consulta.WhereGroup(soloCambiados)
 	}
 	if filtro.Buscar != nil && *filtro.Buscar != "" {
 		texto := *filtro.Buscar
@@ -110,10 +128,15 @@ func Index(r *web.Request) *web.Response {
 		filas = append(filas, presentar(&p, costos))
 	}
 
-	// Con cuántos hay, el teléfono nota si alguno se eliminó y lo pide todo.
-	activos, err := inquilino.Consulta[models.Producto](r).WhereEq("activo", true).Count(r)
-	if err != nil {
-		return web.Fail(err)
+	// Con cuántos hay, el teléfono nota si alguno se eliminó y lo pide todo. Sin
+	// filtros ya los contó la paginación.
+	activos := pagina.Total()
+	if filtro.Desde != nil || (filtro.Buscar != nil && *filtro.Buscar != "") {
+		total, err := inquilino.Consulta[models.Producto](r).WhereEq("activo", true).Count(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		activos = int(total)
 	}
 
 	return respuesta.Pagina(pagina, filas, map[string]any{"ahora": ahora, "activos": activos})

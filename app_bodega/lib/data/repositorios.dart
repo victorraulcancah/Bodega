@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/cambios_en_vivo.dart';
@@ -45,7 +47,11 @@ class Repositorios {
   final TiempoReal? vivo;
   final ApiClient? _api;
 
-  const Repositorios({
+  /// Lo avisado que aún no se atendió.
+  _Novedades? _pendiente;
+  Timer? _espera;
+
+  Repositorios({
     required this.catalogo,
     required this.ventas,
     required this.compras,
@@ -97,56 +103,37 @@ class Repositorios {
       'lista-de-precios.ver',
     ].any(usuario.puede);
 
+    // Una venta manda varios avisos casi juntos, y con varios teléfonos llegan
+    // seguidos: se juntan un momento y se recarga una sola vez.
     vivo?.iniciar((evento, datos) {
-      final todo = evento == reconectado;
-
-      if (todo || evento == 'stock.actualizado') {
-        if (productos) _ponerAlDia(datos);
-      }
-      if (todo ||
-          evento == 'stock.actualizado' ||
-          evento == 'comprobante.actualizado') {
-        if (usuario.puede('ventas.ver')) ventas.cargar();
-      }
-      if (todo || evento == 'stock.actualizado') {
-        if (usuario.puede('caja.ver')) caja.refrescar();
-      }
-      // Cualquier otro módulo: clientes, precios, caja, fiados, usuarios…
-      final modulo = evento == 'datos.actualizados' ? datos['modulo'] : null;
-      if (const [
-        'productos',
-        'presentaciones',
-        'clasificaciones',
-      ].contains(modulo)) {
-        if (productos) _ponerAlDia(const {});
-      }
-      if (const [
-        'caja',
-        'abonos',
-        'clientes',
-        'cuentas-por-cobrar',
-        'cuentas-por-pagar',
-      ].contains(modulo)) {
-        if (usuario.puede('caja.ver')) caja.refrescar();
-      }
-      if (todo || modulo != null || evento == 'comprobante.actualizado') {
-        cambiosEnVivo.avisar();
-      }
-      // Suspendida o renovada: si ya no puede, el servidor cierra la sesión.
-      if (evento == 'empresa.actualizada') {
-        _api?.obtener('auth/me').ignore();
-      }
+      (_pendiente ??= _Novedades()).anotar(evento, datos);
+      _espera ??= Timer(const Duration(milliseconds: 400), () {
+        final novedades = _pendiente!;
+        _pendiente = null;
+        _espera = null;
+        _atender(novedades, usuario, productos: productos);
+      });
     });
   }
 
-  /// Solo los productos que cambiaron; sin lista, todos.
-  Future<void> _ponerAlDia(Json datos) async {
-    final ids = [
-      for (final p in datos['productos'] as List? ?? const [])
-        (p as Json)['id'] as int,
-    ];
+  void _atender(_Novedades n, Usuario usuario, {required bool productos}) {
+    if (productos) _ponerAlDia(n);
+    if (n.ventas && usuario.puede('ventas.ver')) ventas.cargar();
+    if (n.caja && usuario.puede('caja.ver')) caja.refrescar();
+    if (n.pantallas) cambiosEnVivo.avisar();
+    // Suspendida o renovada: si ya no puede, el servidor cierra la sesión.
+    if (n.empresa) _api?.obtener('auth/me').ignore();
+  }
+
+  /// Unos pocos productos se piden uno a uno; si son más, basta con pedir de
+  /// una vez todo lo que cambió.
+  Future<void> _ponerAlDia(_Novedades n) async {
     try {
-      ids.isEmpty ? await catalogo.cargar() : await catalogo.refrescar(ids);
+      if (n.catalogo || n.productos.length > 3) {
+        await catalogo.cargar();
+      } else if (n.productos.isNotEmpty) {
+        await catalogo.refrescar(n.productos);
+      }
     } on ApiException {
       // Se verá en la próxima carga.
     }
@@ -169,8 +156,58 @@ class Repositorios {
   /// Al cerrar la sesión: nada de una bodega pasa a la siguiente.
   void cerrar() {
     vivo?.detener();
+    _espera?.cancel();
     for (final Object repositorio in [catalogo, ventas, caja]) {
       if (repositorio is ChangeNotifier) repositorio.dispose();
     }
+  }
+}
+
+/// Lo que hay que volver a pedir, según los avisos recibidos.
+class _Novedades {
+  final productos = <int>{};
+  bool catalogo = false;
+  bool ventas = false;
+  bool caja = false;
+  bool pantallas = false;
+  bool empresa = false;
+
+  void anotar(String evento, Json datos) {
+    final todo = evento == reconectado;
+    final stock = evento == 'stock.actualizado';
+    final comprobante = evento == 'comprobante.actualizado';
+    // Cualquier otro módulo: clientes, precios, caja, fiados, usuarios…
+    final modulo = evento == 'datos.actualizados' ? datos['modulo'] : null;
+
+    if (stock) {
+      final cambiados = datos['productos'] as List? ?? const [];
+      // Sin lista, pudo ser cualquiera.
+      if (cambiados.isEmpty) catalogo = true;
+      for (final p in cambiados) {
+        productos.add((p as Json)['id'] as int);
+      }
+    }
+    if (todo ||
+        const [
+          'productos',
+          'presentaciones',
+          'clasificaciones',
+        ].contains(modulo)) {
+      catalogo = true;
+    }
+    if (todo || stock || comprobante) ventas = true;
+    if (todo ||
+        stock ||
+        const [
+          'caja',
+          'abonos',
+          'clientes',
+          'cuentas-por-cobrar',
+          'cuentas-por-pagar',
+        ].contains(modulo)) {
+      caja = true;
+    }
+    if (todo || modulo != null || comprobante) pantallas = true;
+    if (evento == 'empresa.actualizada') empresa = true;
   }
 }

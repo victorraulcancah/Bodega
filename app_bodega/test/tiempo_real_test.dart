@@ -168,15 +168,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final antes = servidor.hechos('GET', 'ventas').length;
-    // Otro vendió: cambió el stock de un producto.
+    // Otro vendió: cambió el stock de un producto. Dos ventas casi juntas.
     servidor.productos.first['stock'] = 100;
-    canal.llega('stock.actualizado', {
-      'productos': [
-        {'id': 1, 'stock': 100},
-      ],
-    }, 'private-empresa.1');
+    for (var venta = 0; venta < 2; venta++) {
+      canal.llega('stock.actualizado', {
+        'productos': [
+          {'id': 1, 'stock': 100},
+        ],
+      }, 'private-empresa.1');
+    }
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
+    // Se recarga una sola vez.
     expect(servidor.hechos('GET', 'productos/1'), hasLength(1));
     expect(servidor.hechos('GET', 'ventas').length, antes + 1);
     await irA(tester, 'Almacén');
