@@ -1,5 +1,5 @@
-// Package migrations lleva los mismos nombres que las de Laravel: en la base que
-// ya existe figuran como aplicadas y no se vuelven a correr.
+// Package migrations arma la base completa. Conserva los nombres originales: en
+// una base que ya existe figuran como aplicadas y no se vuelven a correr.
 package migrations
 
 import (
@@ -30,4 +30,5 @@ var All = []db.Migration{
 	{Name: "2026_12_16_000001_pago_y_recepcion_de_compras", Run: pagoYRecepcionDeCompras},
 	{Name: "2026_12_16_000002_pagos_mixtos_en_compras", Run: pagosMixtosEnCompras},
 	{Name: "2026_12_16_000003_recepcion_parcial_y_devoluciones", Run: recepcionParcialYDevoluciones},
+	{Name: "2026_12_31_000001_create_go_cache_tables", Run: createGoCacheTables},
 }

@@ -2,7 +2,12 @@ package migrations
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/schema"
 )
 
@@ -91,8 +96,47 @@ func anulacionesContactosYCuentas(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	return schema.Alter(ctx, "movimientos", func(table *schema.Blueprint) {
+	if err := schema.Alter(ctx, "movimientos", func(table *schema.Blueprint) {
 		table.String("tipo").Length(20).Change()
 		table.String("motivo").Length(150).Nullable().After("suelto")
-	})
+	}); err != nil {
+		return err
+	}
+
+	return anotarClientesDeLoFiado(ctx)
+}
+
+// Lo ya fiado pasa a tener su cliente, para poder cobrarlo.
+func anotarClientesDeLoFiado(ctx context.Context) error {
+	type fiado struct {
+		EmpresaID int64
+		Cliente   string
+	}
+	fiados, err := db.Table("ventas").Select("empresa_id", "cliente").
+		WhereEq("medio_pago_tipo", "credito").WhereNotNull("cliente").Distinct().Get[fiado](ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range fiados {
+		nombre := strings.TrimSpace(f.Cliente)
+		id, err := db.Table("contactos").WhereEq("empresa_id", f.EmpresaID).WhereEq("tipo", "cliente").
+			WhereEq("nombre", nombre).Value[int64](ctx, "id")
+		if errors.Is(err, sql.ErrNoRows) {
+			ahora := time.Now()
+			id, err = db.Table("contactos").InsertGetID(ctx, db.Values{
+				"empresa_id": f.EmpresaID, "tipo": "cliente", "nombre": nombre,
+				"created_at": ahora, "updated_at": ahora,
+			})
+		}
+		if err != nil {
+			return err
+		}
+		_, err = db.Table("ventas").WhereEq("empresa_id", f.EmpresaID).WhereEq("medio_pago_tipo", "credito").
+			WhereEq("cliente", f.Cliente).Update(ctx, db.Values{"cliente_id": id})
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

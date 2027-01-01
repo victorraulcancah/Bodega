@@ -57,6 +57,11 @@ func Options() laravel.Options {
 		Translations: lang.Files,
 		Errors:       web.Errors{Respond: comoLaravel},
 
+		// Tablas propias: la "cache" que ya existe tiene otro formato.
+		Configure: func(cfg *config.Config, _ *config.Env) {
+			cfg.Cache.Table, cfg.Cache.LockTable = "go_cache", "go_cache_locks"
+		},
+
 		Drivers:    []db.Driver{mysql.Driver, sqlite.Driver},
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
