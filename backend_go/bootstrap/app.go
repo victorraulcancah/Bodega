@@ -47,6 +47,11 @@ func Options() laravel.Options {
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// En el servidor nginx está delante, en la misma máquina: de él se cree la
+			// IP de cada teléfono y si entró por https.
+			m.TrustedProxies = []string{"127.0.0.1"}
+			m.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+
 			// El token ya va firmado: se lee tal cual, en las pantallas y en la API.
 			m.Replace(middleware.EncryptCookies{Except: []string{acceso.Cookie}})
 

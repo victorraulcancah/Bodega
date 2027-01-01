@@ -6,19 +6,60 @@
 # puede correr a mano: `bash /var/www/bodega/desplegar.sh`. Con TODO=1 rehace todo aunque no haya
 # cambios (por ejemplo, después de tocar backend/.env).
 #
-# Solo mira backend/: la app del teléfono (app_bodega/) no vive en el VPS. Si algo falla antes de
-# las migraciones se detiene ahí y el sitio sigue con lo que ya tenía.
+# Despliega PHP (backend/) o Go (backend_go/), según quién esté atendiendo: eso lo decide
+# backend_go/deploy/cambiar.sh. La app del teléfono (app_bodega/) no vive en el VPS. Si algo falla
+# antes de las migraciones se detiene ahí y el sitio sigue con lo que ya tenía.
 
 set -euo pipefail
 
 # Todo dentro de una función: el `git pull` de abajo puede cambiar este mismo archivo mientras
 # corre, y bash lee los scripts de a poco. Así ya está leído entero antes de empezar.
+desplegar_go() {
+  if ! cambio '^backend_go/'; then
+    echo "== Sin cambios en backend_go"
+    echo "Despliegue terminado: ${despues:0:7}"
+    return
+  fi
+
+  bash "$RAIZ/backend_go/deploy/compilar.sh"
+
+  echo "== Migraciones"
+  (cd "$RAIZ/backend_go" && ./app migrate --force)
+  chown -R www-data:www-data "$RAIZ/backend_go/storage"
+
+  systemctl restart casero casero-vivo
+
+  codigo=000
+  for _ in $(seq 1 15); do
+    codigo=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: $DOMINIO" -H "Accept: application/json" \
+      http://127.0.0.1:8040/api/auth/me || true)
+    [ "$codigo" = 401 ] && break
+    sleep 2
+  done
+  if [ "$codigo" != 401 ]; then
+    echo "El sitio no respondió bien (código $codigo). Últimas líneas del registro:"
+    journalctl -u casero -n 30 --no-pager || true
+    exit 1
+  fi
+  echo "Sitio arriba (Go). Despliegue terminado: ${despues:0:7}"
+}
+
 main() {
 
 RAIZ=/var/www/bodega
 APP="$RAIZ/backend"
+MODO=$(cat /etc/casero/modo 2>/dev/null || echo php)
+DOMINIO=${DOMINIO:-bodega.brintech.tech}
 
 cd "$RAIZ"
+
+# Bajar un main sin backend/ borraría el sitio PHP mientras todavía está atendiendo.
+git fetch --quiet origin main
+if [ "$MODO" = php ] && ! git cat-file -e origin/main:backend/artisan 2>/dev/null; then
+  echo "main ya no trae backend/ y este servidor sigue en PHP. No se tocó nada."
+  echo "Primero pasa a Go (backend_go/deploy/cambiar.sh go) y vuelve a desplegar."
+  exit 1
+fi
 
 antes=$(git rev-parse HEAD)
 # --ff-only: si alguien tocó el código en el VPS, falla en vez de pisarlo.
@@ -30,6 +71,11 @@ cambio() {
   [ "${TODO:-0}" = "1" ] && return 0
   git diff --name-only "$antes" "$despues" | grep -Eq "$1"
 }
+
+if [ "$MODO" = go ]; then
+  desplegar_go
+  return
+fi
 
 if ! cambio '^backend/'; then
   echo "== Sin cambios en backend"
