@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"go.laravel.com/validation"
 	"go.laravel.com/web"
 )
 
@@ -26,6 +27,14 @@ func (f *Falla) Respond(*web.Request) *web.Response {
 	}
 
 	return web.JSON(cuerpo).WithStatus(f.Estado)
+}
+
+// Campo es un error de validación sobre un dato, como los de un formulario.
+func Campo(campo, mensaje string) error {
+	var errores validation.Errors
+	errores.Add(campo, mensaje)
+
+	return &web.InputError{Fields: errores}
 }
 
 // Es dice si el error ya trae su propia respuesta.

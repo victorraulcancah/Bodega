@@ -13,7 +13,11 @@ import (
 type Services struct {
 	Sesiones   jwt.Firmador
 	SuperAdmin SuperAdmin
+	Apisperu   Apisperu
 }
+
+// Apisperu es la consulta de RUC y DNI. La clave vive solo en el servidor.
+type Apisperu struct{ URL, Token string }
 
 // SuperAdmin es la cuenta que crea el seeder.
 type SuperAdmin struct{ Nombre, Email, Password string }
@@ -25,6 +29,10 @@ func New(env *config.Env, app *laravel.App) Services {
 			Emisor:    env.String("APP_URL", ""),
 			TTL:       time.Duration(env.Int("JWT_TTL", 60)) * time.Minute,
 			Renovable: time.Duration(env.Int("JWT_REFRESH_TTL", 20160)) * time.Minute,
+		},
+		Apisperu: Apisperu{
+			URL:   env.String("APISPERU_URL", "https://dniruc.apisperu.com/api/v1"),
+			Token: env.String("APISPERU_TOKEN", ""),
 		},
 		SuperAdmin: SuperAdmin{
 			Nombre:   env.String("SUPERADMIN_NAME", "Super Admin"),

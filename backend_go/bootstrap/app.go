@@ -12,8 +12,10 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"app/acceso"
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -46,6 +48,9 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// El token ya va firmado: se lee tal cual, en las pantallas y en la API.
+			m.Replace(middleware.EncryptCookies{Except: []string{acceso.Cookie}})
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{

@@ -54,6 +54,18 @@ var Nombres = map[string]string{
 	"consultas_mes":    "consultas de DNI y RUC este mes",
 }
 
+// Codigo es el plan que rige: el indicado, o el predeterminado si no existe.
+func Codigo(codigo string) string {
+	if _, ok := planes[codigo]; ok {
+		return codigo
+	}
+
+	return Predeterminado
+}
+
+// Codigos son los planes que se pueden elegir.
+var Codigos = []string{"basico", "bodega", "minimarket"}
+
 // De devuelve el plan con ese código, o el predeterminado.
 func De(codigo string) Plan {
 	if plan, ok := planes[codigo]; ok {

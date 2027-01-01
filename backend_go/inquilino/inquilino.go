@@ -3,11 +3,15 @@
 package inquilino
 
 import (
+	"context"
+	"database/sql"
+	"errors"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/model"
+	"go.laravel.com/web"
 
-	"context"
-
+	"app/falla"
 	"app/models"
 )
 
@@ -43,4 +47,29 @@ func Empresa(ctx context.Context, indicada int64) int64 {
 	}
 
 	return *usuario.EmpresaID
+}
+
+// DeRuta busca en la bodega el registro del parámetro de la ruta. El de otra
+// bodega es como si no existiera.
+func DeRuta[T Tabla](r *web.Request, parametro string, cargar ...string) (*T, error) {
+	id, err := r.PathInt(parametro)
+	if err != nil {
+		return nil, falla.NoEncontrado()
+	}
+
+	return Buscar[T](r, id, cargar...)
+}
+
+// Buscar es el registro de la bodega con ese id.
+func Buscar[T Tabla](ctx context.Context, id int64, cargar ...string) (*T, error) {
+	consulta := Consulta[T](ctx)
+	if len(cargar) > 0 {
+		consulta = consulta.With(cargar...)
+	}
+	registro, err := consulta.Find(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, falla.NoEncontrado()
+	}
+
+	return &registro, err
 }

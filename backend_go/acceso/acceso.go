@@ -157,6 +157,13 @@ func NombreDelRol(ctx context.Context, u *models.User) (string, error) {
 	return rol.Nombre, nil
 }
 
+// Puede dice si el usuario tiene alguno de esos permisos.
+func Puede(ctx context.Context, u *models.User, alguno ...string) (bool, error) {
+	suyos, err := Permisos(ctx, u)
+
+	return slices.ContainsFunc(alguno, func(p string) bool { return slices.Contains(suyos, p) }), err
+}
+
 // ProtegerCookie defiende contra CSRF a quien se identifica con la cookie: los
 // cambios deben traer una cabecera que otro sitio web no puede añadir. La app
 // móvil envía su token en Authorization y no se ve afectada. De paso, la API
@@ -176,6 +183,19 @@ func ProtegerCookie(r *web.Request, next web.Next) *web.Response {
 func Vigente(r *web.Request, next web.Next) *web.Response {
 	if err := Verificar(r, models.CurrentUser(r)); err != nil {
 		return web.Fail(err)
+	}
+
+	return next(r)
+}
+
+// Invitado lleva al panel a quien ya ingresó.
+func Invitado(r *web.Request, next web.Next) *web.Response {
+	usuario, err := Usuario(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if usuario != nil {
+		return web.Redirect("/admin")
 	}
 
 	return next(r)
